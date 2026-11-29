@@ -4,7 +4,7 @@
 
 // Create an "App folder" app named "draupnir" at dropbox.com/developers/apps
 // and paste its App key here.
-const DROPBOX_APP_KEY = "";
+const DROPBOX_APP_KEY = "x0zrl78x27o53rd";
 const TOKEN_KEY = "draupnir-dropbox";
 const VERIFIER_KEY = "draupnir-dropbox-verifier";
 const FILE_PATH = "/draupnir.sqlite";
