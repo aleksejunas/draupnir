@@ -1,0 +1,120 @@
+# Draupnir
+
+Et budsjett for husholdningen: faste og variable utgifter, inntekter fra flere kilder, kategorier med underkategorier og hvem som betaler hva. Appen er en PWA som fungerer like godt på mobilen når du har et ledig øyeblikk som på PC-en med tastaturet.
+
+## Navnet
+
+> *Draupnir* betyr «den som drypper».
+
+I norrøn mytologi er Draupnir Odins gullring. Den ble smidd av dvergbrødrene **Brokk og Eitri (Sindre)**. Bakgrunnen var et veddemål med Loke om hvem som kunne lage de beste gavene til gudene. Fra samme smie kom også Tors hammer Mjølne og Frøys gullgalt Gullinbuste.
+
+Ringen har en særlig egenskap: **hver niende natt drypper det åtte nye gullringer fra den, like tunge som den selv.** Det er rikdom som vokser jevnt og av seg selv, i fast rytme, natt etter natt.
+
+Ringen er med i flere av fortellingene:
+
+- Da Balder døde, la Odin Draupnir på likbålet hans. Hermod red til Hel for å be om at Balder måtte få komme tilbake. Balder sendte ringen med ham tilbake til Odin som et minne, og ringen kom dermed tilbake fra dødsriket.
+- I *Skirnesmål* tilbyr Skirne ringen til jotunkvinnen Gerd for at hun skal gifte seg med Frøy. Hun avslår: hun mangler ikke gull i farens gård.
+
+Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *Skirnesmål*.
+
+**Hvorfor navnet passer:** et budsjett handler om det samme som ringen. Det er en fast syklus, måned etter måned, der det som blir til overs får dryppe videre og vokse. Draupnir holder oversikt over rytmen, så det blir noe igjen å legge til side.
+
+## Hva appen gjør
+
+- **Poster** for inntekter og utgifter, med kategori og underkategori (for eksempel Abonnement › Strømmetjenester › Netflix). Nye kategorier lager du ved å skrive dem inn.
+- **Fast eller variabelt beløp**, og betaling hver måned, hvert kvartal eller hvert år. Kvartal og år regnes om til et beløp per måned.
+- **Personer:** registrer hvem som har inntektene og betaler utgiftene, og filtrer på dem. Poster uten person regnes som felles.
+- **Oversikt** per måned med:
+  - hva som blir til overs,
+  - **Mangler beløp** (oransje) for variable poster som strøm og mobil,
+  - fordeling per kategori og per person.
+- **Måned:** før inn faktiske beløp. Faste poster fyller seg selv ut, men du kan overstyre dem.
+- **Prisendringer:** får du varsel om at for eksempel Disney+ øker prisen, legger du inn «fra januar 2027: 149 kr» på posten. Budsjettet bruker den gamle prisen fram til da og den nye fra og med den måneden. Oversikten viser hvilke økninger som kommer og hva som har økt de siste 12 månedene, i kroner per måned og i prosent. Det samme virker for inntekter (for eksempel lønnsøkning): de vises for seg som «Endringer i inntekt», og en økning er grønn.
+- **Datoer:** hver post kan få dagen i måneden den trekkes (utgifter) eller utbetales (inntekter) («siste dag» fungerer også i februar). Kvartals- og årsposter får i tillegg måneden de trekkes. **Betalingsplanen** på Oversikt viser månedens inn- og utbetalinger i rekkefølge, med en «i dag»-strek, hva som gjenstår å betale og hva som kommer inn.
+- **Hver uke / annenhver uke:** for inntekter som ikke kommer på fast dato, for eksempel en utbetaling annenhver uke. Du velger én dato du fikk eller får utbetalt, og appen regner ut resten. Noen måneder får du tre utbetalinger, og det tar budsjettet for den måneden med. Varierer beløpet fra gang til gang, fører du **hver utbetaling for seg**. Den dukker opp i «Mangler beløp» den dagen den kommer, og i *Måned* har posten ett felt per utbetaling.
+- **Private poster:** under *Poster → Personer* velger du hvem enheten tilhører. En post som tilhører en person, kan merkes 🔒 privat. På andres enheter vises private poster bare som én samlet linje («Privat – Kari: 129 kr»), slik at husholdningsbudsjettet fortsatt går opp. Dette er diskresjon, ikke sikkerhet: databasefilen inneholder alt, og alle kan velge hvem enheten «tilhører».
+- **Sikkerhetskopi:** se under.
+- **Eksport** til regneark (CSV med én kolonne per måned, kan åpnes i Google Sheets og Excel). Du kan også laste ned og importere selve databasefilen.
+- **Offline:** appen virker uten nett og synker når nettet er tilbake.
+
+### Farger
+
+| Farge | Betyr |
+|---|---|
+| Teal | Inntekt |
+| Blå | Fast utgift |
+| Gul | Variabel post |
+| Oransje | Mangler beløp |
+| Fiolett | Inneværende måned / valgt rad med tastatur |
+| Grønn / rød | Pluss / minus |
+
+## Sikkerhetskopi og nødkopi
+
+Draupnir passer på dataene i flere lag:
+
+1. **Daglig kopi.** Første gang appen åpnes eller synkes hver dag, lagres en kopi både på enheten (IndexedDB) og i Dropbox (`Apps/draupnir/backups/`).
+2. **Oppbevaring.** Alle kopier fra de siste 14 dagene beholdes. I tillegg beholdes den første kopien i hver måned i 6 eller 12 måneder, 2 eller 5 år, eller for alltid. Dette velger du under *Poster → Sikkerhetskopi*.
+3. **Nødkopi.** Den røde knappen tar en kopi med en gang, her og i Dropbox, og laster ned databasefilen til enheten. Da har du dataene utenfor både nettleseren og Dropbox.
+4. **Gjenoppretting.** Velg en kopi og trykk *Gjenopprett*.
+   - Appen synker først, tar så en kopi av slik det er nå (merket «før gjenoppretting»), og setter tilbake kopien.
+   - Gjenopprettingen gjelder alle enhetene ved neste synk.
+   - Ombestemmer du deg, gjenoppretter du bare kopien merket «før gjenoppretting».
+5. **Dropbox sin egen versjonshistorikk.** Dropbox tar vare på tidligere versjoner av `draupnir.sqlite` i 30 dager eller mer, avhengig av abonnementet.
+
+Kopiene er vanlige SQLite-filer. De kan åpnes med `sqlite3` eller importeres med *Importer databasefil*.
+
+## Navigering
+
+**Med trykk og mus** bruker du fanene nederst på mobil eller i sidemenyen på PC, pilene ‹ › for å bytte måned, og trykker på en rad for å redigere den. Dette er standard.
+
+**Med vim-taster** er alt dette tilgjengelig fra tastaturet. Slå det på under *Poster → Tastatur*. Innstillingen gjelder bare den enheten du slår den på, så den forstyrrer ingen andre. Trykk `?` for å se alle hurtigtastene.
+
+| Tast | Handling |
+|---|---|
+| `j` / `k` | ned / opp i samme kolonne |
+| `h` / `l` | kolonnen til venstre / høyre |
+| `gg` / `G` | første / siste rad |
+| `Ctrl-d` / `Ctrl-u` | 8 rader ned / opp |
+| `H` / `L` eller `[` / `]` | forrige / neste måned |
+| `t` | denne måneden |
+| `1` `2` `3`, `gt` / `gT` | bytt fane |
+| `go` `gm` `gp` | gå til Oversikt, Måned, Poster |
+| `p` | bytt person i filteret |
+| `i` / `Enter` | skriv beløp, eller åpne raden |
+| `Esc` | ut av feltet (lagrer) |
+| `e` | rediger post |
+| `o` / `O` | ny post i samme kategori / ny post |
+| `dd`, `u` | slett post, angre |
+| `x` | tøm månedens beløp |
+
+Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Poster delt i to kolonner, og `j`/`k` holder seg da i kolonnen du står i, mens `h`/`l` hopper til raden som ligger nærmest i kolonnen ved siden av. Piltastene fungerer også som `h` `j` `k` `l`. Et merke nederst i hjørnet viser om du er i `NORMAL` eller `INSERT`.
+
+## Teknisk
+
+- En statisk PWA i vanilla JS uten byggesteg og uten backend.
+- Dataene ligger i en **SQLite-database i nettleseren** ([sql.js](https://sql.js.org)). Den er lagret lokalt i IndexedDB og synkes som én fil til `Apps/draupnir/draupnir.sqlite` i Dropbox. Filen kan åpnes direkte med `sqlite3`.
+- **Synken fletter rad for rad**: nyeste endring vinner, og slettinger synkes også. Dermed kan to personer og flere enheter føre inn samtidig uten å overskrive hverandre.
+
+| Fil | Innhold |
+|---|---|
+| `db.js` | skjema, lokal lagring og fletting |
+| `sync.js` | Dropbox |
+| `app.js` | visninger |
+| `vim.js` | tastatur |
+| `export.js` | CSV og databasefil |
+| `backup.js` | sikkerhetskopier og gjenoppretting |
+| `sw.js` | offline |
+
+### Kjøre lokalt
+
+```sh
+python3 -m http.server 8765
+# åpne http://localhost:8765
+```
+
+### Sette opp Dropbox
+
+1. Gå til <https://www.dropbox.com/developers/apps> og velg **Create app → Scoped access → App folder**, med navnet `draupnir`.
+2. Under *Permissions* krysser du av for `files.metadata.read`, `files.content.read` og `files.content.write`. Den første trengs for å liste opp sikkerhetskopiene.
+3. Lim inn **App key** i `DROPBOX_APP_KEY` i `sync.js`.
+4. I appen går du til *Poster → Koble til Dropbox* på hver enhet. Alle enhetene bruker den samme Dropbox-kontoen.

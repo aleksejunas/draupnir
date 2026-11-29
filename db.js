@@ -1,0 +1,525 @@
+// SQLite storage (sql.js): schema, local persistence in IndexedDB, queries
+// and row-level merge used by the Dropbox sync.
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS items(
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,            -- 'income' | 'expense'
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  subcategory TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL,            -- 'fixed' | 'variable'
+  frequency INTEGER NOT NULL DEFAULT 1,  -- months between payments: 1 | 3 | 12
+  amount INTEGER NOT NULL DEFAULT 0,     -- kr per payment
+  sort INTEGER NOT NULL DEFAULT 0,
+  person_id TEXT,                -- NULL = shared
+  private INTEGER NOT NULL DEFAULT 0,    -- 1 = details only shown to person_id
+  due_day INTEGER,               -- day of month it is paid/drawn (31 = last day)
+  due_month INTEGER,             -- 1-12: month of the (first) payment for quarterly/yearly
+  interval_days INTEGER,         -- 7 or 14: paid weekly/every other week instead of monthly
+  anchor_date TEXT,              -- 'YYYY-MM-DD': one known payment date for interval_days
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS people(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS actuals(
+  id TEXT PRIMARY KEY,           -- item_id || ':' || ym
+  item_id TEXT NOT NULL,
+  ym TEXT NOT NULL,              -- 'YYYY-MM'
+  pay_date TEXT,                 -- 'YYYY-MM-DD' for one payment of a weekly/biweekly item
+  amount INTEGER,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS actuals_ym ON actuals(ym);
+CREATE TABLE IF NOT EXISTS price_changes(
+  id TEXT PRIMARY KEY,           -- item_id || ':' || from_ym
+  item_id TEXT NOT NULL,
+  from_ym TEXT NOT NULL,         -- 'YYYY-MM': new amount applies from this month on
+  amount INTEGER NOT NULL,       -- kr per payment, same unit as items.amount
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
+`;
+
+// Tables that are synced, with the columns copied during merge
+const SYNCED_TABLES = {
+  items: ["id", "kind", "name", "category", "subcategory", "type",
+    "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
+    "interval_days", "anchor_date", "updated_at", "deleted"],
+  people: ["id", "name", "sort", "updated_at", "deleted"],
+  price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
+  actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
+};
+
+function ensureSchema(db) {
+  db.exec(SCHEMA);
+  // Columns added after the first version: add them to older files
+  const actualCols = queryAll(db, "PRAGMA table_info(actuals)").map((c) => c.name);
+  if (!actualCols.includes("pay_date")) db.exec("ALTER TABLE actuals ADD COLUMN pay_date TEXT");
+  const itemCols = queryAll(db, "PRAGMA table_info(items)").map((c) => c.name);
+  const added = {
+    person_id: "TEXT",
+    private: "INTEGER NOT NULL DEFAULT 0",
+    due_day: "INTEGER",
+    due_month: "INTEGER",
+    interval_days: "INTEGER",
+    anchor_date: "TEXT",
+  };
+  for (const [col, type] of Object.entries(added)) {
+    if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
+  }
+}
+
+function queryAll(db, sql, params = []) {
+  const stmt = db.prepare(sql);
+  stmt.bind(params);
+  const rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+
+// Copy rows from `src` into `dst` where src is newer (newest updated_at wins).
+// Returns how many rows changed in dst, and whether dst has rows src lacks
+// or holds an older version of (i.e. dst must be uploaded).
+function mergeDatabases(dst, src) {
+  let changed = 0;
+  let dstHasNewer = false;
+  dst.exec("BEGIN");
+  try {
+    for (const [table, cols] of Object.entries(SYNCED_TABLES)) {
+      const mine = new Map(
+        queryAll(dst, `SELECT id, updated_at FROM ${table}`).map((r) => [r.id, r.updated_at]),
+      );
+      const seen = new Set();
+      const insert = dst.prepare(
+        `INSERT OR REPLACE INTO ${table}(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+      );
+      for (const row of queryAll(src, `SELECT * FROM ${table}`)) {
+        seen.add(row.id);
+        const local = mine.get(row.id);
+        if (local === undefined || row.updated_at > local) {
+          insert.run(cols.map((c) => row[c] ?? null));
+          changed++;
+        } else if (local > row.updated_at) {
+          dstHasNewer = true;
+        }
+      }
+      insert.free();
+      for (const id of mine.keys()) if (!seen.has(id)) dstHasNewer = true;
+    }
+    dst.exec("COMMIT");
+  } catch (e) {
+    dst.exec("ROLLBACK");
+    throw e;
+  }
+  return { changed, dstHasNewer };
+}
+
+// ---- IndexedDB: the local copy of the database file ----
+
+const IDB_NAME = "draupnir";
+const IDB_STORE = "files";
+const IDB_BACKUPS = "backups"; // key -> database bytes, see backup.js
+const IDB_KEY = "db";
+
+function idbRequest(mode, fn, store = IDB_STORE) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(IDB_NAME, 2);
+    open.onupgradeneeded = () => {
+      for (const name of [IDB_STORE, IDB_BACKUPS]) {
+        if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name);
+      }
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction(store, mode);
+      const req = fn(tx.objectStore(store));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+}
+
+// ---- Store: the app's single database handle ----
+
+const Store = {
+  SQL: null,
+  db: null,
+  onChange: null, // set by the app: called after every local write
+  lastStamp: 0,
+  saveTimer: null,
+
+  async init() {
+    this.SQL = await initSqlJs({ locateFile: (f) => `vendor/${f}` });
+    let bytes = null;
+    try {
+      bytes = await idbRequest("readonly", (s) => s.get(IDB_KEY));
+    } catch (e) {
+      console.error("Could not read local database:", e);
+    }
+    this.db = bytes ? new this.SQL.Database(bytes) : new this.SQL.Database();
+    ensureSchema(this.db);
+    // Last chance to save when the app is hidden or closed
+    const flush = () => { if (this.saveTimer) this.persistNow(); };
+    addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+  },
+
+  // Monotonic timestamp so two quick edits never share updated_at
+  stamp() {
+    this.lastStamp = Math.max(Date.now(), this.lastStamp + 1);
+    return this.lastStamp;
+  },
+
+  exportBytes() {
+    return this.db.export();
+  },
+
+  persistNow() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    const bytes = this.exportBytes();
+    return idbRequest("readwrite", (s) => s.put(bytes, IDB_KEY)).catch((e) =>
+      console.error("Could not save local database:", e),
+    );
+  },
+
+  // Save right after the current task, so a burst of writes is saved once but
+  // nothing waits long enough to be lost if the app is closed straight away
+  persist() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.persistNow(), 0);
+  },
+
+  // ---- Undo history (per device, last 50 changes) ----
+  // Each entry holds the rows as they were before the change. Undoing writes
+  // them back with fresh timestamps, so the undo syncs like any other edit.
+
+  history: (() => {
+    try {
+      return JSON.parse(localStorage.getItem("draupnir-history")) || [];
+    } catch {
+      return [];
+    }
+  })(),
+  batchEntry: null,
+
+  saveHistory() {
+    try {
+      localStorage.setItem("draupnir-history", JSON.stringify(this.history));
+    } catch (e) {
+      console.error("Could not save undo history:", e);
+    }
+  },
+
+  // Call before changing rows: refs is a list of [table, id]
+  remember(label, refs) {
+    const changes = refs.map(([table, id]) => ({
+      table, id,
+      before: queryAll(this.db, `SELECT * FROM ${table} WHERE id = ?`, [id])[0] || null,
+    }));
+    if (this.batchEntry) {
+      this.batchEntry.changes.push(...changes);
+      return;
+    }
+    this.history.unshift({ label, at: Date.now(), changes });
+    if (this.history.length > 50) this.history.length = 50;
+    this.saveHistory();
+  },
+
+  // Several writes as one undo step
+  batch(label, fn) {
+    this.batchEntry = { label, at: Date.now(), changes: [] };
+    try {
+      fn();
+    } finally {
+      const entry = this.batchEntry;
+      this.batchEntry = null;
+      if (entry.changes.length) {
+        this.history.unshift(entry);
+        if (this.history.length > 50) this.history.length = 50;
+        this.saveHistory();
+      }
+    }
+  },
+
+  // Undo the newest `count` entries; returns them
+  undo(count = 1) {
+    const entries = this.history.splice(0, count);
+    for (const entry of entries) {
+      for (const c of [...entry.changes].reverse()) {
+        const cols = SYNCED_TABLES[c.table];
+        if (c.before) {
+          const row = { ...c.before, updated_at: this.stamp() };
+          this.db.run(
+            `INSERT OR REPLACE INTO ${c.table}(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+            cols.map((k) => row[k] ?? null),
+          );
+        } else {
+          this.db.run(`UPDATE ${c.table} SET deleted = 1, updated_at = ? WHERE id = ?`, [this.stamp(), c.id]);
+        }
+      }
+    }
+    this.saveHistory();
+    if (entries.length) this.changed();
+    return entries;
+  },
+
+  itemName(id) {
+    return queryAll(this.db, "SELECT name FROM items WHERE id = ?", [id])[0]?.name || "post";
+  },
+
+  changed() {
+    this.priceCache = null;
+    this.persist();
+    if (this.onChange) this.onChange();
+  },
+
+  // Merge another database file (from Dropbox or an imported file)
+  mergeBytes(bytes) {
+    const other = new this.SQL.Database(bytes);
+    try {
+      ensureSchema(other);
+      const result = mergeDatabases(this.db, other);
+      if (result.changed) {
+        this.priceCache = null;
+        this.persist();
+      }
+      return result;
+    } finally {
+      other.close();
+    }
+  },
+
+  // Make a backup the current state on every device: its rows get fresh
+  // timestamps (so they win the next sync) and rows it doesn't have are deleted
+  restoreFrom(bytes) {
+    // Older undo steps would fight the restored state; the pre-restore backup
+    // is the way back instead
+    this.history = [];
+    this.saveHistory();
+    const backup = new this.SQL.Database(bytes);
+    ensureSchema(backup);
+    this.db.exec("BEGIN");
+    try {
+      for (const [table, cols] of Object.entries(SYNCED_TABLES)) {
+        const keep = new Set();
+        const insert = this.db.prepare(
+          `INSERT OR REPLACE INTO ${table}(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+        );
+        for (const row of queryAll(backup, `SELECT * FROM ${table}`)) {
+          keep.add(row.id);
+          row.updated_at = this.stamp();
+          insert.run(cols.map((c) => row[c] ?? null));
+        }
+        insert.free();
+        for (const { id } of queryAll(this.db, `SELECT id FROM ${table} WHERE deleted = 0`)) {
+          if (!keep.has(id)) {
+            this.db.run(`UPDATE ${table} SET deleted = 1, updated_at = ? WHERE id = ?`, [this.stamp(), id]);
+          }
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    } finally {
+      backup.close();
+    }
+    this.changed();
+    return this.persistNow();
+  },
+
+  items() {
+    return queryAll(
+      this.db,
+      `SELECT * FROM items WHERE deleted = 0
+       ORDER BY kind DESC, category COLLATE NOCASE, subcategory COLLATE NOCASE,
+                sort, name COLLATE NOCASE`,
+    );
+  },
+
+  item(id) {
+    return queryAll(this.db, "SELECT * FROM items WHERE id = ?", [id])[0] || null;
+  },
+
+  saveItem(item) {
+    const exists = item.id && this.item(item.id);
+    const id = item.id || crypto.randomUUID();
+    this.remember(exists ? `Endret «${item.name.trim()}»` : `Ny post «${item.name.trim()}»`, [["items", id]]);
+    item = { ...item, id };
+    const row = {
+      id: item.id || crypto.randomUUID(),
+      kind: item.kind,
+      name: item.name.trim(),
+      category: (item.category || "").trim(),
+      subcategory: (item.subcategory || "").trim(),
+      type: item.type,
+      frequency: item.frequency || 1,
+      amount: item.amount || 0,
+      sort: item.sort || 0,
+      person_id: item.person_id || null,
+      private: item.person_id && item.private ? 1 : 0,
+      due_day: item.interval_days ? null : item.due_day || null,
+      due_month: item.frequency > 1 && !item.interval_days ? item.due_month || null : null,
+      interval_days: item.interval_days || null,
+      anchor_date: item.interval_days ? item.anchor_date || null : null,
+      updated_at: this.stamp(),
+      deleted: 0,
+    };
+    const cols = SYNCED_TABLES.items;
+    this.db.run(
+      `INSERT OR REPLACE INTO items(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+      cols.map((c) => row[c]),
+    );
+    this.changed();
+    return row.id;
+  },
+
+  setDeleted(id, deleted) {
+    this.remember(`${deleted ? "Slettet" : "Gjenopprettet"} «${this.itemName(id)}»`, [["items", id]]);
+    this.db.run("UPDATE items SET deleted = ?, updated_at = ? WHERE id = ?", [
+      deleted ? 1 : 0, this.stamp(), id,
+    ]);
+    this.changed();
+  },
+
+  // item_id -> amount for one month. Single payments of weekly/biweekly items
+  // are in map.payments: item_id -> Map(day of month -> amount)
+  actualsFor(ym) {
+    const map = new Map();
+    map.payments = new Map();
+    for (const r of queryAll(
+      this.db,
+      "SELECT item_id, pay_date, amount FROM actuals WHERE ym = ? AND deleted = 0",
+      [ym],
+    )) {
+      if (r.pay_date) {
+        if (!map.payments.has(r.item_id)) map.payments.set(r.item_id, new Map());
+        map.payments.get(r.item_id).set(Number(r.pay_date.slice(8)), r.amount);
+      } else {
+        map.set(r.item_id, r.amount);
+      }
+    }
+    return map;
+  },
+
+  // One payment of a weekly/biweekly item; amount null clears it
+  setPayment(itemId, payDate, amount) {
+    this.remember(`Utbetaling ${payDate.slice(8)}.${payDate.slice(5, 7)}. for «${this.itemName(itemId)}»`,
+      [["actuals", `${itemId}:${payDate}`]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO actuals(id, item_id, ym, pay_date, amount, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?)`,
+      [`${itemId}:${payDate}`, itemId, payDate.slice(0, 7), payDate, amount, this.stamp(), amount === null ? 1 : 0],
+    );
+    this.changed();
+  },
+
+  // amount null clears the entry (fixed items fall back to their budget)
+  setActual(itemId, ym, amount) {
+    this.remember(`Beløp ${ym.slice(5)}/${ym.slice(0, 4)} for «${this.itemName(itemId)}»`,
+      [["actuals", `${itemId}:${ym}`]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO actuals(id, item_id, ym, amount, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?)`,
+      [`${itemId}:${ym}`, itemId, ym, amount, this.stamp(), amount === null ? 1 : 0],
+    );
+    this.changed();
+  },
+
+  // item_id -> price changes sorted by month (cached until the next write)
+  priceCache: null,
+  priceChanges() {
+    if (!this.priceCache) {
+      this.priceCache = new Map();
+      for (const c of queryAll(
+        this.db,
+        "SELECT * FROM price_changes WHERE deleted = 0 ORDER BY from_ym",
+      )) {
+        if (!this.priceCache.has(c.item_id)) this.priceCache.set(c.item_id, []);
+        this.priceCache.get(c.item_id).push(c);
+      }
+    }
+    return this.priceCache;
+  },
+
+  priceChangesFor(itemId) {
+    return this.priceChanges().get(itemId) || [];
+  },
+
+  // One change per item and month: a new amount for the same month replaces it
+  setPriceChange(itemId, fromYm, amount) {
+    this.remember(`Prisendring for «${this.itemName(itemId)}»`, [["price_changes", `${itemId}:${fromYm}`]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO price_changes(id, item_id, from_ym, amount, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, 0)`,
+      [`${itemId}:${fromYm}`, itemId, fromYm, amount, this.stamp()],
+    );
+    this.changed();
+  },
+
+  deletePriceChange(id) {
+    this.remember(`Fjernet prisendring for «${this.itemName(id.split(":")[0])}»`, [["price_changes", id]]);
+    this.db.run("UPDATE price_changes SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.changed();
+  },
+
+  people() {
+    return queryAll(this.db, "SELECT * FROM people WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE");
+  },
+
+  savePerson(person) {
+    const id = person.id || crypto.randomUUID();
+    this.remember(person.id ? `Endret navn til ${person.name.trim()}` : `Ny person ${person.name.trim()}`, [["people", id]]);
+    this.db.run(
+      "INSERT OR REPLACE INTO people(id, name, sort, updated_at, deleted) VALUES(?, ?, ?, ?, 0)",
+      [id, person.name.trim(), person.sort || 0, this.stamp()],
+    );
+    this.changed();
+    return id;
+  },
+
+  // Items of a deleted person become shared, so nothing disappears
+  deletePerson(id) {
+    const owned = queryAll(this.db, "SELECT id FROM items WHERE person_id = ?", [id]).map((r) => ["items", r.id]);
+    const name = queryAll(this.db, "SELECT name FROM people WHERE id = ?", [id])[0]?.name || "person";
+    this.remember(`Fjernet ${name}`, [["people", id], ...owned]);
+    const now = this.stamp();
+    this.db.run("UPDATE people SET deleted = 1, updated_at = ? WHERE id = ?", [now, id]);
+    this.db.run("UPDATE items SET person_id = NULL, updated_at = ? WHERE person_id = ?", [now, id]);
+    this.changed();
+  },
+
+  categories(kind) {
+    return queryAll(
+      this.db,
+      `SELECT DISTINCT category FROM items
+       WHERE deleted = 0 AND kind = ? AND category != '' ORDER BY category COLLATE NOCASE`,
+      [kind],
+    ).map((r) => r.category);
+  },
+
+  subcategories(category) {
+    return queryAll(
+      this.db,
+      `SELECT DISTINCT subcategory FROM items
+       WHERE deleted = 0 AND category = ? AND subcategory != '' ORDER BY subcategory COLLATE NOCASE`,
+      [category],
+    ).map((r) => r.subcategory);
+  },
+};
+
+if (typeof module !== "undefined") {
+  module.exports = { ensureSchema, mergeDatabases, queryAll, SYNCED_TABLES };
+}

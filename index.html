@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Draupnir</title>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Draupnir" />
+    <meta name="theme-color" content="#18171b" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <nav class="tabs" id="tabs">
+        <div class="brand">Draupnir</div>
+        <button type="button" class="tab active" data-tab="overview">
+          <span class="tab-icon">◐</span><span>Oversikt</span>
+        </button>
+        <button type="button" class="tab" data-tab="month">
+          <span class="tab-icon">▦</span><span>Måned</span>
+        </button>
+        <button type="button" class="tab" data-tab="items">
+          <span class="tab-icon">☰</span><span>Poster</span>
+        </button>
+      </nav>
+
+      <main class="main">
+        <header class="topbar" id="topbar">
+          <button type="button" class="nav-btn" id="prevMonthBtn" aria-label="Forrige måned">‹</button>
+          <div class="month-label" id="monthLabel"></div>
+          <button type="button" class="nav-btn" id="nextMonthBtn" aria-label="Neste måned">›</button>
+        </header>
+        <div class="person-filter" id="personFilter" hidden></div>
+
+        <section class="view" id="view-overview">
+          <div class="cards" id="summaryCards"></div>
+          <div class="overview-grid">
+            <div class="card missing-card" id="missingCard">
+              <h2>Mangler beløp</h2>
+              <div id="missingList"></div>
+            </div>
+            <div class="card">
+              <h2>Per kategori</h2>
+              <div id="categoryBars"></div>
+            </div>
+            <div class="card due-card">
+              <h2>Betalingsplan</h2>
+              <div id="duePlan"></div>
+            </div>
+            <div class="card price-card">
+              <h2>Prisendringer</h2>
+              <div id="priceChanges"></div>
+            </div>
+            <div class="card" id="peopleCard" hidden>
+              <h2>Per person</h2>
+              <div id="peopleSummary"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-month" hidden>
+          <div id="monthList"></div>
+        </section>
+
+        <section class="view" id="view-items" hidden>
+          <div class="items-head">
+            <h2 class="view-title">Poster</h2>
+            <button type="button" class="btn-primary" id="addItemBtn">+ Ny post</button>
+          </div>
+          <div class="card empty-state" id="emptyState" hidden>
+            <p>Ingen poster ennå. Legg til din første, eller start med eksempler du kan endre.</p>
+            <button type="button" class="btn-ghost" id="seedBtn">Start med eksempelposter</button>
+          </div>
+          <div id="itemList"></div>
+
+          <div class="card settings">
+            <h2>Angrehistorikk</h2>
+            <p class="muted small">De siste 50 endringene på denne enheten. Ctrl-Z angrer den siste.</p>
+            <div id="historyList"></div>
+          </div>
+
+          <div class="card settings">
+            <h2>Personer</h2>
+            <p class="muted small">Registrer hvem som har inntektene og betaler utgiftene. Poster uten person regnes som felles.</p>
+            <div class="people-list" id="peopleList"></div>
+            <div class="field" id="meField" hidden>
+              <label for="meSelect">Denne enheten tilhører</label>
+              <select id="meSelect"></select>
+            </div>
+            <form class="row" id="addPersonForm">
+              <input type="text" id="newPersonName" placeholder="Navn, f.eks. Kari" autocomplete="off" />
+              <button type="submit" class="btn-primary">Legg til</button>
+            </form>
+          </div>
+
+          <div class="card settings">
+            <h2>Tastatur</h2>
+            <label class="toggle">
+              <input type="checkbox" id="vimToggle" />
+              <span>Vim-taster på denne enheten (hjkl, gg, dd …)</span>
+            </label>
+            <button type="button" class="btn-ghost" id="vimHelpBtn">Vis hurtigtaster</button>
+          </div>
+
+          <div class="card settings backup-card">
+            <h2>Sikkerhetskopi</h2>
+            <p class="muted small">
+              Draupnir tar en kopi hver dag, her på enheten og i Dropbox når den er tilkoblet.
+              Kopier fra de siste 14 dagene beholdes, og i tillegg én kopi per måned.
+            </p>
+            <div class="field">
+              <label for="backupMonths">Behold månedlige kopier i</label>
+              <select id="backupMonths">
+                <option value="6">6 måneder</option>
+                <option value="12">12 måneder</option>
+                <option value="24">2 år</option>
+                <option value="60">5 år</option>
+                <option value="all">Alltid</option>
+              </select>
+            </div>
+            <button type="button" class="btn-panic" id="panicBtn">Nødkopi – lagre alt nå</button>
+            <p class="muted small">Lagrer en kopi her og i Dropbox, og laster ned databasefilen til enheten.</p>
+            <div id="backupList"></div>
+          </div>
+
+          <div class="card settings">
+            <h2>Data og synk</h2>
+            <div class="footer-actions">
+              <button type="button" class="btn-ghost" id="exportCsvBtn">Eksporter regneark (CSV)</button>
+              <button type="button" class="btn-ghost" id="exportDbBtn">Last ned databasefil</button>
+              <button type="button" class="btn-ghost" id="importDbBtn">Importer databasefil</button>
+              <button type="button" class="btn-ghost" id="syncConnectBtn">Koble til Dropbox</button>
+              <input type="file" id="importDbFile" accept=".sqlite,.db,application/octet-stream" hidden />
+            </div>
+            <div class="sync-status" id="syncStatus"></div>
+            <div class="sync-connect" id="syncConnect" hidden>
+              <p>
+                Godkjenn tilgang i Dropbox-vinduet som åpnet seg, kopier koden du får,
+                og lim den inn her. Åpnet det seg ikke noe vindu?
+                <a id="syncAuthLink" target="_blank" rel="noopener">Åpne Dropbox</a>
+              </p>
+              <div class="row">
+                <input type="text" id="syncCode" placeholder="Kode fra Dropbox" />
+                <button type="button" class="btn-primary" id="syncCodeBtn">Fullfør</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="itemDialog">
+      <form id="itemForm" method="dialog">
+        <h2 id="itemDialogTitle">Ny post</h2>
+        <div class="seg" id="kindSeg">
+          <button type="button" data-value="expense" class="active">Utgift</button>
+          <button type="button" data-value="income">Inntekt</button>
+        </div>
+        <div class="field">
+          <label for="fName">Navn</label>
+          <input type="text" id="fName" required placeholder="f.eks. Netflix" autocomplete="off" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="fCategory">Kategori</label>
+            <input type="text" id="fCategory" list="categoryOptions" placeholder="f.eks. Abonnement" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="fSubcategory">Underkategori</label>
+            <input type="text" id="fSubcategory" list="subcategoryOptions" placeholder="f.eks. Strømmetjenester" autocomplete="off" />
+          </div>
+        </div>
+        <datalist id="categoryOptions"></datalist>
+        <datalist id="subcategoryOptions"></datalist>
+        <div class="field" id="personField">
+          <label>Hvem</label>
+          <div class="chips" id="personChips"></div>
+        </div>
+        <label class="toggle" id="privateField" hidden>
+          <input type="checkbox" id="fPrivate" />
+          <span id="privateLabel"></span>
+        </label>
+        <div class="seg" id="typeSeg">
+          <button type="button" data-value="fixed" class="active">Fast beløp</button>
+          <button type="button" data-value="variable">Varierer</button>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="fAmount" id="fAmountLabel">Beløp</label>
+            <input type="text" id="fAmount" inputmode="numeric" placeholder="0" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="fFrequency">Betales</label>
+            <select id="fFrequency">
+              <option value="1">Hver måned</option>
+              <option value="3">Hvert kvartal</option>
+              <option value="12">Hvert år</option>
+              <option value="d14">Annenhver uke</option>
+              <option value="d7">Hver uke</option>
+            </select>
+          </div>
+        </div>
+        <div class="hint" id="perMonthHint"></div>
+        <div class="field" id="anchorField" hidden>
+          <label for="fAnchor">En dato du fikk eller får utbetalt</label>
+          <input type="date" id="fAnchor" />
+        </div>
+        <div class="row" id="dueRow">
+          <div class="field">
+            <label for="fDueDay" id="dueDayLabel">Trekkes</label>
+            <select id="fDueDay"></select>
+          </div>
+          <div class="field" id="dueMonthField" hidden>
+            <label for="fDueMonth" id="dueMonthLabel">Trekkes i</label>
+            <select id="fDueMonth"></select>
+          </div>
+        </div>
+        <div class="price-section" id="priceSection" hidden>
+          <h3 id="priceTitle">Prisendringer</h3>
+          <p class="muted small" id="priceIntro">Fikk du varsel om ny pris? Legg den inn her. Budsjettet bruker den nye prisen fra og med den måneden.</p>
+          <div id="priceHistory"></div>
+          <div class="row price-add">
+            <select id="pcMonth" aria-label="Måned"></select>
+            <select id="pcYear" aria-label="År"></select>
+            <input type="text" id="pcAmount" inputmode="numeric" placeholder="Ny pris" aria-label="Ny pris" autocomplete="off" />
+            <button type="button" class="btn-ghost" id="pcAddBtn">Legg til</button>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn-danger" id="deleteItemBtn">Slett</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-ghost" id="cancelItemBtn">Avbryt</button>
+          <button type="submit" class="btn-primary">Lagre</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="helpDialog" class="help-dialog">
+      <h2>Hurtigtaster</h2>
+      <div class="help-grid">
+        <section>
+          <h3>Flytte seg</h3>
+          <dl>
+            <dt>j / k</dt><dd>ned / opp i kolonnen</dd>
+            <dt>gg / G</dt><dd>første / siste rad</dd>
+            <dt>Ctrl-d / Ctrl-u</dt><dd>8 rader ned / opp</dd>
+            <dt>h / l</dt><dd>kolonnen til venstre / høyre</dd>
+            <dt>H / L, [ / ]</dt><dd>forrige / neste måned</dd>
+            <dt>t</dt><dd>denne måneden</dd>
+            <dt>1 2 3</dt><dd>Oversikt, Måned, Poster</dd>
+            <dt>gt / gT</dt><dd>neste / forrige fane</dd>
+            <dt>go gm gp</dt><dd>gå til Oversikt, Måned, Poster</dd>
+            <dt>p</dt><dd>bytt person i filteret</dd>
+          </dl>
+        </section>
+        <section>
+          <h3>Gjøre noe</h3>
+          <dl>
+            <dt>i / Enter</dt><dd>skriv beløp, eller åpne raden</dd>
+            <dt>Esc</dt><dd>ut av feltet (lagrer)</dd>
+            <dt>e</dt><dd>rediger posten</dd>
+            <dt>o</dt><dd>ny post i samme kategori</dd>
+            <dt>O</dt><dd>ny post</dd>
+            <dt>dd</dt><dd>slett posten</dd>
+            <dt>u / Ctrl-z</dt><dd>angre siste endring</dd>
+            <dt>m</dt><dd>⋯-menyen på raden</dd>
+            <dt>x</dt><dd>tøm månedens beløp</dd>
+            <dt>?</dt><dd>denne oversikten</dd>
+          </dl>
+        </section>
+      </div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-primary" id="closeHelpBtn">Lukk</button>
+      </div>
+    </dialog>
+
+    <div class="vim-mode" id="vimMode">NORMAL</div>
+    <div class="row-menu" id="rowMenu" role="menu" hidden></div>
+
+    <div id="toast" class="toast" hidden>
+      <span id="toastMsg"></span>
+      <button type="button" id="toastUndo">Angre</button>
+    </div>
+
+    <script src="vendor/sql-wasm.js"></script>
+    <script src="db.js"></script>
+    <script src="sync.js"></script>
+    <script src="export.js"></script>
+    <script src="vim.js"></script>
+    <script src="backup.js"></script>
+    <script src="app.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker
+            .register("sw.js")
+            .catch((err) => console.error("SW registration failed:", err));
+        });
+      }
+    </script>
+  </body>
+</html>

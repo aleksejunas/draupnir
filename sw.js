@@ -1,0 +1,67 @@
+const CACHE_NAME = "draupnir-v17";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./style.css",
+  "./vendor/sql-wasm.js",
+  "./vendor/sql-wasm.wasm",
+  "./db.js",
+  "./sync.js",
+  "./export.js",
+  "./vim.js",
+  "./backup.js",
+  "./app.js",
+  "./manifest.json",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    // cache: "reload" bypasses the HTTP cache so all files come from the same version
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll(APP_SHELL.map((u) => new Request(u, { cache: "reload" }))),
+      ),
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)),
+        ),
+      ),
+  );
+  self.clients.claim();
+});
+
+// Network-first: always fetch a fresh version when online, so HTML and JS are
+// never mixed from different versions. The cache is used offline or when the
+// network takes more than 3 seconds.
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  // Never cache other origins (e.g. Dropbox)
+  if (new URL(event.request.url).origin !== self.location.origin) return;
+  event.respondWith(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const network = fetch(event.request, { cache: "no-cache" }).then(
+        (res) => {
+          if (res.ok) cache.put(event.request, res.clone());
+          return res;
+        },
+      );
+      const cached = await cache.match(event.request);
+      if (!cached) return network;
+      const timeout = new Promise((resolve) =>
+        setTimeout(() => resolve(cached), 3000),
+      );
+      return Promise.race([network.catch(() => cached), timeout]);
+    }),
+  );
+});

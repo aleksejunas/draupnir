@@ -1,0 +1,1365 @@
+// Budget PWA: rendering and event handling.
+
+const MONTH_NAMES = ["januar", "februar", "mars", "april", "mai", "juni", "juli",
+  "august", "september", "oktober", "november", "desember"];
+const FREQ_LABEL = { 1: "hver måned", 3: "hvert kvartal", 12: "hvert år" };
+const WEEKDAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
+
+function freqLabel(item) {
+  if (item.interval_days === 7) return "hver uke";
+  if (item.interval_days === 14) return "annenhver uke";
+  return FREQ_LABEL[item.frequency] || "";
+}
+// Vivid palette, picked per category by a stable hash of its name
+const CATEGORY_COLORS = ["#e0306c", "#13a593", "#7a4fd9", "#e8641c", "#3d6ce0",
+  "#7fae1f", "#c43fb5", "#1a9ec2", "#e0a400", "#d94a4a"];
+const NO_CATEGORY = "Uten kategori";
+
+const numberFormat = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 0 });
+const kr = (n) => `${numberFormat.format(n)} kr`;
+
+const PERSON_COLORS = ["#e0306c", "#13a593", "#7a4fd9", "#e8641c", "#3d6ce0", "#e0a400"];
+const SHARED_COLOR = "#8e8a96";
+
+let currentTab = localStorage.getItem("draupnir-tab") || "overview";
+// 'all' | 'shared' | a person id
+let personFilter = localStorage.getItem("draupnir-person") || "all";
+let viewYm = ymOf(new Date());
+let pendingRender = false;
+let focusNextMissing = null; // index in the missing list to focus after saving
+const expandedCategories = new Set();
+
+// ---- Helpers ----
+
+function ymOf(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function shiftYm(ym, delta) {
+  const [y, m] = ym.split("-").map(Number);
+  return ymOf(new Date(y, m - 1 + delta, 1));
+}
+function monthStarted(ym) {
+  return ym <= ymOf(new Date());
+}
+function monthTitle(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const name = MONTH_NAMES[m - 1];
+  return `${name[0].toUpperCase()}${name.slice(1)} ${y}`;
+}
+
+function monthShort(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return `${MONTH_NAMES[m - 1].slice(0, 3)}. ${y}`;
+}
+function todayYm() {
+  return ymOf(new Date());
+}
+
+// Price per payment in a given month: the latest price change on or before it
+function amountAt(item, ym) {
+  if (item.members) return monthly(item, ym);
+  let amount = item.amount;
+  for (const c of Store.priceChangesFor(item.id)) {
+    if (c.from_ym <= ym) amount = c.amount;
+    else break;
+  }
+  return amount;
+}
+function nextPriceChange(item, ym = todayYm()) {
+  return Store.priceChangesFor(item.id).find((c) => c.from_ym > ym) || null;
+}
+// Budget for one month. Weekly/biweekly items count the payments that
+// actually fall in that month (a biweekly income has 2 or 3)
+function monthly(item, ym = todayYm()) {
+  if (item.members) return item.members.reduce((s, m) => s + monthly(m, ym), 0);
+  if (item.interval_days) {
+    if (!item.anchor_date) return averageMonthly(item);
+    return amountAt(item, ym) * paymentDays(item, ym).length;
+  }
+  return Math.round(amountAt(item, ym) / (item.frequency || 1));
+}
+// Typical month, for overviews that aren't about one specific month
+function averageMonthly(item, ym = todayYm()) {
+  if (!item.interval_days || item.members) return monthly(item, ym);
+  return Math.round((amountAt(item, ym) * 365.25) / item.interval_days / 12);
+}
+
+// Days of the month an interval item is paid, counted from its anchor date
+function paymentDays(item, ym) {
+  if (!item.interval_days || !item.anchor_date) return [];
+  const [y, m] = ym.split("-").map(Number);
+  const anchor = new Date(`${item.anchor_date}T12:00:00`);
+  const first = new Date(y, m - 1, 1, 12);
+  const step = item.interval_days;
+  const d = new Date(anchor);
+  d.setDate(anchor.getDate() + Math.ceil(Math.round((first - anchor) / 86400000) / step) * step);
+  const days = [];
+  while (d.getFullYear() === y && d.getMonth() === m - 1) {
+    days.push(d.getDate());
+    d.setDate(d.getDate() + step);
+  }
+  return days;
+}
+// Actual amount for a month: entered value, else the budget for fixed items,
+// else null (a variable item nobody has filled in yet)
+function actualOf(item, acts, ym) {
+  if (item.members) {
+    return item.members.reduce((s, m) => s + (actualOf(m, acts, ym) ?? monthly(m, ym)), 0);
+  }
+  if (item.interval_days && item.anchor_date) {
+    // Sum of the payments entered so far; fixed ones count their set amount
+    const entered = acts.payments?.get(item.id);
+    let sum = 0;
+    let known = false;
+    for (const day of paymentDays(item, ym)) {
+      const v = entered?.get(day);
+      if (v !== undefined && v !== null) { sum += v; known = true; }
+      else if (item.type === "fixed") { sum += amountAt(item, ym); known = true; }
+    }
+    return known || !paymentDays(item, ym).length ? sum : null;
+  }
+  if (acts.has(item.id)) return acts.get(item.id);
+  return item.type === "fixed" ? monthly(item, ym) : null;
+}
+
+// ---- Privacy ----
+// Which person uses this device (stored per device). Private items belonging to
+// someone else are shown only as one summed line per person and kind, so the
+// household totals still add up. This is discretion, not security: the shared
+// database file still contains every item.
+let me = localStorage.getItem("draupnir-me") || "";
+
+function isHiddenPrivate(it) {
+  return !!it.private && !!it.person_id && it.person_id !== me;
+}
+
+function budgetItems() {
+  const items = Store.items();
+  const visible = items.filter((it) => !isHiddenPrivate(it));
+  for (const [key, members] of groupBy(items.filter(isHiddenPrivate), (it) => `${it.person_id}|${it.kind}`)) {
+    const [personId, kind] = key.split("|");
+    visible.push({
+      id: `private:${key}`, kind, name: `Privat – ${personName(personId)}`,
+      category: "Privat", subcategory: "", type: "fixed", frequency: 1, amount: 0,
+      person_id: personId, members, synthetic: true,
+    });
+  }
+  return visible;
+}
+
+function privateTag(item) {
+  return item.private && !item.synthetic
+    ? el("span", { class: "private-tag", title: "Bare synlig for eieren", text: "🔒 privat" })
+    : null;
+}
+
+// ---- Due dates ----
+
+function daysInMonth(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+}
+// Paid this month? Monthly items always; quarterly/yearly by due_month
+// (null when that month isn't set)
+function paidInMonth(item, ym) {
+  if (item.interval_days) return item.anchor_date ? paymentDays(item, ym).length > 0 : null;
+  const f = item.frequency || 1;
+  if (f === 1) return true;
+  if (!item.due_month) return null;
+  return (((Number(ym.slice(5)) - item.due_month) % f) + f) % f === 0;
+}
+function dueDayIn(item, ym) {
+  return Math.min(item.due_day, daysInMonth(ym));
+}
+function dueLabel(item) {
+  if (item.interval_days && item.anchor_date) {
+    const weekday = WEEKDAYS[new Date(`${item.anchor_date}T12:00:00`).getDay()];
+    return `${item.interval_days === 14 ? "annenhver" : "hver"} ${weekday}`;
+  }
+  if (!item.due_day) return "";
+  const day = item.due_day >= 31 ? "siste dag" : `${item.due_day}.`;
+  const f = item.frequency || 1;
+  // Money is drawn for expenses but paid out for income
+  const verb = item.kind === "income" ? "utbetales" : "trekkes";
+  if (f === 1 || !item.due_month) return `${verb} ${day}`;
+  const months = [];
+  for (let m = item.due_month; months.length < 12 / f; m = ((m - 1 + f) % 12) + 1) {
+    months.push(MONTH_NAMES[m - 1].slice(0, 3));
+  }
+  return `${verb} ${day} ${months.join("/")}`;
+}
+
+// "3 utbetalinger: 2., 16. og 30."
+function payDate(ym, day) {
+  return `${ym}-${String(day).padStart(2, "0")}`;
+}
+// Has this payment day come (so the amount can be entered)?
+function dayHasCome(ym, day) {
+  const now = todayYm();
+  return ym < now || (ym === now && day <= new Date().getDate());
+}
+function weekdayOf(ym, day) {
+  return WEEKDAYS[new Date(`${payDate(ym, day)}T12:00:00`).getDay()];
+}
+
+function paydaysLabel(item, ym) {
+  const days = paymentDays(item, ym);
+  if (!days.length) return "";
+  const list = days.map((d) => `${d}.`);
+  const joined = list.length > 1 ? `${list.slice(0, -1).join(", ")} og ${list.at(-1)}` : list[0];
+  return `${days.length} ${days.length === 1 ? "utbetaling" : "utbetalinger"}: ${joined}`;
+}
+
+function parseAmount(text) {
+  const clean = String(text).replace(/\s|kr/gi, "").replace(",", ".");
+  if (clean === "") return null;
+  const n = Number(clean);
+  return Number.isFinite(n) ? Math.round(n) : NaN;
+}
+
+function categoryColor(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return CATEGORY_COLORS[h % CATEGORY_COLORS.length];
+}
+
+function groupBy(list, keyFn) {
+  const groups = new Map();
+  for (const x of list) {
+    const k = keyFn(x);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(x);
+  }
+  return groups;
+}
+
+// Small DOM builder – user text always goes in as textContent
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k === "style") node.style.cssText = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(c));
+  }
+  return node;
+}
+
+function itemClass(item) {
+  if (item.kind === "income") return item.type === "variable" ? "is-variable" : "is-income";
+  return item.type === "variable" ? "is-variable" : "is-fixed";
+}
+
+// ---- People ----
+
+function personColor(id) {
+  if (!id) return SHARED_COLOR;
+  const i = Store.people().findIndex((p) => p.id === id);
+  return i < 0 ? SHARED_COLOR : PERSON_COLORS[i % PERSON_COLORS.length];
+}
+function personName(id) {
+  return Store.people().find((p) => p.id === id)?.name || "Felles";
+}
+function personTag(item) {
+  if (!Store.people().length) return null;
+  return el("span", {
+    class: "person-tag",
+    style: `--person:${personColor(item.person_id)}`,
+    text: personName(item.person_id),
+  });
+}
+
+function filteredItems() {
+  const items = budgetItems();
+  if (personFilter === "all") return items;
+  if (personFilter === "shared") return items.filter((it) => !it.person_id);
+  return items.filter((it) => it.person_id === personFilter);
+}
+
+function setPersonFilter(value) {
+  personFilter = value;
+  localStorage.setItem("draupnir-person", value);
+  render();
+}
+
+function renderPersonFilter() {
+  const people = Store.people();
+  const bar = document.getElementById("personFilter");
+  if (personFilter !== "all" && personFilter !== "shared" && !people.some((p) => p.id === personFilter)) {
+    personFilter = "all";
+  }
+  bar.hidden = people.length === 0;
+  if (bar.hidden) return;
+  const chip = (value, label, color) => el("button", {
+    type: "button",
+    class: `chip${personFilter === value ? " active" : ""}`,
+    style: color ? `--person:${color}` : null,
+    onclick: () => setPersonFilter(value),
+  }, label);
+  bar.replaceChildren(
+    chip("all", "Alle"),
+    ...people.map((p) => chip(p.id, p.name, personColor(p.id))),
+    chip("shared", "Felles", SHARED_COLOR),
+  );
+}
+
+function renderPeopleSummary(items, acts, started) {
+  const card = document.getElementById("peopleCard");
+  const people = Store.people();
+  card.hidden = personFilter !== "all" || people.length === 0;
+  if (card.hidden) return;
+  const value = (it) => (started ? actualOf(it, acts, viewYm) ?? 0 : monthly(it, viewYm));
+  const rows = [...people.map((p) => [p.id, p.name]), [null, "Felles"]].map(([id, name]) => {
+    const own = items.filter((it) => (it.person_id || null) === id);
+    const income = own.filter((it) => it.kind === "income").reduce((s, it) => s + value(it), 0);
+    const expense = own.filter((it) => it.kind === "expense").reduce((s, it) => s + value(it), 0);
+    if (id === null && !own.length) return null;
+    const net = income - expense;
+    return el("button", {
+      type: "button", class: "person-row", style: `--person:${personColor(id)}`, "data-nav": `person:${id || "shared"}`,
+      onclick: () => setPersonFilter(id || "shared"),
+    },
+      el("span", { class: "person-name", text: name }),
+      el("span", { class: "person-figures" },
+        el("span", { class: "pos", text: `+${kr(income)}` }),
+        el("span", { class: "neg", text: `−${kr(expense)}` }),
+        el("strong", { class: net >= 0 ? "good-text" : "bad-text", text: kr(net) })));
+  });
+  document.getElementById("peopleSummary").replaceChildren(...rows.filter(Boolean));
+}
+
+function renderPeopleSettings() {
+  const people = Store.people();
+  if (me && !people.some((p) => p.id === me)) me = "";
+  const meSelect = document.getElementById("meSelect");
+  document.getElementById("meField").hidden = people.length === 0;
+  meSelect.replaceChildren(
+    el("option", { value: "", text: "Ikke valgt" }),
+    ...people.map((p) => el("option", { value: p.id, text: p.name })));
+  meSelect.value = me;
+  document.getElementById("peopleList").replaceChildren(...people.map((p) =>
+    el("div", { class: "person-chip", style: `--person:${personColor(p.id)}` },
+      el("button", {
+        type: "button", class: "person-chip-name", text: p.name, title: "Gi nytt navn",
+        onclick: () => {
+          const name = prompt("Nytt navn", p.name)?.trim();
+          if (name) { Store.savePerson({ ...p, name }); render(); }
+        },
+      }),
+      el("button", {
+        type: "button", class: "person-chip-remove", "aria-label": `Fjern ${p.name}`, text: "×",
+        onclick: () => {
+          if (confirm(`Fjerne ${p.name}? Postene til ${p.name} blir felles.`)) {
+            Store.deletePerson(p.id);
+            render();
+          }
+        },
+      }))));
+}
+
+function totals(items, acts, ym) {
+  const t = { incomeBudget: 0, expenseBudget: 0, incomeActual: 0, expenseActual: 0 };
+  for (const it of items) {
+    const budget = monthly(it, ym);
+    const actual = actualOf(it, acts, ym) ?? 0;
+    if (it.kind === "income") {
+      t.incomeBudget += budget;
+      t.incomeActual += actual;
+    } else {
+      t.expenseBudget += budget;
+      t.expenseActual += actual;
+    }
+  }
+  return t;
+}
+
+// ---- Price changes ----
+
+function percent(from, to) {
+  if (!from) return "";
+  const p = Math.round(((to - from) / from) * 100);
+  return ` (${p > 0 ? "+" : ""}${p} %)`;
+}
+
+// A higher price is bad news, a higher income is good news
+function changeTone(item, from, to) {
+  return (to > from) === (item.kind === "income") ? "good" : "bad";
+}
+
+// Upcoming change on an item row, e.g. "↑ 149 kr fra jan. 2027"
+function priceBadge(item) {
+  const next = nextPriceChange(item);
+  if (!next) return null;
+  const current = amountAt(item, todayYm());
+  const up = next.amount > current;
+  return el("span", {
+    class: `price-badge ${changeTone(item, current, next.amount)}`,
+    title: item.kind === "income" ? "Planlagt endring i beløp" : "Planlagt prisendring",
+    text: `${up ? "↑" : "↓"} ${kr(next.amount)} fra ${monthShort(next.from_ym)}`,
+  });
+}
+
+// Every change with the price before it, for the overview card
+function priceChangeRows(items) {
+  const rows = [];
+  for (const it of items) {
+    let previous = it.amount;
+    for (const c of Store.priceChangesFor(it.id)) {
+      rows.push({ item: it, change: c, from: previous, to: c.amount,
+        perMonth: it.interval_days
+          ? Math.round(((c.amount - previous) * 365.25) / it.interval_days / 12)
+          : Math.round((c.amount - previous) / (it.frequency || 1)) });
+      previous = c.amount;
+    }
+  }
+  return rows;
+}
+
+function renderPriceChanges(items) {
+  const box = document.getElementById("priceChanges");
+  const now = todayYm();
+  const yearAgo = shiftYm(now, -12);
+  const all = priceChangeRows(items);
+  const rows = all.filter((r) => r.item.kind !== "income");
+  const income = all.filter((r) => r.item.kind === "income" && r.change.from_ym > yearAgo)
+    .sort((a, b) => b.change.from_ym.localeCompare(a.change.from_ym));
+  const upcoming = rows.filter((r) => r.change.from_ym > now)
+    .sort((a, b) => a.change.from_ym.localeCompare(b.change.from_ym));
+  const recent = rows.filter((r) => r.change.from_ym <= now && r.change.from_ym > yearAgo)
+    .sort((a, b) => b.change.from_ym.localeCompare(a.change.from_ym));
+  if (!upcoming.length && !recent.length && !income.length) {
+    box.replaceChildren(el("p", { class: "muted small", text:
+      "Ingen prisendringer registrert. Får du varsel om ny pris, åpner du posten og legger den inn under «Prisendringer»." }));
+    return;
+  }
+  const sum = (list) => list.reduce((s, r) => s + r.perMonth, 0);
+  const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${kr(Math.abs(n))}`;
+  const row = (r) => el("button", {
+    type: "button",
+    class: `price-row ${changeTone(r.item, r.from, r.to)}`,
+    "data-nav": `price:${r.change.id}`, "data-item": r.item.id,
+    onclick: () => openItemDialog(r.item),
+  },
+    el("div", { class: "row-text" },
+      el("div", { class: "row-name", text: r.item.name }),
+      el("div", { class: "row-meta", text: `${kr(r.from)} → ${kr(r.to)}${percent(r.from, r.to)} · fra ${monthShort(r.change.from_ym)}` })),
+    el("div", { class: "row-amount", text: `${signed(r.perMonth)}/mnd` }));
+  const parts = [];
+  if (upcoming.length) {
+    parts.push(el("div", { class: "price-head" },
+      el("span", { text: "Kommer" }), el("strong", { text: `${signed(sum(upcoming))}/mnd` })));
+    parts.push(...upcoming.map(row));
+  }
+  if (recent.length) {
+    parts.push(el("div", { class: "price-head" },
+      el("span", { text: "Siste 12 måneder" }), el("strong", { text: `${signed(sum(recent))}/mnd` })));
+    parts.push(...recent.map(row));
+  }
+  // Raises and other income changes, kept apart from the price changes
+  if (income.length) {
+    parts.push(el("div", { class: "price-head" },
+      el("span", { text: "Endringer i inntekt" }), el("strong", { text: `${signed(sum(income))}/mnd` })));
+    parts.push(...income.map(row));
+  }
+  box.replaceChildren(...parts);
+}
+
+// Price change editor inside the item dialog (only for saved items)
+function renderPriceEditor() {
+  const section = document.getElementById("priceSection");
+  section.hidden = !editingId;
+  if (!editingId) return;
+  const item = { ...Store.item(editingId), kind: segValue("kindSeg") };
+  const income = item.kind === "income";
+  document.getElementById("priceTitle").textContent = income ? "Endringer i beløp" : "Prisendringer";
+  document.getElementById("priceIntro").textContent = income
+    ? "Får du lønnsøkning eller nytt beløp fra en dato? Legg det inn her. Budsjettet bruker det nye beløpet fra og med den måneden."
+    : "Fikk du varsel om ny pris? Legg den inn her. Budsjettet bruker den nye prisen fra og med den måneden.";
+  const pcAmount = document.getElementById("pcAmount");
+  pcAmount.placeholder = income ? "Nytt beløp" : "Ny pris";
+  pcAmount.setAttribute("aria-label", pcAmount.placeholder);
+  const changes = Store.priceChangesFor(editingId);
+  let previous = item.amount;
+  const rows = [el("div", { class: "price-edit-row base" },
+    el("span", { text: income ? "Startbeløp" : "Startpris" }), el("span", { text: kr(item.amount) }), el("span"))];
+  for (const c of changes) {
+    rows.push(el("div", { class: `price-edit-row ${changeTone(item, previous, c.amount)}` },
+      el("span", { text: `Fra ${monthShort(c.from_ym)}` }),
+      el("span", { text: `${kr(c.amount)}${percent(previous, c.amount)}` }),
+      el("button", {
+        type: "button", class: "icon-btn", "aria-label": `Fjern endring fra ${monthShort(c.from_ym)}`, text: "×",
+        onclick: () => { Store.deletePriceChange(c.id); renderPriceEditor(); updateDialogHints(); render(); },
+      })));
+    previous = c.amount;
+  }
+  document.getElementById("priceHistory").replaceChildren(...rows);
+}
+
+function initPriceEditor() {
+  const monthSel = document.getElementById("pcMonth");
+  const yearSel = document.getElementById("pcYear");
+  monthSel.replaceChildren(...MONTH_NAMES.map((m, i) =>
+    el("option", { value: String(i + 1).padStart(2, "0"), text: m })));
+  const thisYear = new Date().getFullYear();
+  yearSel.replaceChildren(...[-1, 0, 1, 2, 3].map((d) =>
+    el("option", { value: String(thisYear + d), text: String(thisYear + d) })));
+  // Enter adds the price change instead of submitting the whole item form
+  document.getElementById("pcAmount").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      document.getElementById("pcAddBtn").click();
+    }
+  });
+  document.getElementById("pcAddBtn").addEventListener("click", () => {
+    const amountInput = document.getElementById("pcAmount");
+    const amount = parseAmount(amountInput.value);
+    if (amount === null || Number.isNaN(amount)) {
+      amountInput.classList.add("invalid");
+      amountInput.focus();
+      return;
+    }
+    amountInput.classList.remove("invalid");
+    Store.setPriceChange(editingId, `${yearSel.value}-${monthSel.value}`, amount);
+    amountInput.value = "";
+    renderPriceEditor();
+    updateDialogHints();
+    render();
+  });
+}
+
+// Default for a new price change: next month
+function resetPriceForm() {
+  const [y, m] = shiftYm(todayYm(), 1).split("-");
+  document.getElementById("pcMonth").value = m;
+  document.getElementById("pcYear").value = y;
+  document.getElementById("pcAmount").value = "";
+  document.getElementById("pcAmount").classList.remove("invalid");
+}
+
+// ---- Due plan: what is paid when this month ----
+
+function renderDuePlan(items, acts) {
+  const box = document.getElementById("duePlan");
+  const isCurrent = viewYm === todayYm();
+  const today = new Date().getDate();
+  const dated = [];
+  const undated = [];
+  for (const it of items) {
+    const paid = paidInMonth(it, viewYm);
+    if (paid === false) continue;
+    if (it.interval_days && paid) {
+      const entered = acts.payments.get(it.id);
+      for (const day of paymentDays(it, viewYm)) {
+        const v = entered?.get(day);
+        const has = v !== undefined && v !== null;
+        dated.push({ it, day, amount: has ? v : amountAt(it, viewYm), estimate: it.type === "variable" && !has });
+      }
+      continue;
+    }
+    if (!it.due_day || paid === null) {
+      undated.push(it);
+      continue;
+    }
+    // Cash flow: the full payment in its month; entered amount if there is one
+    const entered = (it.frequency || 1) === 1 && acts.has(it.id) ? acts.get(it.id) : null;
+    const estimate = it.type === "variable" && entered === null;
+    const amount = entered ?? amountAt(it, viewYm);
+    dated.push({ it, day: dueDayIn(it, viewYm), amount, estimate });
+  }
+  dated.sort((a, b) => a.day - b.day || (a.it.kind === "income" ? -1 : 1));
+
+  if (!dated.length) {
+    box.replaceChildren(el("p", { class: "muted small", text:
+      "Ingen datoer ennå. Åpne en post og velg når den trekkes eller utbetales, så ser du når pengene går ut og kommer inn." }));
+    return;
+  }
+  let balance = 0;
+  let markedToday = false;
+  const parts = [];
+  if (isCurrent) {
+    const left = dated.filter((d) => d.day >= today && d.it.kind === "expense").reduce((s, d) => s + d.amount, 0);
+    const coming = dated.filter((d) => d.day >= today && d.it.kind === "income").reduce((s, d) => s + d.amount, 0);
+    parts.push(el("div", { class: "due-summary" },
+      el("span", {}, "Gjenstår å betale ", el("strong", { text: kr(left) })),
+      el("span", {}, "Kommer inn ", el("strong", { text: kr(coming) }))));
+  }
+  for (const d of dated) {
+    const income = d.it.kind === "income";
+    balance += income ? d.amount : -d.amount;
+    const past = isCurrent && d.day < today;
+    if (isCurrent && !past && !markedToday) {
+      markedToday = true;
+      parts.push(el("div", { class: "today-line", text: `I dag, ${today}.` }));
+    }
+    parts.push(el(d.it.synthetic ? "div" : "button", {
+      type: d.it.synthetic ? null : "button",
+      class: `due-row ${income ? "is-in" : "is-out"}${past ? " past" : ""}`,
+      "data-nav": `due:${d.it.id}:${d.day}`, "data-item": d.it.id,
+      onclick: d.it.synthetic ? null : () => openItemDialog(Store.item(d.it.id)),
+    },
+      el("span", { class: "due-day", text: `${d.day}.` }),
+      el("div", { class: "row-text" },
+        el("div", { class: "row-name", text: d.it.name }),
+        el("div", { class: "row-meta", text: [d.it.category, d.it.interval_days || (d.it.frequency || 1) > 1 ? freqLabel(d.it) : ""].filter(Boolean).join(" · ") })),
+      el("div", { class: "due-amounts" },
+        el("div", { class: "due-amount", text: `${d.estimate ? "≈ " : ""}${income ? "+" : "−"}${kr(d.amount)}` }),
+        el("div", { class: "due-balance", title: "Inn minus ut hittil i måneden", text: `hittil ${kr(balance)}` }))));
+  }
+  if (isCurrent && !markedToday) parts.push(el("div", { class: "today-line", text: `I dag, ${today}.` }));
+  if (undated.length) {
+    parts.push(el("p", { class: "muted small undated", text:
+      `Uten dato: ${undated.map((it) => it.name).join(", ")}` }));
+  }
+  box.replaceChildren(...parts);
+}
+
+// ---- Overview ----
+
+function renderOverview() {
+  const items = filteredItems();
+  const acts = Store.actualsFor(viewYm);
+  const started = monthStarted(viewYm);
+  const t = totals(items, acts, viewYm);
+
+  const leftActual = t.incomeActual - t.expenseActual;
+  const leftBudget = t.incomeBudget - t.expenseBudget;
+  const left = started ? leftActual : leftBudget;
+  const card = (cls, label, value, sub) =>
+    el("div", { class: `stat ${cls}` },
+      el("div", { class: "stat-label", text: label }),
+      el("div", { class: "stat-value", text: kr(value) }),
+      el("div", { class: "stat-sub", text: sub }));
+
+  document.getElementById("summaryCards").replaceChildren(
+    card(left >= 0 ? "stat-left good" : "stat-left bad", "Til overs", left,
+      started ? `budsjett ${kr(leftBudget)}` : "etter budsjett"),
+    card("stat-income", "Inntekt", started ? t.incomeActual : t.incomeBudget,
+      started ? `av ${kr(t.incomeBudget)} budsjett` : "budsjett"),
+    card("stat-expense", "Utgifter", started ? t.expenseActual : t.expenseBudget,
+      started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
+  );
+
+  renderMissing(items, acts, started);
+  renderCategoryBars(items, acts, started);
+  renderPeopleSummary(budgetItems(), acts, started);
+  renderPriceChanges(items);
+  renderDuePlan(items, acts);
+}
+
+function renderMissing(items, acts, started) {
+  const list = document.getElementById("missingList");
+  const card = document.getElementById("missingCard");
+  if (!items.length) {
+    card.classList.remove("all-done");
+    list.replaceChildren(el("p", { class: "muted", text: "Legg til poster under «Poster» for å komme i gang." }));
+    return;
+  }
+  if (!started) {
+    card.classList.remove("all-done");
+    list.replaceChildren(el("p", { class: "muted", text: "Måneden har ikke startet ennå." }));
+    return;
+  }
+  // Variable items without an amount; weekly/biweekly ones per payment that has come
+  const missing = [];
+  for (const it of items) {
+    if (it.type !== "variable") continue;
+    if (it.interval_days && it.anchor_date) {
+      const entered = acts.payments.get(it.id);
+      for (const day of paymentDays(it, viewYm)) {
+        if (dayHasCome(viewYm, day) && !entered?.has(day)) missing.push({ it, day });
+      }
+    } else if (!acts.has(it.id)) {
+      missing.push({ it, day: null });
+    }
+  }
+  card.classList.toggle("all-done", missing.length === 0);
+  if (!missing.length) {
+    list.replaceChildren(el("p", { class: "done-msg", text: `Alt er ført for ${monthTitle(viewYm).toLowerCase()} \u{1F389}` }));
+    return;
+  }
+  list.replaceChildren(...missing.map(({ it, day }, index) => {
+    const key = day ? `${it.id}:${day}` : it.id;
+    const input = el("input", {
+      type: "text", inputmode: "numeric", class: "amount-input",
+      placeholder: `≈ ${numberFormat.format(day ? amountAt(it, viewYm) : monthly(it, viewYm))}`,
+      "data-focus-key": `missing:${key}`,
+      "aria-label": `Beløp for ${it.name}${day ? ` ${day}.` : ""}`,
+      onkeydown: (e) => {
+        if (e.key === "Enter") {
+          // The saved row disappears, so the next one takes its place
+          focusNextMissing = index;
+          e.target.blur();
+        }
+      },
+      onchange: (e) => saveAmountFromInput(it, e.target, day),
+    });
+    const where = [it.category, it.subcategory].filter(Boolean).join(" › ");
+    return el("div", { class: "missing-row", "data-nav": `missing:${key}`, "data-item": it.id },
+      el("span", { class: "dot", style: `background:${categoryColor(it.category || NO_CATEGORY)}` }),
+      el("div", { class: "row-text" },
+        el("div", { class: "row-name", text: it.name }),
+        el("div", { class: "row-meta", text: day ? `utbetaling ${weekdayOf(viewYm, day)} ${day}.` : where })),
+      personTag(it),
+      input);
+  }));
+  if (focusNextMissing !== null) {
+    const inputs = list.querySelectorAll("input");
+    (inputs[focusNextMissing] || inputs[inputs.length - 1])?.focus();
+    focusNextMissing = null;
+  }
+}
+
+function renderCategoryBars(items, acts, started) {
+  const box = document.getElementById("categoryBars");
+  const expenses = items.filter((it) => it.kind === "expense");
+  if (!expenses.length) {
+    box.replaceChildren(el("p", { class: "muted", text: "Ingen utgifter ennå." }));
+    return;
+  }
+  const value = (it) => (started ? actualOf(it, acts, viewYm) ?? monthly(it, viewYm) : monthly(it, viewYm));
+  const groups = [...groupBy(expenses, (it) => it.category || NO_CATEGORY)]
+    .map(([name, list]) => ({ name, list, sum: list.reduce((s, it) => s + value(it), 0) }))
+    .sort((a, b) => b.sum - a.sum);
+  const total = groups.reduce((s, g) => s + g.sum, 0) || 1;
+  const max = groups[0].sum || 1;
+
+  box.replaceChildren(...groups.map((g) => {
+    const color = categoryColor(g.name);
+    const open = expandedCategories.has(g.name);
+    const head = el("button", {
+      type: "button", class: "bar-row", "aria-expanded": String(open), "data-nav": `bar:${g.name}`,
+      onclick: () => {
+        if (open) expandedCategories.delete(g.name);
+        else expandedCategories.add(g.name);
+        render();
+      },
+    },
+      el("div", { class: "bar-label" },
+        el("span", { class: "bar-name", text: `${open ? "▾" : "▸"} ${g.name}` }),
+        el("span", { class: "bar-amount", text: `${kr(g.sum)} · ${Math.round((g.sum / total) * 100)} %` })),
+      el("div", { class: "bar-track" },
+        el("div", { class: "bar-fill", style: `width:${(g.sum / max) * 100}%;background:${color}` })));
+    if (!open) return el("div", { class: "bar-group" }, head);
+    const subs = [...groupBy(g.list, (it) => it.subcategory || "Annet")].map(([sub, list]) =>
+      el("div", { class: "bar-sub" },
+        el("div", { class: "bar-sub-head" },
+          el("span", { text: sub }),
+          el("span", { text: kr(list.reduce((s, it) => s + value(it), 0)) })),
+        ...list.map((it) => el("div", { class: "bar-item" },
+          el("span", { text: it.name }), el("span", { text: kr(value(it)) })))));
+    return el("div", { class: "bar-group open", style: `--cat:${color}` }, head, ...subs);
+  }));
+}
+
+// ---- Month ----
+
+// Save a month's amount, or one payment's when `day` is given
+function saveAmountFromInput(item, input, day = null) {
+  const amount = parseAmount(input.value);
+  if (Number.isNaN(amount)) {
+    input.classList.add("invalid");
+    return;
+  }
+  if (day) Store.setPayment(item.id, payDate(viewYm, day), amount);
+  else Store.setActual(item.id, viewYm, amount);
+  rerenderKeepingFocus();
+}
+
+// Re-render after the focus has moved, then put it back on the same field
+function rerenderKeepingFocus() {
+  setTimeout(() => {
+    const key = document.activeElement?.dataset?.focusKey;
+    render();
+    if (key) document.querySelector(`[data-focus-key="${CSS.escape(key)}"]`)?.focus();
+  }, 0);
+}
+
+function renderMonth() {
+  const box = document.getElementById("monthList");
+  const items = filteredItems();
+  if (!items.length) {
+    box.replaceChildren(el("div", { class: "card muted", text: "Ingen poster ennå. Legg dem til under «Poster»." }));
+    return;
+  }
+  const acts = Store.actualsFor(viewYm);
+  const started = monthStarted(viewYm);
+
+  const row = (it) => {
+    if (it.synthetic) {
+      return el("div", { class: `month-row ${itemClass(it)}`, "data-nav": `month:${it.id}` },
+        el("div", { class: "row-text" },
+          el("div", { class: "row-name", text: it.name }),
+          el("div", { class: "row-meta", text: "detaljene er private" })),
+        el("div", { class: "row-amount", text: kr(actualOf(it, acts, viewYm)) }));
+    }
+    if (it.interval_days && it.anchor_date) return paymentRow(it);
+    const has = acts.has(it.id);
+    const missing = started && it.type === "variable" && !has;
+    return el("div", {
+      class: `month-row ${itemClass(it)}${missing ? " is-missing" : ""}`,
+      "data-nav": `month:${it.id}`, "data-item": it.id,
+    },
+      el("div", { class: "row-text" },
+        el("div", { class: "row-name", text: it.name }),
+        el("div", { class: "row-meta", text: [`budsjett ${kr(monthly(it, viewYm))}`, it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") })),
+      privateTag(it),
+      personTag(it),
+      el("input", {
+        type: "text", inputmode: "numeric", class: "amount-input",
+        value: has && acts.get(it.id) !== null ? String(acts.get(it.id)) : "",
+        placeholder: it.type === "fixed" ? numberFormat.format(monthly(it, viewYm)) : "—",
+        "data-focus-key": `month:${it.id}`,
+        "aria-label": `Beløp for ${it.name}`,
+        onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+        onchange: (e) => saveAmountFromInput(it, e.target),
+      }),
+      moreButton(it));
+  };
+
+  // Weekly/biweekly: one small field per payment day
+  const paymentRow = (it) => {
+    const entered = acts.payments.get(it.id);
+    const days = paymentDays(it, viewYm);
+    const anyMissing = it.type === "variable" && days.some((d) => dayHasCome(viewYm, d) && !entered?.has(d));
+    return el("div", {
+      class: `month-row payments-row ${itemClass(it)}${anyMissing ? " is-missing" : ""}`,
+      "data-nav": `month:${it.id}`, "data-item": it.id,
+    },
+      el("div", { class: "row-text" },
+        el("div", { class: "row-name", text: it.name }),
+        el("div", { class: "row-meta", text: `${kr(actualOf(it, acts, viewYm) ?? 0)} hittil · anslag ${kr(amountAt(it, viewYm))} per utbetaling` })),
+      privateTag(it),
+      personTag(it),
+      el("div", { class: "pay-fields" }, ...days.map((day) => {
+        const has = entered?.has(day);
+        const due = dayHasCome(viewYm, day);
+        return el("label", { class: `pay-field${it.type === "variable" && due && !has ? " missing" : ""}${due ? "" : " future"}` },
+          el("span", { text: `${weekdayOf(viewYm, day).slice(0, 3)} ${day}.` }),
+          el("input", {
+            type: "text", inputmode: "numeric", class: "amount-input",
+            value: has && entered.get(day) !== null ? String(entered.get(day)) : "",
+            placeholder: numberFormat.format(amountAt(it, viewYm)),
+            "data-focus-key": `pay:${it.id}:${day}`,
+            "aria-label": `${it.name} ${day}.`,
+            onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+            onchange: (e) => saveAmountFromInput(it, e.target, day),
+          }));
+      }), moreButton(it)));
+  };
+
+  const section = (title, list, color) => {
+    const actual = list.reduce((s, it) => s + (actualOf(it, acts, viewYm) ?? 0), 0);
+    const budget = list.reduce((s, it) => s + monthly(it, viewYm), 0);
+    const subs = [...groupBy(list, (it) => it.subcategory)];
+    return el("div", { class: "card group-card", style: `--cat:${color}` },
+      el("div", { class: "group-head" },
+        el("h3", { text: title }),
+        el("span", { class: "group-sum", text: `${kr(actual)} / ${kr(budget)}` })),
+      ...subs.map(([sub, rows]) => [
+        sub ? el("div", { class: "sub-head", text: sub }) : null,
+        ...rows.map(row),
+      ]));
+  };
+
+  const incomes = items.filter((it) => it.kind === "income");
+  const expenses = items.filter((it) => it.kind === "expense");
+  const parts = [];
+  if (incomes.length) {
+    parts.push(el("h2", { class: "section-title income", text: "Inntekter" }));
+    for (const [cat, list] of groupBy(incomes, (it) => it.category || NO_CATEGORY)) {
+      parts.push(section(cat, list, "var(--teal)"));
+    }
+  }
+  if (expenses.length) {
+    parts.push(el("h2", { class: "section-title", text: "Utgifter" }));
+    for (const [cat, list] of groupBy(expenses, (it) => it.category || NO_CATEGORY)) {
+      parts.push(section(cat, list, categoryColor(cat)));
+    }
+  }
+  box.replaceChildren(...parts);
+}
+
+// ---- Items ----
+
+function renderItems() {
+  renderPeopleSettings();
+  renderHistory();
+  document.getElementById("emptyState").hidden = Store.items().length > 0;
+  const items = filteredItems();
+  const box = document.getElementById("itemList");
+  const parts = [];
+  for (const [kind, title] of [["income", "Inntekter"], ["expense", "Utgifter"]]) {
+    const list = items.filter((it) => it.kind === kind);
+    if (!list.length) continue;
+    parts.push(el("h2", { class: `section-title${kind === "income" ? " income" : ""}`, text: title }));
+    for (const [cat, catItems] of groupBy(list, (it) => it.category || NO_CATEGORY)) {
+      const color = kind === "income" ? "var(--teal)" : categoryColor(cat);
+      const budget = catItems.reduce((s, it) => s + averageMonthly(it), 0);
+      parts.push(el("div", { class: "card group-card", style: `--cat:${color}` },
+        el("div", { class: "group-head" },
+          el("h3", { text: cat }),
+          el("span", { class: "group-sum", text: `${kr(budget)}/mnd` }),
+          catItems.every((it) => it.synthetic) ? null : el("button", {
+            type: "button", class: "add-in-group", "aria-label": `Ny post i ${cat}`, text: "+",
+            onclick: () => openItemDialog(null, { kind, category: cat === NO_CATEGORY ? "" : cat, person_id: defaultPerson() }),
+          })),
+        ...[...groupBy(catItems, (it) => it.subcategory)].map(([sub, rows]) => [
+          sub ? el("div", { class: "sub-head", text: sub }) : null,
+          ...rows.map((it) => el("div", {
+            class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
+          }, el(it.synthetic ? "div" : "button", {
+            type: it.synthetic ? null : "button", class: "item-main",
+            onclick: it.synthetic ? null : () => openItemDialog(it),
+          },
+            el("div", { class: "row-text" },
+              el("div", { class: "row-name", text: it.name }),
+              el("div", { class: "row-meta", text: it.synthetic
+                ? `${it.members.length} private poster`
+                : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it)].filter(Boolean).join(" · ") })),
+            priceBadge(it),
+            privateTag(it),
+            personTag(it),
+            el("div", { class: "row-amount", text: `${it.interval_days ? "≈ " : ""}${kr(averageMonthly(it))}/mnd` })),
+          it.synthetic ? null : moreButton(it))),
+        ])));
+    }
+  }
+  box.replaceChildren(...parts);
+}
+
+// ---- Item dialog ----
+
+const dialog = document.getElementById("itemDialog");
+let editingId = null;
+let dialogPerson = null;
+
+function defaultPerson() {
+  return personFilter === "all" || personFilter === "shared" ? null : personFilter;
+}
+
+function renderPersonChips() {
+  const people = Store.people();
+  document.getElementById("personField").hidden = people.length === 0;
+  const chip = (id, name) => el("button", {
+    type: "button",
+    class: `chip${(dialogPerson || null) === id ? " active" : ""}`,
+    style: `--person:${personColor(id)}`,
+    onclick: () => { dialogPerson = id; renderPersonChips(); },
+  }, name);
+  document.getElementById("personChips").replaceChildren(
+    ...people.map((p) => chip(p.id, p.name)), chip(null, "Felles"));
+  // Only an item that belongs to someone can be private
+  document.getElementById("privateField").hidden = !dialogPerson;
+  document.getElementById("privateLabel").textContent = dialogPerson
+    ? `Privat – bare ${personName(dialogPerson)} ser detaljene` : "";
+}
+
+function segValue(id) {
+  return document.querySelector(`#${id} .active`).dataset.value;
+}
+function setSeg(id, value) {
+  for (const b of document.querySelectorAll(`#${id} button`)) {
+    b.classList.toggle("active", b.dataset.value === value);
+  }
+}
+
+function fillOptions(listId, values) {
+  document.getElementById(listId).replaceChildren(...values.map((v) => el("option", { value: v })));
+}
+
+function updateDialogHints() {
+  const kind = segValue("kindSeg");
+  const type = segValue("typeSeg");
+  fillOptions("categoryOptions", Store.categories(kind));
+  fillOptions("subcategoryOptions", Store.subcategories(document.getElementById("fCategory").value.trim()));
+  const changes = editingId ? Store.priceChangesFor(editingId) : [];
+  document.getElementById("fAmountLabel").textContent = changes.length
+    ? (kind === "income" ? "Startbeløp" : "Startpris") : type === "variable" ? "Anslått beløp" : "Beløp";
+  const amount = parseAmount(document.getElementById("fAmount").value);
+  const { frequency: freq, interval_days: interval } = readFrequency();
+  const anchor = document.getElementById("fAnchor").value;
+  const hints = [];
+  if (amount && interval) {
+    hints.push(`≈ ${kr(Math.round((amount * 365.25) / interval / 12))} per måned i snitt`);
+    if (anchor) {
+      const ym = todayYm();
+      const n = paymentDays({ interval_days: interval, anchor_date: anchor }, ym).length;
+      hints.push(`${n} utbetalinger i ${MONTH_NAMES[Number(ym.slice(5)) - 1]}`);
+    }
+  } else if (amount && freq > 1) hints.push(`≈ ${kr(Math.round(amount / freq))} per måned`);
+  if (changes.length) {
+    const item = Store.item(editingId);
+    hints.push(`${kind === "income" ? "Beløp" : "Pris"} nå: ${kr(amountAt(item, todayYm()))}`);
+    const next = nextPriceChange(item);
+    if (next) hints.push(`${kr(next.amount)} fra ${monthShort(next.from_ym)}`);
+  }
+  document.getElementById("perMonthHint").textContent = hints.join(" · ");
+  document.getElementById("dueRow").hidden = !!interval;
+  document.getElementById("anchorField").hidden = !interval;
+  document.getElementById("fAmountLabel").textContent += interval ? " per utbetaling" : "";
+  document.getElementById("dueMonthField").hidden = freq === 1;
+  const income = kind === "income";
+  document.getElementById("dueDayLabel").textContent = income ? "Utbetales" : "Trekkes";
+  document.getElementById("dueMonthLabel").textContent = freq === 3
+    ? (income ? "Første utbetaling i" : "Første trekk i")
+    : (income ? "Utbetales i" : "Trekkes i");
+  if (editingId) renderPriceEditor(); // headings follow income/expense
+  dialog.dataset.kind = kind;
+  dialog.dataset.type = type;
+}
+
+// The frequency select holds months ("1", "3", "12") or days ("d7", "d14")
+function readFrequency() {
+  const v = document.getElementById("fFrequency").value;
+  return v.startsWith("d")
+    ? { frequency: 1, interval_days: Number(v.slice(1)) }
+    : { frequency: Number(v), interval_days: null };
+}
+
+function openItemDialog(item, defaults = {}) {
+  editingId = item?.id || null;
+  const v = item || { kind: "expense", type: "fixed", frequency: 1, person_id: defaultPerson(), ...defaults };
+  dialogPerson = v.person_id || null;
+  renderPersonChips();
+  document.getElementById("itemDialogTitle").textContent = item ? "Rediger post" : "Ny post";
+  setSeg("kindSeg", v.kind);
+  setSeg("typeSeg", v.type);
+  document.getElementById("fName").value = v.name || "";
+  document.getElementById("fCategory").value = v.category || "";
+  document.getElementById("fSubcategory").value = v.subcategory || "";
+  document.getElementById("fAmount").value = item ? String(item.amount) : "";
+  document.getElementById("fFrequency").value = v.interval_days ? `d${v.interval_days}` : String(v.frequency || 1);
+  document.getElementById("fAnchor").value = v.anchor_date || "";
+  document.getElementById("fPrivate").checked = !!v.private;
+  document.getElementById("fDueDay").value = v.due_day ? String(v.due_day) : "";
+  document.getElementById("fDueMonth").value = String(v.due_month || new Date().getMonth() + 1);
+  document.getElementById("deleteItemBtn").hidden = !item;
+  resetPriceForm();
+  renderPriceEditor();
+  updateDialogHints();
+  dialog.showModal();
+  if (!item) document.getElementById("fName").focus();
+}
+
+function initDialog() {
+  document.getElementById("fDueDay").replaceChildren(
+    el("option", { value: "", text: "Ikke satt" }),
+    ...Array.from({ length: 30 }, (_, i) => el("option", { value: String(i + 1), text: `${i + 1}.` })),
+    el("option", { value: "31", text: "Siste dag i måneden" }));
+  document.getElementById("fDueMonth").replaceChildren(
+    ...MONTH_NAMES.map((m, i) => el("option", { value: String(i + 1), text: m })));
+  for (const seg of ["kindSeg", "typeSeg"]) {
+    document.getElementById(seg).addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      setSeg(seg, b.dataset.value);
+      updateDialogHints();
+    });
+  }
+  for (const id of ["fCategory", "fAmount", "fFrequency", "fAnchor"]) {
+    document.getElementById(id).addEventListener("input", updateDialogHints);
+  }
+  document.getElementById("cancelItemBtn").addEventListener("click", () => dialog.close());
+  document.getElementById("itemForm").addEventListener("submit", (e) => {
+    const name = document.getElementById("fName").value.trim();
+    const amount = parseAmount(document.getElementById("fAmount").value);
+    if (!name || Number.isNaN(amount)) {
+      e.preventDefault();
+      alert(name ? "Beløpet må være et tall." : "Posten må ha et navn.");
+      return;
+    }
+    if (readFrequency().interval_days && !document.getElementById("fAnchor").value) {
+      e.preventDefault();
+      alert("Velg én dato du fikk eller får utbetalingen, så regner appen ut resten.");
+      return;
+    }
+    const existing = editingId ? Store.item(editingId) : null;
+    Store.saveItem({
+      id: editingId,
+      kind: segValue("kindSeg"),
+      name,
+      category: document.getElementById("fCategory").value,
+      subcategory: document.getElementById("fSubcategory").value,
+      type: segValue("typeSeg"),
+      ...readFrequency(),
+      anchor_date: document.getElementById("fAnchor").value || null,
+      amount: amount ?? 0,
+      sort: existing?.sort || 0,
+      person_id: dialogPerson,
+      private: document.getElementById("fPrivate").checked,
+      due_day: Number(document.getElementById("fDueDay").value) || null,
+      due_month: Number(document.getElementById("fDueMonth").value) || null,
+    });
+    render();
+  });
+  document.getElementById("deleteItemBtn").addEventListener("click", () => {
+    const item = Store.item(editingId);
+    dialog.close();
+    if (item) deleteItem(item);
+  });
+}
+
+// ---- Delete, undo and the ⋯ menu ----
+
+function deleteItem(item) {
+  Store.setDeleted(item.id, true);
+  render();
+  showToast(`Slettet «${item.name}»`, () => undoSteps(1));
+}
+
+// Undo the newest `count` changes from the history
+function undoSteps(count) {
+  const entries = Store.undo(count);
+  if (!entries.length) {
+    showToast("Ingenting å angre");
+    return;
+  }
+  render();
+  const more = entries.length > 1 ? ` og ${entries.length - 1} til` : "";
+  showToast(`Angret: ${entries[0].label}${more}`);
+}
+
+function moreButton(item) {
+  return el("button", {
+    type: "button", class: "more-btn", "aria-label": `Valg for ${item.name}`, "aria-haspopup": "menu", text: "⋯",
+    onclick: (e) => {
+      e.stopPropagation();
+      openRowMenu(e.currentTarget, item);
+    },
+  });
+}
+
+const rowMenu = document.getElementById("rowMenu");
+let rowMenuOpener = null;
+
+function openRowMenu(button, item) {
+  if (!rowMenu.hidden && rowMenuOpener === button) return closeRowMenu();
+  rowMenuOpener = button;
+  rowMenu.replaceChildren(
+    el("button", { type: "button", role: "menuitem", text: "Rediger",
+      onclick: () => { closeRowMenu(); openItemDialog(Store.item(item.id)); } }),
+    el("button", { type: "button", role: "menuitem", class: "danger", text: "Slett",
+      onclick: () => { closeRowMenu(); deleteItem(item); } }),
+  );
+  rowMenu.hidden = false;
+  const r = button.getBoundingClientRect();
+  const w = rowMenu.offsetWidth;
+  const h = rowMenu.offsetHeight;
+  rowMenu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  rowMenu.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
+  rowMenu.querySelector("button").focus();
+}
+function closeRowMenu() {
+  if (rowMenu.hidden) return;
+  rowMenu.hidden = true;
+  rowMenuOpener?.focus({ preventScroll: true });
+  rowMenuOpener = null;
+}
+document.addEventListener("click", (e) => { if (!rowMenu.contains(e.target)) closeRowMenu(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !rowMenu.hidden) {
+    e.stopPropagation();
+    closeRowMenu();
+  }
+}, true);
+window.addEventListener("scroll", closeRowMenu, { passive: true });
+
+// Ctrl-Z / Cmd-Z undoes the last change (not while typing in a field)
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z"
+    && !e.target.matches?.("input, select, textarea") && !document.querySelector("dialog[open]")) {
+    e.preventDefault();
+    undoSteps(1);
+  }
+});
+
+function renderHistory() {
+  const box = document.getElementById("historyList");
+  const entries = Store.history;
+  if (!entries.length) {
+    box.replaceChildren(el("p", { class: "muted small", text: "Ingen endringer å angre ennå." }));
+    return;
+  }
+  const time = (at) => {
+    const d = new Date(at);
+    const hm = `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+    return d.toDateString() === new Date().toDateString() ? hm : `${d.getDate()}.${d.getMonth() + 1}. ${hm}`;
+  };
+  const shown = showAllHistory ? entries : entries.slice(0, 8);
+  box.replaceChildren(
+    ...shown.map((entry, i) => el("div", { class: "history-row" },
+      el("span", { class: "history-time", text: time(entry.at) }),
+      el("span", { class: "history-label", text: entry.label }),
+      el("button", {
+        type: "button", class: "btn-ghost",
+        title: i ? `Angrer også de ${i} nyere endringene over` : "Angre denne endringen",
+        text: i ? `Angre hit (${i + 1})` : "Angre",
+        onclick: () => undoSteps(i + 1),
+      }))),
+    ...(entries.length > 8 ? [el("button", {
+      type: "button", class: "btn-ghost history-more",
+      text: showAllHistory ? "Vis færre" : `Vis alle ${entries.length}`,
+      onclick: () => { showAllHistory = !showAllHistory; renderHistory(); },
+    })] : []),
+  );
+}
+let showAllHistory = false;
+
+// ---- Toast ----
+
+let toastTimer = null;
+let toastUndo = null;
+function showToast(message, undo) {
+  toastUndo = undo;
+  document.getElementById("toastMsg").textContent = message;
+  document.getElementById("toastUndo").hidden = !undo;
+  document.getElementById("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+function hideToast() {
+  document.getElementById("toast").hidden = true;
+  toastUndo = null;
+}
+document.getElementById("toastUndo").addEventListener("click", () => {
+  const undo = toastUndo;
+  hideToast();
+  if (undo) undo();
+});
+
+// ---- Example data ----
+
+// kind, name, category, subcategory, type, frequency, amount, due day, due month
+const SEED_ITEMS = [
+  ["income", "Lønn hovedjobb", "Arbeid", "Hovedjobb", "fixed", 1, 32000, 20],
+  ["income", "Ekstrajobb", "Arbeid", "Ekstrajobb", "variable", 1, 4000, 12],
+  ["income", "Barnetrygd", "Offentlig", "NAV", "fixed", 1, 1766, 20],
+  ["expense", "Husleie/lån", "Bolig", "Husleie/lån", "fixed", 1, 12000, 1],
+  ["expense", "Felleskostnader", "Bolig", "Fellesutgifter", "fixed", 1, 3000, 1],
+  ["expense", "Kommunale avgifter", "Bolig", "Fellesutgifter", "fixed", 3, 3000, 20, 2],
+  ["expense", "Strøm", "Bolig", "Strøm og nett", "variable", 1, 1500, 15],
+  ["expense", "Internett", "Bolig", "Strøm og nett", "fixed", 1, 600, 10],
+  ["expense", "Mobil", "Kommunikasjon", "Mobil", "variable", 1, 400, 20],
+  ["expense", "Innboforsikring", "Forsikring", "Bolig", "fixed", 12, 3000, 1, 3],
+  ["expense", "Bilforsikring", "Forsikring", "Kjøretøy", "fixed", 12, 9000, 1, 1],
+  ["expense", "Reiseforsikring", "Forsikring", "Person", "fixed", 12, 1500, 15, 6],
+  ["expense", "Ulykkesforsikring", "Forsikring", "Person", "fixed", 12, 1200, 1, 9],
+  ["expense", "Livsforsikring", "Forsikring", "Person", "fixed", 1, 250, 1],
+  ["expense", "Netflix", "Abonnement", "Strømmetjenester", "fixed", 1, 199, 5],
+  ["expense", "HBO Max", "Abonnement", "Strømmetjenester", "fixed", 1, 149, 12],
+  ["expense", "Disney+", "Abonnement", "Strømmetjenester", "fixed", 1, 129, 18],
+  ["expense", "Spotify", "Abonnement", "Musikk", "fixed", 1, 129, 22],
+  ["expense", "Treningssenter", "Abonnement", "Trening", "fixed", 1, 499, 1],
+  ["expense", "Kollektivkort", "Transport", "Kollektiv", "fixed", 1, 850, 1],
+  ["expense", "Drivstoff/bompenger", "Transport", "Bil", "variable", 1, 1500],
+  ["expense", "Fagforening", "Annet", "Medlemskap", "fixed", 1, 450, 20],
+];
+
+function seed() {
+  Store.batch("Eksempelposter", () => SEED_ITEMS.forEach(([kind, name, category, subcategory, type, frequency, amount, due_day, due_month], i) =>
+    Store.saveItem({ kind, name, category, subcategory, type, frequency, amount, due_day, due_month, sort: i })));
+  render();
+}
+
+// ---- Navigation ----
+
+function setTab(tab) {
+  currentTab = tab;
+  localStorage.setItem("draupnir-tab", tab);
+  for (const b of document.querySelectorAll(".tab")) {
+    b.classList.toggle("active", b.dataset.tab === tab);
+  }
+  for (const v of document.querySelectorAll(".view")) {
+    v.hidden = v.id !== `view-${tab}`;
+  }
+  document.getElementById("topbar").hidden = tab === "items";
+  render();
+}
+
+function render() {
+  pendingRender = false;
+  renderPersonFilter();
+  const label = document.getElementById("monthLabel");
+  label.textContent = monthTitle(viewYm);
+  label.classList.toggle("is-current", viewYm === ymOf(new Date()));
+  if (currentTab === "overview") renderOverview();
+  else if (currentTab === "month") renderMonth();
+  else renderItems();
+  Vim.afterRender();
+}
+
+// Shared by the buttons and the keyboard bindings
+function goMonth(delta) {
+  viewYm = shiftYm(viewYm, delta);
+  render();
+}
+function goToday() {
+  viewYm = ymOf(new Date());
+  render();
+}
+function cyclePersonFilter() {
+  const order = ["all", ...Store.people().map((p) => p.id), "shared"];
+  if (order.length <= 2) return;
+  setPersonFilter(order[(order.indexOf(personFilter) + 1) % order.length]);
+}
+
+// Don't redraw under the user's fingers when sync brings in new rows
+function renderFromSync() {
+  const active = document.activeElement;
+  if (dialog.open || (active?.matches("input") && active.closest(".main"))) {
+    pendingRender = true;
+  } else {
+    render();
+  }
+}
+
+async function main() {
+  await Store.init();
+  Store.onChange = scheduleSync;
+
+  for (const b of document.querySelectorAll(".tab")) {
+    b.addEventListener("click", () => setTab(b.dataset.tab));
+  }
+  document.getElementById("prevMonthBtn").addEventListener("click", () => goMonth(-1));
+  document.getElementById("nextMonthBtn").addEventListener("click", () => goMonth(1));
+  document.getElementById("monthLabel").addEventListener("click", goToday);
+  document.getElementById("addItemBtn").addEventListener("click", () => openItemDialog(null));
+  document.getElementById("meSelect").addEventListener("change", (e) => {
+    me = e.target.value;
+    localStorage.setItem("draupnir-me", me);
+    render();
+  });
+  document.getElementById("addPersonForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("newPersonName");
+    const name = input.value.trim();
+    if (!name) return;
+    Store.savePerson({ name, sort: Store.people().length });
+    input.value = "";
+    render();
+  });
+  document.getElementById("seedBtn").addEventListener("click", seed);
+  document.querySelector(".main").addEventListener("focusout", () => {
+    setTimeout(() => { if (pendingRender) renderFromSync(); }, 0);
+  });
+  dialog.addEventListener("close", () => { if (pendingRender) render(); });
+
+  initDialog();
+  initPriceEditor();
+  Vim.init();
+  initExport({ getYm: () => viewYm, onImported: render, showToast });
+  initSync(renderFromSync);
+  Backup.init();
+  setTab(["overview", "month", "items"].includes(currentTab) ? currentTab : "overview");
+}
+
+main().catch((e) => {
+  console.error(e);
+  document.body.prepend(el("div", { class: "fatal", text: `Appen kunne ikke starte: ${e.message}` }));
+});
