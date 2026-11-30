@@ -744,3 +744,7 @@ input[type="date"] {
 .goal-deposits { margin-top: 10px; font-size: 13px; }
 .goal-deposits-title { font-weight: 650; margin-bottom: 4px; }
 .goal-deposit { display: flex; justify-content: space-between; color: var(--text-dim); padding: 2px 0; }
+.feature-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; }
+.feature-row input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.feature-name { display: block; font-weight: 650; }
+.feature-hint { display: block; }

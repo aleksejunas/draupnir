@@ -165,7 +165,33 @@ function renderGoalDeposits(goal) {
       el("span", { text: shortDate(e.date) }), el("span", { text: kr(e.amount) }))));
 }
 
+
+// ---- Features that can be turned off (Oppsett → Funksjoner) ----
+
+const FEATURES = [
+  ["suggest", "Spareforslag", "Hva du trygt kan sette av, ut fra saldoen."],
+];
+
+function featureOn(key) {
+  return Store.setting("features")?.[key] !== false;
+}
+
+function renderFeatureSettings() {
+  const box = document.getElementById("featureList");
+  if (!box) return;
+  const current = Store.setting("features") || {};
+  box.replaceChildren(...FEATURES.map(([key, name, hint]) => el("label", { class: "feature-row" },
+    el("input", { type: "checkbox", checked: current[key] !== false || null, "data-feature": key,
+      onchange: (e) => {
+        Store.setSetting("features", { ...(Store.setting("features") || {}), [key]: e.target.checked }, `${e.target.checked ? "Slo på" : "Slo av"} ${name.toLowerCase()}`);
+        render();
+      } }),
+    el("span", {}, el("span", { class: "feature-name", text: name }), el("span", { class: "muted small feature-hint", text: hint })))));
+}
+
+
 function renderSpar() {
-  renderSuggestions();
+  document.getElementById("suggestCard").hidden = !featureOn("suggest");
+  if (featureOn("suggest")) renderSuggestions();
   renderGoals();
 }

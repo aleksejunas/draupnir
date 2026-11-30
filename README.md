@@ -33,6 +33,7 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
 - **Spar-fanen** samler det som har med sparing å gjøre:
   - **Sparemål:** for eksempel en buffer eller en ferie, med mål, hvor mye som er spart og hvor mye du setter av i måneden. Appen viser når du når målet, eller hva som trengs per måned for å nå det innen en dato (oransje hvis du ligger etter). «Sett inn» legger til et innskudd, og målet viser de siste innskuddene. *Til overs* på Oversikt viser hva som er igjen etter sparemålene.
   - **Spareforslag:** med fersk saldo (høyst tre dager gammel) regner appen ut hva du trygt kan sette av nå: det som er igjen til neste utbetaling, minus resten av forbruksbudsjettet fram til da (fordelt per dag), minus en buffer (500 kr, kan endres). Beløpet rundes ned til nærmeste hundrelapp og fordeles på sparemålene, først på dem som ligger etter. «Sett av» fører innskuddene. Selve overføringen gjør du i nettbanken. «Ikke nå» skjuler forslaget til saldoen oppdateres igjen.
+- **Funksjoner** (*Oppsett → Funksjoner*): spareforslag kan slås av hver for seg. Det som er lagret blir liggende, og valget gjelder alle enhetene.
 - **Oversikt** per måned med:
   - hva som blir til overs,
   - **Mangler beløp** (oransje) for variable poster som strøm og mobil,
@@ -124,6 +125,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `purchases.js` | kjøp: arket for å føre dem, listen i *Måned* og forbrukskortet |
 | `receipt.js` | leser kvitteringer med Claude Haiku 5.5 |
 | `receiptqueue.js` | bilder som venter på enheten: delte kvitteringer og opplastinger til Dropbox (IndexedDB, også brukt av `sw.js`) |
+| `spar.js` | Spar-fanen: spareforslag, mikrosparing, poeng, rekker, merker, premier, månedsavslutning, Finn penger og bryterne for funksjonene |
 | `vendor/anthropic-sdk.mjs` | `@anthropic-ai/sdk` 1.8.0 samlet til én ES-modul med esbuild |
 | `sw.js` | offline |
 

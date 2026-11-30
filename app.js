@@ -1676,6 +1676,7 @@ let foldAllKeys = [];
 function renderSettings() {
   renderPeopleSettings();
   renderAccountSettings();
+  renderFeatureSettings();
   renderHistory();
 }
 
