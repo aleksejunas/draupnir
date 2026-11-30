@@ -37,7 +37,8 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - **Poeng og rekke:** du får poeng for å føre kjøp og kvitteringer innen to dager (2, maks 10 per dag), for poster som holdt budsjettet en måned (10), for månedsavslutningen (25), for innskudd på sparemål (5, én gang per mål per dag) og når et sparemål nås (50). Bankimport gir ikke poeng. Ukesrekka teller uker på rad der du har ført noe. Hver fjerde uke gir et frikort (maks to) som dekker en uke uten føring, så rekka ikke ryker. Merker for milepæler, og en liten konfettifeiring når du når noe.
   - **Premier:** egne belønninger med en pris i poeng, for eksempel kino eller takeaway. «Ta ut» trekker poengene. En premie kan være til engangsbruk eller kunne tas ut flere ganger.
   - **Månedsavslutning:** de ti første dagene i måneden står «Avslutt november» i Snart. Sjekklisten krysser av det appen kan se selv (kvitteringskø, manglende beløp og saldo). Bankimport og avsetninger krysser du av selv, og du kan fullføre uten at alt er krysset av. Ubrukt budsjett på varierende poster (aldri mer enn det som faktisk var til overs) deles med en glidebryter mellom kos og sparing på et sparemål.
-- **Funksjoner** (*Oppsett → Funksjoner*): spareforslag, mikrosparing, poeng, premier, feiringer og månedsavslutning kan slås av hver for seg. Det som er lagret blir liggende, og valget gjelder alle enhetene.
+  - **Finn penger:** abonnementer med sum per måned og år (med «Si opp»), prisøkninger det siste året, poster som har gått over budsjett tre måneder på rad, og de største varierende postene. Den bare viser, den endrer ingenting.
+- **Funksjoner** (*Oppsett → Funksjoner*): spareforslag, mikrosparing, poeng, premier, feiringer, månedsavslutning og Finn penger kan slås av hver for seg. Det som er lagret blir liggende, og valget gjelder alle enhetene.
 - **Oversikt** per måned med:
   - hva som blir til overs,
   - **Mangler beløp** (oransje) for variable poster som strøm og mobil,

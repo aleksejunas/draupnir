@@ -314,6 +314,7 @@ const FEATURES = [
   ["prizes", "Premier", "Egne belønninger du løser inn med poeng."],
   ["celebrate", "Feiringer", "Konfetti når du når noe."],
   ["monthclose", "Månedsavslutning", "En kort sjekkliste i starten av måneden."],
+  ["findmoney", "Finn penger", "Abonnementer, prisøkninger og poster over budsjett."],
 ];
 
 function featureOn(key) {
@@ -595,6 +596,61 @@ function prizeEditor(r) {
       onclick: () => { Store.deleteReward(r.id); prizeForm = null; showToast(`Slettet «${r.name}»`, () => undoSteps(1)); render(); } }) : null));
 }
 
+// ---- Find money (read only) ----
+
+function renderFindMoney() {
+  const card = document.getElementById("findMoneyCard");
+  card.hidden = !featureOn("findmoney");
+  if (card.hidden) return;
+  const ym = todayYm();
+  const items = filteredItems().filter((it) => !it.synthetic && it.kind === "expense" && activeIn(it, ym) && !it.end_ym && !isHiddenPrivate(it));
+  const open = (it) => () => openItemDialog(Store.item(it.id));
+  const row = (it, text, amount, extra = null) => el("div", { class: "find-row" },
+    el("button", { type: "button", class: "find-main", onclick: open(it) },
+      el("span", { class: "find-name", text: it.name }), el("span", { class: "find-meta", text })),
+    amount ? el("span", { class: "find-amt", text: amount }) : null, extra);
+  const sections = [];
+  const subs = items.filter((it) => isSubscriptionCategory(it.category) || it.review)
+    .sort((a, b) => monthly(b, ym) - monthly(a, ym));
+  if (subs.length) {
+    const sum = subs.reduce((n, it) => n + monthly(it, ym), 0);
+    sections.push(el("div", { class: "find-section" },
+      el("h3", { class: "settings-sub", text: `Abonnementer: ${kr(sum)}/mnd · ${kr(sum * 12)}/år` }),
+      ...subs.map((it) => row(it, `${kr(monthly(it, ym) * 12)} i året`, `${kr(monthly(it, ym))}/mnd`,
+        el("button", { type: "button", class: "btn-ghost small-btn", text: "Si opp", onclick: () => cancelItem(it, lastPaidMonth(it)) })))));
+  }
+  const yearAgo = shiftYm(ym, -12);
+  const rises = priceChangeRows(items).filter((r) => r.to > r.from && r.change.from_ym > yearAgo && r.change.from_ym <= shiftYm(ym, 3))
+    .sort((a, b) => b.perMonth - a.perMonth);
+  if (rises.length) {
+    sections.push(el("div", { class: "find-section" },
+      el("h3", { class: "settings-sub", text: "Prisøkninger" }),
+      ...rises.slice(0, 6).map((r) => row(r.item, `${kr(r.from)} → ${kr(r.to)}${percent(r.from, r.to)} fra ${monthShort(r.change.from_ym)}`, `+${kr(r.perMonth * 12)}/år`))));
+  }
+  const months = [1, 2, 3].map((n) => shiftYm(ym, -n));
+  const actsBy = new Map(months.map((m) => [m, Store.actualsFor(m)]));
+  const over = items.filter((it) => it.type === "variable").map((it) => {
+    const diffs = months.map((m) => { const a = actualOf(it, actsBy.get(m), m); return a === null ? null : a - monthly(it, m); });
+    return { it, diffs };
+  }).filter((x) => x.diffs.every((d) => d !== null && d > 0))
+    .map((x) => ({ it: x.it, avg: Math.round(x.diffs.reduce((n, d) => n + d, 0) / 3) }))
+    .sort((a, b) => b.avg - a.avg);
+  if (over.length) {
+    sections.push(el("div", { class: "find-section" },
+      el("h3", { class: "settings-sub", text: "Over budsjett tre måneder på rad" }),
+      ...over.map((o) => row(o.it, `i snitt ${kr(o.avg)} over. Øk budsjettet, eller se om noe kan kuttes.`, `+${kr(o.avg)}/mnd`))));
+  }
+  const big = items.filter((it) => it.type === "variable" && !isSubscriptionCategory(it.category))
+    .sort((a, b) => monthly(b, ym) - monthly(a, ym)).slice(0, 3);
+  if (big.length) {
+    sections.push(el("div", { class: "find-section" },
+      el("h3", { class: "settings-sub", text: "Største varierende poster" }),
+      ...big.map((it) => row(it, `10 % mindre gir ${kr(Math.round(monthly(it, ym) * 1.2))} i året`, `${kr(monthly(it, ym))}/mnd`))));
+  }
+  document.getElementById("findMoneyBox").replaceChildren(...(sections.length ? sections
+    : [el("p", { class: "muted small", text: "Ingenting å peke på ennå. Kommer det prisøkninger eller abonnementer, dukker de opp her." })]));
+}
+
 // ---- Month close ----
 // Days 1–10 of a month: a short look back at the previous one. What can be
 // checked is ticked by itself; the rest can be ticked or skipped.
@@ -729,4 +785,5 @@ function renderSpar() {
   if (featureOn("micro")) renderMicro();
   renderGoals();
   renderPrizes();
+  renderFindMoney();
 }
