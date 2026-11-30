@@ -214,11 +214,12 @@
               <button type="submit" class="btn-primary">Legg til</button>
             </form>
             <h3 class="settings-sub">Bankkort</h3>
-            <p class="muted small">Kortene du betaler regninger og abonnementer med. Velg kortet på posten under «Betales med».</p>
+            <p class="muted small">Alle kortene dere betaler med, i butikk og for regninger. Hvert kort trekker fra én konto. Med de fire siste sifrene kjenner appen igjen kortet på kvitteringer.</p>
             <div class="account-list" id="cardList"></div>
             <form class="account-add" id="addCardForm">
               <input type="text" id="newCardName" placeholder="Navn, f.eks. Visa Kari" autocomplete="off" aria-label="Navn på kortet" />
               <input type="text" id="newCardBank" list="bankOptions" placeholder="Bank" autocomplete="off" aria-label="Bank" />
+              <input type="text" id="newCardLast4" inputmode="numeric" maxlength="4" placeholder="4 siste siffer" autocomplete="off" aria-label="Siste fire siffer" />
               <select id="newCardAccount" aria-label="Konto kortet trekker fra"></select>
               <button type="submit" class="btn-primary">Legg til</button>
             </form>

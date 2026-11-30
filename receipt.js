@@ -385,6 +385,8 @@ function matchCard(text) {
   const t = (text || "").toLowerCase();
   if (!t.trim()) return null;
   const digits = t.match(/(\d{4})\D*$/)?.[1];
+  const byDigits = digits && Store.cards().find((c) => c.last4 === digits);
+  if (byDigits) return byDigits;
   return Store.cards().find((c) => {
     const name = c.name.toLowerCase().trim();
     return (name && (t.includes(name) || name.includes(t.replace(/[·.\s\d]+$/, "").trim() || "\u0000"))) || (digits && name.includes(digits));

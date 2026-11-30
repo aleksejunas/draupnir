@@ -112,6 +112,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 ## Teknisk
 
 - En statisk PWA i vanilla JS uten byggesteg og uten backend.
+- **Bankkort** (*Oppsett → Kontoer → Bankkort*): alle kortene dere betaler med. Hvert kort trekker alltid fra én konto, og med de fire siste sifrene kjenner appen igjen kortet på kvitteringer («··7580»).
 - **Betales med:** på en utgift velger du autotrekk, eFaktura eller bankkort. For autotrekk og eFaktura velger du kontoen det går fra. For bankkort velger du kortet (navn og bank), og posten trekkes fra kontoen kortet hører til. Kortene ligger under *Oppsett → Kontoer → Bankkort*, og et nytt kort kan også legges til rett fra posten. Betalingsmåten vises på posten i lista.
 - **Kategorier kan legges sammen** i *Poster*: trykk på kategorinavnet, så vises bare antall poster og summen. «Skjul alle» og «Vis alle» øverst gjelder alle kategoriene. Valget huskes på enheten.
 - **Lys eller mørk:** følger systemet, men kan overstyres per enhet under *Oppsett → Utseende*.

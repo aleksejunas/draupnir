@@ -835,3 +835,8 @@ input[type="date"] {
 .card.settings.folded > h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .settings-fold .chevron { transition: none; } }
 button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.card-last4 { flex: none; width: 76px !important; padding: 5px 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.card-row .card-account { flex: 1 1 0; width: 0; min-width: 0; padding: 5px 8px; font-size: 14px; }
+.card-row { min-width: 0; }
+.card-row .account-number-row > .muted { flex: none; white-space: nowrap; }
+#addCardForm #newCardLast4 { flex: 0 1 140px; min-width: 110px; }

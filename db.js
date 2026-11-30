@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS cards(
   name TEXT NOT NULL,            -- e.g. 'Visa', 'Mastercard Kari'
   bank TEXT NOT NULL DEFAULT '',
   account_id TEXT,               -- account the card draws from; NULL = spending account
+  last4 TEXT,                    -- last four digits, to recognise it on receipts
   sort INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
@@ -147,7 +148,7 @@ const SYNCED_TABLES = {
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
     "account_id", "pay_method", "card_id", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "number", "type", "sort", "updated_at", "deleted"],
-  cards: ["id", "name", "bank", "account_id", "sort", "updated_at", "deleted"],
+  cards: ["id", "name", "bank", "account_id", "last4", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "account_id", "sort", "updated_at", "deleted"],
@@ -170,6 +171,8 @@ function ensureSchema(db) {
   const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
   if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
   if (!accountCols.includes("type")) db.exec("ALTER TABLE accounts ADD COLUMN type TEXT");
+  const cardCols = queryAll(db, "PRAGMA table_info(cards)").map((c) => c.name);
+  if (!cardCols.includes("last4")) db.exec("ALTER TABLE cards ADD COLUMN last4 TEXT");
   const goalCols = queryAll(db, "PRAGMA table_info(goals)").map((c) => c.name);
   if (!goalCols.includes("account_id")) db.exec("ALTER TABLE goals ADD COLUMN account_id TEXT");
   const itemCols = queryAll(db, "PRAGMA table_info(items)").map((c) => c.name);
@@ -696,9 +699,9 @@ const Store = {
       [["cards", id], ...items.map((r) => ["items", r.id])]);
     const now = this.stamp();
     this.db.run(
-      `INSERT OR REPLACE INTO cards(id, name, bank, account_id, sort, updated_at, deleted)
-       VALUES(?, ?, ?, ?, ?, ?, 0)`,
-      [id, card.name.trim(), (card.bank || "").trim(), card.account_id || null, card.sort || 0, now],
+      `INSERT OR REPLACE INTO cards(id, name, bank, account_id, last4, sort, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, 0)`,
+      [id, card.name.trim(), (card.bank || "").trim(), card.account_id || null, card.last4 || null, card.sort || 0, now],
     );
     this.db.run("UPDATE items SET account_id = ?, updated_at = ? WHERE card_id = ? AND deleted = 0 AND COALESCE(account_id, '') <> COALESCE(?, '')",
       [card.account_id || null, now, id, card.account_id || null]);

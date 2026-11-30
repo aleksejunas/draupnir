@@ -869,7 +869,7 @@ const BANKS = ["DNB", "SpareBank 1", "Nordea", "Handelsbanken", "Danske Bank", "
   "Sparebanken Vest", "Sparebanken Sør", "Sparebanken Møre", "Eika", "Bank Norwegian", "KLP Banken",
   "Landkreditt Bank", "Santander", "re:member", "Komplett Bank", "Instabank", "Revolut"];
 
-const cardLabel = (c) => (c.bank ? `${c.name} (${c.bank})` : c.name);
+const cardLabel = (c) => `${c.name}${c.last4 ? ` ··${c.last4}` : ""}${c.bank ? ` (${c.bank})` : ""}`;
 const accountNameOf = (id) => (id ? Store.accounts().find((a) => a.id === id)?.name : null) || "brukskontoen";
 
 // «Autotrekk fra Bilkonto», «eFaktura», «Kort: Visa (DNB)»
@@ -890,6 +890,13 @@ function fillBankOptions() {
 const accountOptions = (accounts) => [el("option", { value: "", text: "Brukskontoen (standard)" }),
   ...accounts.map((a) => el("option", { value: a.id, text: a.name }))];
 
+// A card always draws from an account: with accounts set up there is no
+// «standard» choice; a card saved without one shows (and counts as) the
+// spending account of this device's person
+const cardAccountOptions = (accounts) => (accounts.length
+  ? accounts.map((a) => el("option", { value: a.id, text: `${a.name} (${ACCOUNT_TYPES[a.type].toLowerCase()})` }))
+  : [el("option", { value: "", text: "Brukskontoen" })]);
+
 function renderCardSettings(accounts) {
   const cards = Store.cards();
   const used = new Map();
@@ -897,20 +904,27 @@ function renderCardSettings(accounts) {
   document.getElementById("cardList").replaceChildren(...cards.map((c) => {
     const sel = el("select", { class: "card-account", "aria-label": `Konto for ${c.name}`,
       onchange: (e) => { Store.saveCard({ ...c, account_id: e.target.value || null }); render(); } },
-    ...accountOptions(accounts));
-    sel.value = c.account_id || "";
+    ...cardAccountOptions(accounts));
+    sel.value = c.account_id && accounts.some((a) => a.id === c.account_id) ? c.account_id : (accounts.length ? defaultPurchaseAccount() : "");
+    const last4 = el("input", { type: "text", inputmode: "numeric", maxlength: "4", class: "card-last4", value: c.last4 || "",
+      placeholder: "4 siste", "aria-label": `Siste fire siffer på ${c.name}`,
+      onchange: (e) => {
+        const v = e.target.value.replace(/\D/g, "");
+        if (v && v.length !== 4) { e.target.classList.add("invalid"); return; }
+        Store.saveCard({ ...c, last4: v || null }); render();
+      } });
     const n = used.get(c.id) || 0;
     return el("div", { class: "account-row card-row", "data-nav": `card:${c.id}` },
       el("span", { class: "name", text: c.name }),
       el("span", { class: "tag", text: [c.bank, n ? `${n} ${n === 1 ? "post" : "poster"}` : ""].filter(Boolean).join(" · ") }),
-      accounts.length ? sel : null,
       el("button", { type: "button", class: "icon-btn", "aria-label": `Fjern ${c.name}`, text: "×",
-        onclick: () => { Store.deleteCard(c.id); render(); } }));
+        onclick: () => { Store.deleteCard(c.id); render(); } }),
+      el("div", { class: "account-number-row" }, el("span", { class: "muted small", text: "Trekker fra" }), accounts.length ? sel : el("span", { class: "small", text: "Brukskontoen" }), last4));
   }));
   const newAcc = document.getElementById("newCardAccount");
   const keep = newAcc.value;
-  newAcc.replaceChildren(...accountOptions(accounts));
-  newAcc.value = keep;
+  newAcc.replaceChildren(...cardAccountOptions(accounts));
+  newAcc.value = keep && accounts.some((a) => a.id === keep) ? keep : (accounts.length ? defaultPurchaseAccount() : "");
   newAcc.hidden = accounts.length === 0;
   fillBankOptions();
 }
@@ -2458,9 +2472,13 @@ async function main() {
     const input = document.getElementById("newCardName");
     const name = input.value.trim();
     if (!name) return;
-    Store.saveCard({ name, bank: document.getElementById("newCardBank").value,
+    const last4 = document.getElementById("newCardLast4");
+    const digits = last4.value.replace(/\D/g, "");
+    if (digits && digits.length !== 4) { last4.classList.add("invalid"); last4.focus(); return; }
+    Store.saveCard({ name, bank: document.getElementById("newCardBank").value, last4: digits || null,
       account_id: document.getElementById("newCardAccount").value || null, sort: Store.cards().length });
     input.value = "";
+    last4.value = "";
     document.getElementById("newCardBank").value = "";
     render();
   });
