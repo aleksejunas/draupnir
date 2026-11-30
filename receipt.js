@@ -98,9 +98,15 @@ function receiptSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_receipt", "store", "date", "total", "lines"],
+    required: ["is_receipt", "kind", "store", "date", "total", "lines", "new_item", "card"],
     properties: {
       is_receipt: { type: "boolean" },
+      kind: { type: "string", enum: ["handel", "abonnement", "regning", "annet"] },
+      new_item: {
+        type: "object", additionalProperties: false, required: ["name", "category"],
+        properties: { name: { type: "string" }, category: { type: "string" } },
+      },
+      card: { type: "string" },
       store: { type: "string" },
       date: { type: "string" },
       total: { type: "number" },
@@ -123,7 +129,8 @@ function receiptSchema(keys) {
 }
 
 function receiptPrompt(items, keyOf) {
-  const lines = items.map((it) => `${keyOf.get(it.id)}: ${it.name}${it.category ? ` (${it.category})` : ""}`);
+  const everyday = new Set(purchaseItems().map((it) => it.id));
+  const lines = items.map((it) => `${keyOf.get(it.id)}: ${it.name}${it.category ? ` (${it.category})` : ""} – ${everyday.has(it.id) ? "forbruk" : "regning/abonnement"}`);
   const learned = Store.importRules().filter((r) => r.id.startsWith("vare:") && keyOf.has(r.item_id))
     .slice(-40).map((r) => `"${r.id.slice(5)}" → ${keyOf.get(r.item_id)}`);
   return [
@@ -132,13 +139,20 @@ function receiptPrompt(items, keyOf) {
     "",
     "Svar med:",
     "- is_receipt: false hvis bildet ikke er en kvittering eller et kjøp, ellers true.",
+    "- kind: handel (vanlig handel i butikk: mat, husholdning, klær, bensin …), abonnement (strømmetjeneste,",
+    "  programvare, app, medlemskap som trekkes jevnlig), regning (faktura, strøm, forsikring, telefon …) eller annet.",
     "- store: kort navn på butikken, f.eks. «Kiwi», «Rema 1000», «Clas Ohlson». Tom streng hvis ukjent.",
     "- date: kjøpsdatoen som ÅÅÅÅ-MM-DD, eller tom streng hvis den ikke står.",
     "- total: totalbeløpet som ble betalt, i kroner.",
     "- lines: én linje per vare med varenavnet slik det står og beløpet i kroner for linjen (antall × pris).",
     "  Rabatter og tilbud er egne linjer med negativt beløp. Pant er en linje. Ta ikke med mva-oppsummering,",
     "  betalingslinjer, vekslepenger eller bonus som ikke trekkes fra beløpet.",
-    "- item: hvilken budsjettpost varen hører til, eller tom streng hvis ingen passer.",
+    "- item: hvilken budsjettpost varen hører til, eller tom streng hvis ingen passer. Et abonnement eller en regning",
+    "  hører til posten for nettopp den tjenesten (samme navn eller tydelig samme ting), aldri til mat eller annet forbruk.",
+    "  Velg ikke en post bare fordi den finnes: står det ingen passende post, bruk tom streng.",
+    "- new_item: hvis ingen budsjettpost passer for kjøpet, et forslag til ny post: name (kort, f.eks. «Momentum Dash»)",
+    "  og category (f.eks. «Abonnement», «Mat», «Bil», «Klær»). Ellers tomme strenger.",
+    "- card: kortet det er betalt med slik det står (navn og/eller siste sifre, f.eks. «Regninger ··7580»), ellers tom streng.",
     ...LINE_TAG_PROMPT,
     "",
     "Budsjettposter:",
@@ -201,8 +215,15 @@ async function tagLineTexts(texts) {
   return out;
 }
 
+// Everyday items first, then bills and subscriptions: Claude may pick any
+function receiptItems() {
+  const ranked = purchaseItemsRanked();
+  const ids = new Set(ranked.map((it) => it.id));
+  return [...ranked, ...monthlyExpenseItems().filter((it) => !ids.has(it.id))];
+}
+
 async function readReceipt(tiles) {
-  const items = purchaseItemsRanked();
+  const items = receiptItems();
   const keyOf = new Map(items.map((it, i) => [it.id, `p${i + 1}`]));
   const idOf = new Map(items.map((it, i) => [`p${i + 1}`, it.id]));
   const { Anthropic, client } = await receiptClient();
@@ -240,11 +261,13 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 // Turn Claude's answer into parts, one per item; the parts add up to the total
 function receiptParts(data) {
-  const items = purchaseItemsRanked();
+  const items = receiptItems();
   const valid = new Set(items.map((it) => it.id));
   const rules = new Map(Store.importRules().filter((r) => r.id.startsWith("vare:")).map((r) => [r.id.slice(5), r.item_id]));
   const tagRules = learnedTagRules();
-  const fallback = learnedStoreItem(data.store) || (items.find(isFoodItem) || items[0]).id;
+  // Nothing fits: a shop's lines go on the food item; anything else (a
+  // subscription, a bill) stays without an item until one is chosen or made
+  const fallback = learnedStoreItem(data.store) || ((data.kind || "handel") === "handel" ? (items.find(isFoodItem) || items[0]).id : "");
 
   const lines = data.lines.filter((l) => l.text && Number.isFinite(l.amount) && l.amount !== 0)
     .map((l) => {
@@ -334,14 +357,30 @@ async function readIntoPurchase(current, run) {
   // The sheet was closed, or another photo was taken, while Claude read
   if (run !== receiptRun || purchase !== current) return;
   const { parts, total, warning } = receiptParts(data);
+  const card = matchCard(data.card);
   Object.assign(current, {
     status: "done", parts, warning, touchedItem: true,
+    newItem: parts.some((p) => !p.item_id) && data.new_item?.name?.trim()
+      ? { name: data.new_item.name.trim(), category: (data.new_item.category || "").trim(), kind: data.kind } : null,
+    ...(card ? { payWith: `card:${card.id}`, accountId: payWithAccount(`card:${card.id}`) } : {}),
     store: current.store || data.store || "",
     date: receiptDate(data.date),
     summary: [data.store, kr(total)].filter(Boolean).join(" · "),
   });
   renderPurchaseDialog();
   document.getElementById("pSave").focus();
+}
+
+// The card on the receipt («Regninger ··7580») against the cards set up:
+// by name, or by the last digits if a card's name holds them
+function matchCard(text) {
+  const t = (text || "").toLowerCase();
+  if (!t.trim()) return null;
+  const digits = t.match(/(\d{4})\D*$/)?.[1];
+  return Store.cards().find((c) => {
+    const name = c.name.toLowerCase().trim();
+    return (name && (t.includes(name) || name.includes(t.replace(/[·.\s\d]+$/, "").trim() || "\u0000"))) || (digits && name.includes(digits));
+  }) || null;
 }
 
 // Called by renderPurchaseDialog: the photo and how the reading goes
@@ -393,7 +432,7 @@ function renderReceiptPhoto() {
       p.queueId && !p.editing ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Forkast bildet",
         onclick: () => discardQueued(p) }) : null));
   purchaseDialog.classList.toggle("reading", reading);
-  document.getElementById("pSave").disabled = reading;
+  document.getElementById("pSave").disabled = reading || purchase.parts.some((part) => !part.item_id);
 }
 
 // From the missing-key warning: close the sheet and go to the key field. A

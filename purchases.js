@@ -10,10 +10,10 @@ function monthlyExpenseItems() {
 
 // Items a purchase in a shop counts towards: everyday spending such as food,
 // not bills. A bill has a due date, is paid by direct debit or eFaktura, or is
-// a subscription. Items that already have purchases (last 90 days) stay.
+// a subscription. A receipt for a bill or subscription can still go on its
+// item (Claude picks it); it shows as a chip on that purchase only.
 function purchaseItems() {
-  const recent = new Set(Store.purchases({ after: addDays(isoDate(new Date()), -90) }).map((p) => p.item_id));
-  return monthlyExpenseItems().filter((it) => recent.has(it.id) || isFoodItem(it) || (it.type === "variable" && !it.due_day
+  return monthlyExpenseItems().filter((it) => isFoodItem(it) || (it.type === "variable" && !it.due_day
     && it.pay_method !== "autotrekk" && it.pay_method !== "efaktura" && !isSubscriptionCategory(it.category)));
 }
 
@@ -37,7 +37,7 @@ function learnedStoreItem(store) {
   const key = storeKey(store || "");
   if (!key) return null;
   const rule = Store.importRules().find((r) => r.id === `butikk:${key}`);
-  return rule && purchaseItems().some((it) => it.id === rule.item_id) ? rule.item_id : null;
+  return rule && monthlyExpenseItems().some((it) => it.id === rule.item_id) ? rule.item_id : null;
 }
 
 // The spending account this device's person uses, for new purchases
@@ -64,6 +64,25 @@ function ensureFoodItem() {
   Store.saveItem({ kind: "expense", name: "Mat og dagligvarer", category: "Mat", subcategory: "", type: "variable", frequency: 1, amount, sort: 100 });
   render();
   return { amount };
+}
+
+// Create the item Claude suggested and put the unassigned parts on it. A
+// subscription or bill becomes a monthly item with this amount, paid with
+// the card chosen; anything else an everyday item.
+function createSuggestedItem() {
+  const s = purchase.newItem;
+  readPurchaseHead();
+  const amount = purchase.parts.filter((p) => !p.item_id).reduce((n, p) => n + (p.amount || 0), 0);
+  const bill = s.kind === "abonnement" || s.kind === "regning";
+  const cardId = payWithCard(purchase.payWith);
+  const category = s.category || (s.kind === "abonnement" ? "Abonnement" : "");
+  const id = Store.saveItem({ kind: "expense", name: s.name, category, subcategory: "", type: bill ? "fixed" : "variable",
+    frequency: 1, amount, review: isSubscriptionCategory(category) ? 1 : 0,
+    ...(bill && cardId ? { pay_method: "kort", card_id: cardId } : {}) });
+  purchase.parts.forEach((p) => { if (!p.item_id) p.item_id = id; });
+  purchase.newItem = null;
+  renderPurchaseDialog();
+  render();
 }
 
 // A food item exists but can't take purchases (so none was made and food
@@ -180,8 +199,18 @@ function renderPurchaseDialog() {
     if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
     return;
   }
-  document.getElementById("pSave").disabled = false;
-  const foodNotice = purchase.newFood
+  // Every part needs an item before it can be saved
+  document.getElementById("pSave").disabled = purchase.parts.some((p) => !p.item_id);
+  const newItemNotice = purchase.newItem && purchase.parts.some((p) => !p.item_id)
+    ? el("div", { class: "purchase-notice" },
+      el("p", { text: `Ingen post passer${purchase.newItem.kind === "abonnement" ? " for dette abonnementet" : ""}. Lag en ny?` }),
+      el("button", { type: "button", class: "btn-primary small-btn",
+        text: `Opprett «${purchase.newItem.name}»${purchase.newItem.category ? ` (${purchase.newItem.category})` : ""}`,
+        onclick: createSuggestedItem }))
+    : purchase.parts.some((p) => !p.item_id) && purchase.status === "done"
+      ? el("p", { class: "purchase-notice", text: "Ingen post passer. Velg en, eller opprett posten under Poster." })
+      : null;
+  const foodNotice = newItemNotice ? null : purchase.newFood
     ? el("p", { class: "purchase-notice", text: `Ny post: Mat og dagligvarer, ${kr(purchase.newFood.amount)} i måneden. Endre beløpet under Poster.` })
     : unusableFoodNotice(items);
 
@@ -221,7 +250,7 @@ function renderPurchaseDialog() {
     const part = purchase.parts[0];
     const top = items.slice(0, 8);
     if (part.item_id && !top.some((it) => it.id === part.item_id) && byId.has(part.item_id)) top.push(byId.get(part.item_id));
-    box.replaceChildren(...[foodNotice,
+    box.replaceChildren(...[newItemNotice, foodNotice,
       el("div", { class: "purchase-big" },
         amountInput(part, "purchase-amount", "Beløp"),
         el("span", { class: "purchase-kr", text: "kr" })),
@@ -234,7 +263,7 @@ function renderPurchaseDialog() {
         items.length > top.length ? itemSelectAsMore(part, items, top) : null),
       linesList(part)].filter(Boolean));
   } else {
-    box.replaceChildren(...[foodNotice].filter(Boolean), ...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
+    box.replaceChildren(...[newItemNotice, foodNotice].filter(Boolean), ...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
       el("div", { class: "purchase-part-row" },
         itemSelect(part),
         amountInput(part, "amount-input", `Beløp ${i + 1}`),
@@ -478,8 +507,9 @@ function spendingPeriod() {
 function renderSpending(acts) {
   const card = document.getElementById("spendingCard");
   const recent = new Set(Store.purchases({ after: addDays(isoDate(new Date()), -90) }).map((p) => p.item_id));
-  const items = monthItems(viewYm).filter((it) => !it.synthetic && (acts.purchases.has(it.id)
-    || (recent.has(it.id) && it.type === "variable" && purchaseItems().some((x) => x.id === it.id))));
+  const everyday = new Set(purchaseItems().map((it) => it.id));
+  const items = monthItems(viewYm).filter((it) => !it.synthetic && everyday.has(it.id)
+    && (acts.purchases.has(it.id) || (recent.has(it.id) && it.type === "variable")));
   card.hidden = !items.length;
   if (!items.length) return;
   const isNow = viewYm === todayYm();
