@@ -1660,10 +1660,12 @@ function groupToggle(key, title, sum, count) {
     type: "button", class: "group-toggle", "aria-expanded": String(!collapsed), "data-nav": `group:${key}`,
     onclick: () => setCollapsed([key], !collapsed),
   },
-  el("span", { class: "chevron", "aria-hidden": "true", text: "▾" }),
+  el("span", { class: "chevron", "aria-hidden": "true" }),
   el("h3", { text: title }),
   el("span", { class: "group-sum", text: collapsed ? `${count} ${count === 1 ? "post" : "poster"} · ${sum}` : sum }));
 }
+
+let foldAllKeys = [];
 
 function renderItems() {
   renderPeopleSettings();
@@ -1675,17 +1677,17 @@ function renderItems() {
   const items = all.filter((it) => !isArchived(it));
   const box = document.getElementById("itemList");
   const parts = [];
+  // «Skjul alle» / «Vis alle» covers every category on the page
+  const allKeys = [...items.map((it) => `${it.kind}:${it.category || NO_CATEGORY}`), ...(archived.length ? ["archive"] : [])];
+  foldAllKeys = [...new Set(allKeys)];
+  const foldBtn = document.getElementById("foldAllBtn");
+  foldBtn.hidden = foldAllKeys.length < 2;
+  foldBtn.textContent = foldAllKeys.every((k) => collapsedGroups.has(k)) ? "Vis alle" : "Skjul alle";
   for (const [kind, title] of [["income", "Inntekter"], ["expense", "Utgifter"]]) {
     const list = items.filter((it) => it.kind === kind);
     if (!list.length) continue;
-    const groups = [...groupBy(list, (it) => it.category || NO_CATEGORY)];
-    const keys = groups.map(([cat]) => `${kind}:${cat}`);
-    const allCollapsed = keys.every((k) => collapsedGroups.has(k));
-    parts.push(el("div", { class: "section-head" },
-      el("h2", { class: `section-title${kind === "income" ? " income" : ""}`, text: title }),
-      groups.length > 1 ? el("button", { type: "button", class: "btn-ghost small-btn fold-all",
-        text: allCollapsed ? "Vis alle" : "Skjul alle", onclick: () => setCollapsed(keys, !allCollapsed) }) : null));
-    for (const [cat, catItems] of groups) {
+    parts.push(el("h2", { class: `section-title${kind === "income" ? " income" : ""}`, text: title }));
+    for (const [cat, catItems] of groupBy(list, (it) => it.category || NO_CATEGORY)) {
       const color = kind === "income" ? "var(--teal)" : categoryColor(cat);
       const budget = catItems.reduce((s, it) => s + averageMonthly(it), 0);
       const key = `${kind}:${cat}`;
@@ -2262,6 +2264,9 @@ async function main() {
     });
     input.value = "";
     render();
+  });
+  document.getElementById("foldAllBtn").addEventListener("click", () => {
+    setCollapsed(foldAllKeys, !foldAllKeys.every((k) => collapsedGroups.has(k)));
   });
   document.getElementById("addCardForm").addEventListener("submit", (e) => {
     e.preventDefault();

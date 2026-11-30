@@ -237,12 +237,13 @@ label { font-size: 12px; color: var(--text-dim); }
   background: none; padding: 4px 0; text-align: left; color: inherit;
 }
 .group-toggle h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-toggle .chevron { color: var(--cat); font-size: 20px; line-height: 1; width: 16px; text-align: center; transition: transform 0.15s; }
-.group-toggle[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+.group-toggle .chevron {
+  flex: none; width: 8px; height: 8px; margin: 0 4px 3px 2px;
+  border-right: 2.5px solid var(--cat); border-bottom: 2.5px solid var(--cat);
+  transform: rotate(45deg); transition: transform 0.15s;
+}
+.group-toggle[aria-expanded="false"] .chevron { transform: rotate(-45deg); margin-bottom: 0; }
 .group-card.collapsed .group-head { margin-bottom: 0; }
-.section-head { display: flex; align-items: center; gap: 8px; column-span: all; }
-.section-head .section-title { flex: 1; }
-.fold-all { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .group-toggle .chevron { transition: none; } }
 .group-sum { font-size: 13px; color: var(--text-dim); font-weight: 600; }
 .add-in-group { background: color-mix(in srgb, var(--cat) var(--tint), transparent); color: var(--cat); font-weight: 800; padding: 2px 10px; font-size: 18px; }
@@ -261,7 +262,8 @@ label { font-size: 12px; color: var(--text-dim); }
 .is-missing { --row: var(--orange); }
 .row-amount { font-weight: 700; white-space: nowrap; }
 
-.items-head { display: flex; align-items: center; justify-content: space-between; }
+.items-head { display: flex; align-items: center; gap: 8px; }
+.items-head .spacer { flex: 1; }
 .items-head .view-title { margin: 0; font-size: 22px; }
 .empty-state { margin-top: 14px; }
 .empty-state p { margin: 0 0 12px; }
