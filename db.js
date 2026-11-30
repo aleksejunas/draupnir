@@ -822,6 +822,15 @@ const Store = {
       `SELECT * FROM purchases WHERE ${where.join(" AND ")} ORDER BY date DESC, updated_at DESC`, params);
   },
 
+  // New line data on purchase rows (e.g. tags added later); one undo step with `label`
+  setPurchaseLines(changes, label) {
+    this.remember(label, changes.map((c) => ["purchases", c.id]));
+    for (const c of changes) {
+      this.db.run("UPDATE purchases SET lines = ?, updated_at = ? WHERE id = ?", [JSON.stringify(c.lines), this.stamp(), c.id]);
+    }
+    this.changed();
+  },
+
   receipt(receiptId) {
     return queryAll(this.db, "SELECT * FROM purchases WHERE receipt_id = ? AND deleted = 0", [receiptId]);
   },

@@ -151,6 +151,56 @@ class ReceiptError extends Error {
   constructor(message, retry = false) { super(message); this.retry = retry; }
 }
 
+// The SDK's typed errors as messages for the user
+function asReceiptError(e, Anthropic) {
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+    return new ReceiptError("API-nøkkelen ble avvist. Sjekk den under Oppsett → Lese kvitteringer.");
+  }
+  if (e instanceof Anthropic.RateLimitError) return new ReceiptError("For mange forespørsler akkurat nå. Prøv igjen om litt.", true);
+  if (e instanceof Anthropic.APIConnectionError) return new ReceiptError("Fikk ikke kontakt med Claude. Er du på nett?", true);
+  if (e instanceof Anthropic.BadRequestError) return new ReceiptError(`Claude kunne ikke ta imot forespørselen (${e.message}).`);
+  if (e instanceof Anthropic.InternalServerError) return new ReceiptError("Claude er travel akkurat nå. Prøv igjen om litt.", true);
+  if (e instanceof Anthropic.APIError) return new ReceiptError(`Claude svarte med en feil (${e.status ?? "ukjent"}). Prøv igjen.`, true);
+  return e;
+}
+
+// ---- Tagging lines of receipts read before lines had tags ----
+// Only the line texts are sent (no image), many at a time.
+
+const TAG_BATCH = 250;
+
+async function tagLineTexts(texts) {
+  const { Anthropic, client } = await receiptClient();
+  const out = new Map();
+  for (let start = 0; start < texts.length; start += TAG_BATCH) {
+    const batch = texts.slice(start, start + TAG_BATCH);
+    let response;
+    try {
+      response = await client.messages.create({
+        model: RECEIPT_MODEL,
+        max_tokens: 8000,
+        system: ["Du får varelinjer fra norske kvitteringer, nummerert.", "For hver linje, svar med nummeret og:", ...LINE_TAG_PROMPT].join("\n"),
+        output_config: { effort: "low", format: { type: "json_schema", schema: {
+          type: "object", additionalProperties: false, required: ["lines"],
+          properties: { lines: { type: "array", items: { type: "object", additionalProperties: false, required: ["n", "tag"],
+            properties: { n: { type: "integer" }, tag: { type: "string", enum: [...Object.keys(LINE_TAGS), ""] } } } } },
+        } } },
+        messages: [{ role: "user", content: batch.map((t, i) => `${i + 1}. ${t}`).join("\n") }],
+      });
+    } catch (e) {
+      throw asReceiptError(e, Anthropic);
+    }
+    if (response.stop_reason === "refusal") throw new ReceiptError("Claude ville ikke merke varene.");
+    if (response.stop_reason === "max_tokens") throw new ReceiptError("Svaret ble for langt. Prøv igjen.", true);
+    let data;
+    try { data = JSON.parse(response.content.find((b) => b.type === "text")?.text); } catch { throw new ReceiptError("Svaret fra Claude kunne ikke leses. Prøv igjen.", true); }
+    for (const l of data.lines || []) {
+      if (Number.isInteger(l.n) && l.n >= 1 && l.n <= batch.length) out.set(batch[l.n - 1], LINE_TAGS[l.tag] ? l.tag : "");
+    }
+  }
+  return out;
+}
+
 async function readReceipt(tiles) {
   const items = purchaseItemsRanked();
   const keyOf = new Map(items.map((it, i) => [it.id, `p${i + 1}`]));
@@ -172,15 +222,7 @@ async function readReceipt(tiles) {
       }],
     });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      throw new ReceiptError("API-nøkkelen ble avvist. Sjekk den under Oppsett → Lese kvitteringer.");
-    }
-    if (e instanceof Anthropic.RateLimitError) throw new ReceiptError("For mange forespørsler akkurat nå. Prøv igjen om litt.", true);
-    if (e instanceof Anthropic.APIConnectionError) throw new ReceiptError("Fikk ikke kontakt med Claude. Er du på nett?", true);
-    if (e instanceof Anthropic.BadRequestError) throw new ReceiptError(`Claude kunne ikke ta imot bildet (${e.message}).`);
-    if (e instanceof Anthropic.InternalServerError) throw new ReceiptError("Claude er travel akkurat nå. Prøv igjen om litt.", true);
-    if (e instanceof Anthropic.APIError) throw new ReceiptError(`Claude svarte med en feil (${e.status ?? "ukjent"}). Prøv igjen.`, true);
-    throw e;
+    throw asReceiptError(e, Anthropic);
   }
   if (response.stop_reason === "refusal") throw new ReceiptError("Claude ville ikke lese dette bildet. Før kjøpet for hånd.");
   if (response.stop_reason === "max_tokens") throw new ReceiptError("Kvitteringen var for lang til å leses. Før kjøpet for hånd.");

@@ -849,6 +849,38 @@ function treatLines(after) {
   return out;
 }
 
+// Tag the lines of older receipts: learned tags first, Claude for the rest.
+// Every line gets a tag ("" = ordinary) so it isn't asked about again.
+let tagging = null; // null, "running" or an error message
+
+async function tagOldReceipts() {
+  tagging = "running";
+  renderTreats();
+  try {
+    const rows = Store.purchases().filter((p) => p.lines && JSON.parse(p.lines).some((l) => !("tag" in l)));
+    const learned = learnedTagRules();
+    const ask = [...new Set(rows.flatMap((p) => JSON.parse(p.lines).filter((l) => !("tag" in l) && !learned.has(lineKey(l.text))).map((l) => l.text)))];
+    const answers = ask.length ? await tagLineTexts(ask) : new Map();
+    let lines = 0;
+    const changes = rows.map((p) => ({ id: p.id, receipt: p.receipt_id, lines: JSON.parse(p.lines).map((l) => {
+      if ("tag" in l) return l;
+      const tag = learned.has(lineKey(l.text)) ? learned.get(lineKey(l.text)) : answers.get(l.text) ?? "";
+      if (tag) lines++;
+      return { ...l, tag };
+    }) }));
+    const receipts = new Set(changes.map((c) => c.receipt)).size;
+    const label = `Merket varer i ${receipts} ${receipts === 1 ? "kvittering" : "kvitteringer"}`;
+    Store.setPurchaseLines(changes, label);
+    tagging = null;
+    render();
+    showToast(`${label} · ${lines} ${lines === 1 ? "vare" : "varer"} til kos og småkjøp`, () => undoSteps(1));
+  } catch (e) {
+    tagging = e instanceof ReceiptError ? e.message : "Noe gikk galt. Prøv igjen.";
+    if (!(e instanceof ReceiptError)) console.warn("tagging", e);
+    renderTreats();
+  }
+}
+
 // Receipts read before lines were tagged
 function untaggedReceipts() {
   return new Set(Store.purchases().filter((p) => p.lines && JSON.parse(p.lines).some((l) => !("tag" in l)))
@@ -889,7 +921,13 @@ function renderTreats() {
       el("summary", { text: "Går igjen de siste 90 dagene" }),
       ...top.map((t) => el("div", { class: "treat-top" },
         el("span", { text: t.text }), el("span", { class: "muted", text: `${t.count} ganger · ${kr(t.sum)}` })))) : null,
-    untagged ? el("p", { class: "muted small treat-untagged", text: `${untagged} ${untagged === 1 ? "kvittering" : "kvitteringer"} fra før varene ble merket er ikke med.` }) : null,
+    untagged ? el("div", { class: "treat-untagged" },
+      el("p", { class: "muted small", text: `${untagged} ${untagged === 1 ? "kvittering" : "kvitteringer"} fra før varene ble merket er ikke med.` }),
+      tagging && tagging !== "running" ? el("p", { class: "small receipt-status error", text: tagging }) : null,
+      receiptApiKey()
+        ? el("button", { type: "button", class: "btn-ghost small-btn", disabled: tagging === "running" || null,
+          text: tagging === "running" ? "Merker …" : "Merk dem nå", onclick: tagOldReceipts })
+        : el("p", { class: "muted small", text: "Legg inn en API-nøkkel under Oppsett → Lese kvitteringer for å merke dem." })) : null,
     el("p", { class: "muted small", text: "Bare kvitteringer du har tatt bilde av eller delt er med. Merkene endrer ikke budsjettet." }),
   ].filter(Boolean));
 }
