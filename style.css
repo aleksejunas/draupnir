@@ -824,6 +824,7 @@ input[type="date"] {
 .treat-limit .buffer-row { margin-top: 8px; padding-top: 0; border-top: 0; }
 .purchase-notice { padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; border-left: 3px solid var(--orange); background: var(--surface-2); }
 .purchase-notice { font-size: 14px; font-weight: 650; }
+.purchase-notice p { margin: 0 0 8px; }
 /* Folding cards in Oppsett */
 .settings-head { margin-bottom: 0; }
 .settings-head .settings-title { margin-bottom: 14px; }

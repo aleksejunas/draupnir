@@ -66,6 +66,22 @@ function ensureFoodItem() {
   return { amount };
 }
 
+// A food item exists but can't take purchases (so none was made and food
+// isn't offered): say which and why, instead of silently picking another item
+function unusableFoodNotice(items) {
+  if (items.some(isFoodItem) || purchase.editing) return null;
+  const food = Store.items().find((it) => it.kind === "expense" && isFoodItem(it) && !isArchived(it) && !isHiddenPrivate(it));
+  if (!food) return null;
+  const why = food.interval_days ? (food.interval_days === 7 ? "den går hver uke" : "den går hver " + food.interval_days + ". dag")
+    : food.once_date ? "den er en engangspost"
+      : (food.frequency || 1) !== 1 ? `den går ${FREQ_LABEL[food.frequency] || "sjeldnere enn hver måned"}`
+        : "den passer ikke for kjøp";
+  return el("div", { class: "purchase-notice" },
+    el("p", { text: `Matposten «${food.name}» kan ikke brukes til kjøp fordi ${why}. Kjøp føres på månedlige poster. Gjør den om til «hver måned» under Poster, så blir den valgt her.` }),
+    el("button", { type: "button", class: "btn-ghost small-btn", text: `Åpne «${food.name}»`,
+      onclick: () => { purchaseDialog.close(); openItemDialog(Store.item(food.id)); } }));
+}
+
 // ---- Paid with: a card or an account ----
 // The select's value is "card:<id>" or "acc:<id>". A card's purchases go on
 // the account the card draws from (none set = the spending account).
@@ -167,7 +183,7 @@ function renderPurchaseDialog() {
   document.getElementById("pSave").disabled = false;
   const foodNotice = purchase.newFood
     ? el("p", { class: "purchase-notice", text: `Ny post: Mat og dagligvarer, ${kr(purchase.newFood.amount)} i måneden. Endre beløpet under Poster.` })
-    : null;
+    : unusableFoodNotice(items);
 
   const amountInput = (part, cls, label) => el("input", {
     type: "text", inputmode: "decimal", class: cls, autocomplete: "off", "aria-label": label,
