@@ -156,7 +156,9 @@ function renderPurchaseDialog() {
     ...part.lines.map((line) => el("div", { class: "purchase-line" },
       el("span", { class: "name", text: line.text }),
       el("span", { class: "amt", text: lineKr(line.amount) }),
-      purchase.parts.length > 1 || items.length > 1 ? moveLineSelect(part, line, items) : null))) : null;
+      el("div", { class: "line-selects" },
+        typeof LINE_TAGS !== "undefined" ? tagSelect(line) : null,
+        purchase.parts.length > 1 || items.length > 1 ? moveLineSelect(part, line, items) : null)))) : null;
 
   if (single) {
     const part = purchase.parts[0];
@@ -239,6 +241,28 @@ const lineKr = (n) => (Number.isInteger(n) ? kr(n) : `${lineFormat.format(n)} kr
 
 // Corrections are remembered when the purchase is saved
 let learnedLines = new Map(); // normalised line text -> item id
+let learnedTags = new Map(); // normalised line text -> tag ("" = ordinary)
+
+// What the user set before: "merke:<line>" rules, "-" meaning no tag
+function learnedTagRules() {
+  return new Map(Store.importRules().filter((r) => r.id.startsWith("merke:"))
+    .map((r) => [r.id.slice(6), r.item_id === "-" ? "" : r.item_id]));
+}
+
+function tagSelect(line) {
+  const sel = el("select", { class: "line-tag", "aria-label": `Type vare for ${line.text}`,
+    onchange: (e) => {
+      line.tag = e.target.value;
+      const key = lineKey(line.text);
+      if (key) learnedTags.set(key, line.tag);
+      sel.classList.toggle("tagged", !!line.tag);
+    } },
+  el("option", { value: "", text: "Vanlig" }),
+  ...Object.entries(LINE_TAGS).map(([k, name]) => el("option", { value: k, text: name })));
+  sel.value = line.tag || "";
+  sel.classList.toggle("tagged", !!line.tag);
+  return sel;
+}
 function lineKey(text) {
   return text.toLowerCase().replace(/[\d%*#.,:/-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 }
@@ -286,9 +310,11 @@ function savePurchase() {
     const key = storeKey(purchase.store);
     if (key && parts.length === 1) Store.setImportRule(`butikk:${key}`, parts[0].item_id);
     for (const [k, itemId] of learnedLines) Store.setImportRule(`vare:${k}`, itemId);
+    for (const [k, tag] of learnedTags) Store.setImportRule(`merke:${k}`, tag || "-");
     if (!purchase.editing && typeof awardLogged === "function") points = awardLogged(purchase.receiptId, purchase.date);
   });
   learnedLines = new Map();
+  learnedTags = new Map();
   const saved = purchase;
   purchase = null;
   purchaseDialog.close();
@@ -315,7 +341,7 @@ function initPurchases() {
   });
   document.getElementById("fabManual").addEventListener("click", () => openPurchaseDialog());
   document.getElementById("pForm").addEventListener("submit", (e) => { e.preventDefault(); savePurchase(); });
-  document.getElementById("pCancel").addEventListener("click", () => { purchase = null; learnedLines = new Map(); purchaseDialog.close(); });
+  document.getElementById("pCancel").addEventListener("click", () => { purchase = null; learnedLines = new Map(); learnedTags = new Map(); purchaseDialog.close(); });
   document.getElementById("pDelete").addEventListener("click", deletePurchaseFromDialog);
   document.getElementById("pAddPart").addEventListener("click", () => {
     const used = new Set(purchase.parts.map((p) => p.item_id));

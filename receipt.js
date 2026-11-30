@@ -74,6 +74,25 @@ async function prepareReceiptImage(file) {
 
 // ---- Asking Claude ----
 
+// Kinds of goods worth seeing on their own: sweets and other treats. A line
+// without a tag is ordinary shopping. Stored on each receipt line.
+const LINE_TAGS = {
+  godteri: "Godteri",
+  snacks: "Snacks",
+  brus: "Brus og energidrikk",
+  alkohol: "Alkohol",
+  tobakk: "Snus og tobakk",
+  ferdigmat: "Ferdigmat og takeaway",
+};
+
+const LINE_TAG_PROMPT = [
+  "- tag: hva slags vare det er, hvis den er en av disse (ellers tom streng):",
+  "  godteri (sjokolade, smågodt, lakris, tyggegummi, kjeks og kaker til kos),",
+  "  snacks (chips, nøtter, popcorn, dip), brus (brus, energidrikk, iste, saft på boks),",
+  "  alkohol (øl, cider, vin, rusbrus), tobakk (snus, sigaretter, tobakk),",
+  "  ferdigmat (ferdigretter, frossenpizza, pølse/kioskmat, takeaway). Vanlige matvarer og husholdningsvarer får tom streng.",
+];
+
 // Items are named p1, p2 … in the request: short, and no ids leave the device
 function receiptSchema(keys) {
   return {
@@ -90,11 +109,12 @@ function receiptSchema(keys) {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["text", "amount", "item"],
+          required: ["text", "amount", "item", "tag"],
           properties: {
             text: { type: "string" },
             amount: { type: "number" },
             item: { type: "string", enum: [...keys, ""] },
+            tag: { type: "string", enum: [...Object.keys(LINE_TAGS), ""] },
           },
         },
       },
@@ -119,6 +139,7 @@ function receiptPrompt(items, keyOf) {
     "  Rabatter og tilbud er egne linjer med negativt beløp. Pant er en linje. Ta ikke med mva-oppsummering,",
     "  betalingslinjer, vekslepenger eller bonus som ikke trekkes fra beløpet.",
     "- item: hvilken budsjettpost varen hører til, eller tom streng hvis ingen passer.",
+    ...LINE_TAG_PROMPT,
     "",
     "Budsjettposter:",
     ...lines,
@@ -180,6 +201,7 @@ function receiptParts(data) {
   const items = purchaseItemsRanked();
   const valid = new Set(items.map((it) => it.id));
   const rules = new Map(Store.importRules().filter((r) => r.id.startsWith("vare:")).map((r) => [r.id.slice(5), r.item_id]));
+  const tagRules = learnedTagRules();
   const fallback = learnedStoreItem(data.store) || items[0].id;
 
   const lines = data.lines.filter((l) => l.text && Number.isFinite(l.amount) && l.amount !== 0)
@@ -187,17 +209,18 @@ function receiptParts(data) {
       // What the user chose before beats what the model guessed
       const learned = rules.get(lineKey(l.text));
       const item = valid.has(learned) ? learned : valid.has(l.item) ? l.item : fallback;
-      return { text: l.text.trim(), amount: round2(l.amount), item };
+      const tag = tagRules.has(lineKey(l.text)) ? tagRules.get(lineKey(l.text)) : (LINE_TAGS[l.tag] ? l.tag : "");
+      return { text: l.text.trim(), amount: round2(l.amount), item, tag };
     });
   const lineSum = round2(lines.reduce((s, l) => s + l.amount, 0));
   const total = data.total > 0 ? round2(data.total) : lineSum;
   let warning = "";
   if (lines.length && Math.abs(total - lineSum) >= 1) {
     const biggest = biggestItem(lines);
-    lines.push({ text: "Differanse (ikke lest)", amount: round2(total - lineSum), item: biggest });
+    lines.push({ text: "Differanse (ikke lest)", amount: round2(total - lineSum), item: biggest, tag: "" });
     warning = `Varene summerte til ${kr(lineSum)}, men totalen er ${kr(total)}. Differansen er lagt på ${Store.itemName(biggest)}. Sjekk gjerne.`;
   }
-  if (!lines.length) lines.push({ text: data.store || "Kjøp", amount: total, item: fallback });
+  if (!lines.length) lines.push({ text: data.store || "Kjøp", amount: total, item: fallback, tag: "" });
 
   // A discount alone on an item must not leave it negative: merge it into the biggest
   const byItem = new Map();
@@ -209,7 +232,7 @@ function receiptParts(data) {
       byItem.set(to, [...byItem.get(to), ...ls.map((l) => ({ ...l, item: to }))]);
     }
   }
-  const parts = [...byItem].map(([item_id, ls]) => ({ item_id, lines: ls.map(({ text, amount }) => ({ text, amount })),
+  const parts = [...byItem].map(([item_id, ls]) => ({ item_id, lines: ls.map(({ text, amount, tag }) => ({ text, amount, tag })),
     amount: Math.round(ls.reduce((s, l) => s + l.amount, 0)) }))
     .sort((a, b) => b.amount - a.amount);
   // Whole kroner per part; the rounding difference goes on the biggest part

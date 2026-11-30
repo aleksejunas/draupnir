@@ -693,7 +693,10 @@ input[type="date"] {
 .purchase-line { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
 .purchase-line .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .purchase-line .amt { white-space: nowrap; font-weight: 650; }
-.purchase-line .line-move { width: 130px; flex: none; padding: 4px 6px; font-size: 13px; }
+.purchase-line { flex-wrap: wrap; }
+.purchase-line .line-selects { display: flex; gap: 6px; width: 100%; padding-bottom: 4px; }
+.purchase-line .line-move, .purchase-line .line-tag { flex: 1; min-width: 0; padding: 4px 6px; font-size: 13px; }
+.purchase-line .line-tag.tagged { border-color: var(--violet); color: var(--violet); font-weight: 650; }
 
 .purchases-month-row { flex-wrap: wrap; }
 .month-purchases { flex: 1 1 100%; font-size: 14px; }
