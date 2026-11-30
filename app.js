@@ -1301,6 +1301,9 @@ function reminders() {
   for (const p of paymentsBetween(items.filter((it) => it.once_date), addDays(today, 3), addDays(today, 8))) {
     out.push({ kind: "once", it: p.it, text: `${p.it.name} ${p.it.kind === "income" ? "kommer" : "trekkes"} ${relDay(p.date, today)}`, amount: kr(p.amount) });
   }
+  if (monthCloseDue()) {
+    out.push({ kind: "close", close: true, text: `Avslutt ${MONTH_NAMES[Number(closeYm().slice(5)) - 1]} – fem minutter` });
+  }
   if (receiptQueueCount) {
     out.push({ kind: "receipt", receipt: true,
       text: `${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering venter" : "kvitteringer venter"} på godkjenning` });
@@ -1325,6 +1328,7 @@ function renderSoon() {
     type: "button", class: `soon-row is-${r.kind}`, "data-nav": `soon:${i}`,
     onclick: () => {
       if (r.receipt) { openNextQueuedReceipt(); return; }
+      if (r.close) { setTab("spar"); document.getElementById("closeCard")?.scrollIntoView({ block: "start" }); return; }
       if (r.focus) {
         const input = document.querySelector(`#missingList [data-focus-key^="missing:${CSS.escape(r.it.id)}"]`);
         if (input) { input.scrollIntoView({ block: "center" }); input.focus(); return; }

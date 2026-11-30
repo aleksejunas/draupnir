@@ -313,6 +313,7 @@ const FEATURES = [
   ["points", "Poeng, rekker og merker", "Poeng for å føre, holde budsjettet og spare."],
   ["prizes", "Premier", "Egne belønninger du løser inn med poeng."],
   ["celebrate", "Feiringer", "Konfetti når du når noe."],
+  ["monthclose", "Månedsavslutning", "En kort sjekkliste i starten av måneden."],
 ];
 
 function featureOn(key) {
@@ -451,6 +452,7 @@ const BADGES_SEEN_KEY = "draupnir-badges-seen";
 // already earned is taken as seen.
 function checkMilestones() {
   if (!featureOn("points")) return;
+  awardOldBudgets();
   const earned = badgeList().filter((b) => b.done).map((b) => b.id);
   let seen = null;
   try { seen = JSON.parse(localStorage.getItem(BADGES_SEEN_KEY)); } catch { /* none */ }
@@ -593,11 +595,134 @@ function prizeEditor(r) {
       onclick: () => { Store.deleteReward(r.id); prizeForm = null; showToast(`Slettet «${r.name}»`, () => undoSteps(1)); render(); } }) : null));
 }
 
+// ---- Month close ----
+// Days 1–10 of a month: a short look back at the previous one. What can be
+// checked is ticked by itself; the rest can be ticked or skipped.
+
+const CLOSE_DAYS = 10;
+
+function closeYm() {
+  return shiftYm(todayYm(), -1);
+}
+
+function monthCloseDue() {
+  return featureOn("monthclose") && new Date().getDate() <= CLOSE_DAYS && !Store.event(`close:${closeYm()}`)
+    && Store.items().length > 0;
+}
+
+function missingIn(ym) {
+  const acts = Store.actualsFor(ym);
+  let n = 0;
+  for (const it of monthItems(ym).filter((x) => !x.synthetic && x.type === "variable")) {
+    if (it.interval_days && it.anchor_date) {
+      const entered = acts.payments.get(it.id);
+      n += paymentDays(it, ym).filter((day) => payDate(ym, day) >= it.anchor_date && !entered?.has(day)).length;
+    } else if (!acts.has(it.id)) n++;
+  }
+  return n;
+}
+
+// Unused budget on variable items, no more than what was actually left over
+function monthSurplus(ym) {
+  const items = monthItems(ym).filter((it) => !it.synthetic);
+  const acts = Store.actualsFor(ym);
+  const kept = [];
+  let unused = 0;
+  for (const it of items.filter((x) => x.kind === "expense" && x.type === "variable" && !x.interval_days)) {
+    if (!acts.has(it.id)) continue;
+    const budget = monthly(it, ym);
+    const actual = acts.get(it.id);
+    if (budget > 0 && actual <= budget) { kept.push(it); unused += budget - actual; }
+  }
+  const t = totals(items, acts, ym);
+  const left = Math.max(0, t.incomeActual - t.expenseActual);
+  return { kept, unused, amount: Math.min(unused, left), left };
+}
+
+function budgetEvents(ym, items) {
+  for (const it of items) Store.addEvent({ id: `budget:${ym}:${it.id}`, kind: "budget", ref: it.id, points: POINTS.budget, date: isoDate(new Date()) });
+}
+
+// If a month was never closed, its kept budgets still count after day 10
+function awardOldBudgets() {
+  const ym = closeYm();
+  if (new Date().getDate() <= CLOSE_DAYS || Store.event(`close:${ym}`) || Store.setting(`budgets:${ym}`)) return;
+  const { kept } = monthSurplus(ym);
+  if (!kept.length) return;
+  Store.batch(`Budsjett holdt i ${monthShort(ym)}`, () => {
+    budgetEvents(ym, kept);
+    Store.setSetting(`budgets:${ym}`, true);
+  });
+}
+
+let closeSplit = 80; // % of the surplus to savings
+
+function renderMonthClose() {
+  const card = document.getElementById("closeCard");
+  card.hidden = !monthCloseDue();
+  if (card.hidden) return;
+  const ym = closeYm();
+  const name = MONTH_NAMES[Number(ym.slice(5)) - 1];
+  const ticks = Store.setting(`close:${ym}`) || {};
+  const tick = (key) => (e) => { Store.setSetting(`close:${ym}`, { ...(Store.setting(`close:${ym}`) || {}), [key]: e.target.checked }); renderMonthClose(); };
+  const missing = missingIn(ym);
+  const balances = spendingAccounts().map((a) => Store.setting(`balance:${a.id}`));
+  const fresh = balances.every((b) => b && daysBetween(b.date, isoDate(new Date())) <= BALANCE_FRESH_DAYS);
+  const steps = [
+    ["Kvitteringskøen er tom", receiptQueueCount === 0, receiptQueueCount ? `${receiptQueueCount} venter` : ""],
+    [`Beløp ført for alle poster i ${name}`, missing === 0, missing ? `${missing} mangler – se Måned` : ""],
+    ["Saldoen er oppdatert", fresh, fresh ? "" : "Oppdater den på Oversikt"],
+    ["Bankimport kjørt (valgfritt)", !!ticks.import, "", "import"],
+    ["Avsetninger overført", !!ticks.transfers, "", "transfers"],
+  ];
+  const s = monthSurplus(ym);
+  const goals = Store.goals().filter((g) => g.target > g.saved);
+  const goalSel = el("select", { id: "closeGoal", "aria-label": "Sparemål" }, el("option", { value: "", text: "Ikke sett av" }),
+    ...goals.map((g) => el("option", { value: g.id, text: g.name })));
+  goalSel.value = Store.setting("close_goal") && goals.some((g) => g.id === Store.setting("close_goal")) ? Store.setting("close_goal") : (goals[0]?.id || "");
+  const save = Math.round((s.amount * closeSplit) / 100);
+  const treat = s.amount - save;
+  const surplus = s.amount > 0 ? el("div", { class: "close-surplus" },
+    el("p", {}, s.kept.length ? `Du holdt budsjettet på ${s.kept.map((it) => it.name).join(", ")} – ` : "", el("strong", { text: `${kr(s.amount)} til overs` })),
+    el("label", { class: "close-split", for: "closeSplit" }, el("span", { text: `Kos ${kr(treat)}` }),
+      el("input", { type: "range", id: "closeSplit", min: "0", max: "100", step: "10", value: String(closeSplit),
+        oninput: (e) => { closeSplit = Number(e.target.value); renderMonthClose(); document.getElementById("closeSplit")?.focus(); } }),
+      el("span", { text: `Spar ${kr(save)}` })),
+    goals.length ? el("div", { class: "field" }, el("label", { for: "closeGoal", text: "Spar på" }), goalSel) : null)
+    : el("p", { class: "muted small", text: s.kept.length ? `Du holdt budsjettet på ${s.kept.map((it) => it.name).join(", ")}.` : "Ingen ubrukt budsjett å fordele denne gangen – det er helt greit." });
+  document.getElementById("closeBox").replaceChildren(
+    el("p", { class: "muted small", text: "Fem minutter, så er måneden lagt bak deg. Du kan fullføre selv om ikke alt er krysset av." }),
+    el("ul", { class: "close-steps" }, ...steps.map(([text, done, hint, key]) => el("li", { class: done ? "done" : "" },
+      key ? el("label", {}, el("input", { type: "checkbox", checked: done || null, onchange: tick(key) }), el("span", { text }))
+        : el("span", {}, el("span", { class: "close-check", text: done ? "✓" : "○" }), text),
+      hint ? el("span", { class: "muted small close-hint", text: hint }) : null))),
+    surplus,
+    el("div", { class: "suggest-actions" },
+      el("button", { type: "button", class: "btn-primary", text: `Fullfør ${name}`, onclick: () => finishMonth(ym, s, save, treat, goalSel.value) })));
+}
+
+function finishMonth(ym, s, save, treat, goalId) {
+  const name = MONTH_NAMES[Number(ym.slice(5)) - 1];
+  const label = `Avsluttet ${name}`;
+  const goal = goalId ? Store.goals().find((g) => g.id === goalId) : null;
+  let deposit = 0;
+  Store.batch(label, () => {
+    if (goal && save > 0) deposit = depositToGoal(goal, save, label);
+    budgetEvents(ym, s.kept);
+    Store.addEvent({ id: `close:${ym}`, kind: "close", ref: ym, amount: s.amount, points: POINTS.close });
+    if (goalId) Store.setSetting("close_goal", goalId);
+  });
+  render();
+  const pts = featureOn("points") ? POINTS.close + s.kept.length * POINTS.budget + deposit : 0;
+  celebrate(`${name[0].toUpperCase()}${name.slice(1)} er avsluttet!${treat > 0 ? ` Kos for ${kr(treat)} – fortjent!` : ""}${pointsText(pts)}`);
+  showToast(`🎉 ${label}${goal && save > 0 ? ` · ${kr(save)} på «${goal.name}»` : ""}${treat > 0 ? ` · kos for ${kr(treat)}` : ""}${pointsText(pts)}`, () => undoSteps(1));
+}
 
 document.getElementById("addPrizeBtn").addEventListener("click", () => { prizeForm = {}; renderPrizes(); document.getElementById("prizeName")?.focus(); });
 
 function renderSpar() {
   renderPoints();
+  renderMonthClose();
   document.getElementById("suggestCard").hidden = !featureOn("suggest");
   if (featureOn("suggest")) renderSuggestions();
   document.getElementById("microCard").hidden = !featureOn("micro");
