@@ -180,7 +180,7 @@ const Vim = {
 
   // Returns true if handled, "pending" if the key starts a longer sequence
   run(seq) {
-    const tabs = ["overview", "month", "items", "settings"];
+    const tabs = ["overview", "month", "items", "spar", "settings"];
     switch (seq) {
       case "j": case "ArrowDown": this.move(1); return true;
       case "k": case "ArrowUp": this.move(-1); return true;
@@ -189,7 +189,7 @@ const Vim = {
       case "H": case "[": if (currentTab === "overview" || currentTab === "month") goMonth(-1); return true;
       case "L": case "]": if (currentTab === "overview" || currentTab === "month") goMonth(1); return true;
       case "t": goToday(); return true;
-      case "1": case "2": case "3": case "4": setTab(tabs[Number(seq) - 1]); return true;
+      case "1": case "2": case "3": case "4": case "5": setTab(tabs[Number(seq) - 1]); return true;
       case "g": case "d": return "pending";
       case "gg": this.select(0); return true;
       case "G": this.select(Infinity); return true;

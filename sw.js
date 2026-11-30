@@ -1,6 +1,6 @@
 importScripts("./receiptqueue.js");
 
-const CACHE_NAME = "draupnir-v39";
+const CACHE_NAME = "draupnir-v40";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const APP_SHELL = [
   "./receipt.js",
   "./receiptqueue.js",
   "./vendor/anthropic-sdk.mjs",
+  "./spar.js",
   "./app.js",
   "./manifest.json",
   "./icons/icon-192.png",

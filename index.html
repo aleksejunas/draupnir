@@ -36,6 +36,9 @@
         <button type="button" class="tab" data-tab="items">
           <span class="tab-icon">☰</span><span>Poster</span>
         </button>
+        <button type="button" class="tab" data-tab="spar">
+          <span class="tab-icon">★︎</span><span>Spar</span>
+        </button>
         <button type="button" class="tab" data-tab="settings">
           <span class="tab-icon">⚙︎</span><span>Oppsett</span>
         </button>
@@ -84,13 +87,6 @@
               <h2 id="yearTitle">Året</h2>
               <div id="yearChart"></div>
             </div>
-            <div class="card goals-card">
-              <div class="card-head">
-                <h2>Sparemål</h2>
-                <button type="button" class="btn-ghost small-btn" id="addGoalBtn">+ Nytt mål</button>
-              </div>
-              <div id="goalList"></div>
-            </div>
             <div class="card setaside-card" id="setAsideCard">
               <h2>Overføringer og avsetning</h2>
               <div id="setAside"></div>
@@ -112,6 +108,23 @@
 
         <section class="view" id="view-month" hidden>
           <div id="monthList"></div>
+        </section>
+
+        <section class="view" id="view-spar" hidden>
+          <h2 class="view-title settings-title">Spar</h2>
+          <div class="spar-grid">
+            <div class="card suggest-card" id="suggestCard">
+              <h2>Spareforslag</h2>
+              <div id="suggestList"></div>
+            </div>
+            <div class="card goals-card">
+              <div class="card-head">
+                <h2>Sparemål</h2>
+                <button type="button" class="btn-ghost small-btn" id="addGoalBtn">+ Nytt mål</button>
+              </div>
+              <div id="goalList"></div>
+            </div>
+          </div>
         </section>
 
         <section class="view" id="view-items" hidden>
@@ -431,6 +444,7 @@
           <select id="gPerson"></select>
         </div>
         <div class="hint" id="goalHint"></div>
+        <div class="goal-deposits" id="goalDeposits" hidden></div>
         <div class="dialog-actions">
           <button type="button" class="btn-danger" id="deleteGoalBtn">Slett</button>
           <span class="spacer"></span>
@@ -512,7 +526,7 @@
             <dt>h / l</dt><dd>kolonnen til venstre / høyre</dd>
             <dt>H / L, [ / ]</dt><dd>forrige / neste måned</dd>
             <dt>t</dt><dd>denne måneden</dd>
-            <dt>1 2 3 4</dt><dd>Oversikt, Måned, Poster, Oppsett</dd>
+            <dt>1 2 3 4 5</dt><dd>Oversikt, Måned, Poster, Spar, Oppsett</dd>
             <dt>gt / gT</dt><dd>neste / forrige fane</dd>
             <dt>go gm gp gs</dt><dd>gå til Oversikt, Måned, Poster, Oppsett</dd>
             <dt>p</dt><dd>bytt person i filteret</dd>
@@ -558,6 +572,7 @@
     <script src="purchases.js"></script>
     <script src="receiptqueue.js"></script>
     <script src="receipt.js"></script>
+    <script src="spar.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {

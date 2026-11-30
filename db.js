@@ -111,6 +111,27 @@ CREATE TABLE IF NOT EXISTS purchases(
   deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS purchases_ym ON purchases(ym);
+CREATE TABLE IF NOT EXISTS events(
+  id TEXT PRIMARY KEY,           -- fixed for things that happen once (e.g. 'close:2026-11'), else random
+  date TEXT NOT NULL,            -- 'YYYY-MM-DD'
+  kind TEXT NOT NULL,            -- 'logged' | 'budget' | 'close' | 'deposit' | 'goal' | 'claim'
+  ref TEXT,                      -- the goal, item, reward or month it is about
+  amount INTEGER NOT NULL DEFAULT 0, -- kr (deposits)
+  points INTEGER NOT NULL DEFAULT 0, -- earned, or spent (negative) on a reward
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS events_date ON events(date);
+CREATE TABLE IF NOT EXISTS rewards(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  points INTEGER NOT NULL DEFAULT 0, -- price
+  repeat INTEGER NOT NULL DEFAULT 1, -- 1 = can be claimed again
+  claimed_at TEXT,               -- one-off rewards: when claimed
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 `;
@@ -131,6 +152,8 @@ const SYNCED_TABLES = {
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
+  events: ["id", "date", "kind", "ref", "amount", "points", "updated_at", "deleted"],
+  rewards: ["id", "name", "points", "repeat", "claimed_at", "sort", "updated_at", "deleted"],
 };
 
 function ensureSchema(db) {
@@ -164,6 +187,12 @@ function ensureSchema(db) {
     db.exec(`UPDATE items SET review = 1 WHERE category LIKE '%abonnement%' AND kind = 'expense';
              INSERT OR REPLACE INTO meta(key, value) VALUES ('review_migrated', '1')`);
   }
+}
+
+// Today as 'YYYY-MM-DD' in local time
+function isoToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function queryAll(db, sql, params = []) {
@@ -326,6 +355,7 @@ const Store = {
 
   // Several writes as one undo step
   batch(label, fn) {
+    if (this.batchEntry) { fn(); return; } // inside another batch: part of its step
     this.batchEntry = { label, at: Date.now(), changes: [] };
     try {
       fn();
@@ -693,6 +723,51 @@ const Store = {
     this.remember(`Slettet sparemål «${name}»`, [["goals", id]]);
     this.db.run("UPDATE goals SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
     this.changed();
+  },
+
+  // Money put into a goal: the goal and a deposit event, one undo step.
+  // Returns the event (extra fields such as points come from `event`).
+  depositGoal(goal, amount, label, event = {}) {
+    let ev;
+    this.batch(label, () => {
+      this.saveGoal({ ...goal, saved: goal.saved + amount }, label);
+      ev = this.addEvent({ kind: "deposit", ref: goal.id, amount, ...event });
+    });
+    return ev;
+  },
+
+  events({ kind = null, after = null, ref = null } = {}) {
+    const where = ["deleted = 0"];
+    const params = [];
+    if (kind) { where.push("kind = ?"); params.push(kind); }
+    if (after) { where.push("date > ?"); params.push(after); }
+    if (ref) { where.push("ref = ?"); params.push(ref); }
+    return queryAll(this.db, `SELECT * FROM events WHERE ${where.join(" AND ")} ORDER BY date DESC, updated_at DESC`, params);
+  },
+
+  event(id) {
+    return queryAll(this.db, "SELECT * FROM events WHERE id = ? AND deleted = 0", [id])[0] || null;
+  },
+
+  // Adds an event; one with a fixed id that already exists is left alone
+  // (returns null), so two devices doing the same thing count it once.
+  addEvent(e, label) {
+    const id = e.id || crypto.randomUUID();
+    if (this.event(id)) return null;
+    this.remember(label || "Hendelse", [["events", id]]);
+    const row = {
+      id, date: e.date || isoToday(), kind: e.kind, ref: e.ref ?? null, amount: Math.round(e.amount || 0),
+      points: Math.round(e.points || 0), updated_at: this.stamp(), deleted: 0,
+    };
+    const cols = SYNCED_TABLES.events;
+    this.db.run(`INSERT OR REPLACE INTO events(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+      cols.map((c) => row[c]));
+    this.changed();
+    return row;
+  },
+
+  points() {
+    return queryAll(this.db, "SELECT COALESCE(SUM(points), 0) AS p FROM events WHERE deleted = 0")[0].p;
   },
 
   // The receipt image landed in Dropbox. Not an undo step: the image stays

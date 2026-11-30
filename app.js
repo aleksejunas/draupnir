@@ -1024,7 +1024,7 @@ function renderGoals() {
         onclick: () => {
           const amount = parseAmount(prompt(`Hvor mye satte du inn på «${g.name}»?`, g.monthly ? String(g.monthly) : "") ?? "");
           if (amount === null || Number.isNaN(amount)) return;
-          Store.saveGoal({ ...g, saved: g.saved + amount }, `Satt inn ${kr(amount)} på «${g.name}»`);
+          Store.depositGoal(g, amount, `Satt inn ${kr(amount)} på «${g.name}»`);
           showToast(`${kr(amount)} satt inn på «${g.name}»`, () => { undoSteps(1); });
           render();
         },
@@ -1051,6 +1051,7 @@ function openGoalDialog(goal) {
   sel.value = goal?.person_id || defaultPerson() || "";
   document.getElementById("deleteGoalBtn").hidden = !goal;
   updateGoalHint();
+  renderGoalDeposits(goal);
   goalDialog.showModal();
   if (!goal) document.getElementById("gName").focus();
 }
@@ -1386,7 +1387,6 @@ function renderOverview() {
   renderCategoryBars(items, acts, started);
   renderPeopleSummary(budgetItems(), acts, started);
   renderPriceChanges(items);
-  renderGoals();
   renderYear();
   renderSetAside();
   renderDuePlan(items, acts);
@@ -2196,7 +2196,7 @@ function setTab(tab) {
   for (const v of document.querySelectorAll(".view")) {
     v.hidden = v.id !== `view-${tab}`;
   }
-  document.getElementById("topbar").hidden = tab === "items" || tab === "settings";
+  document.getElementById("topbar").hidden = tab === "items" || tab === "settings" || tab === "spar";
   render();
 }
 
@@ -2209,6 +2209,7 @@ function render() {
   if (currentTab === "overview") renderOverview();
   else if (currentTab === "month") renderMonth();
   else if (currentTab === "settings") renderSettings();
+  else if (currentTab === "spar") renderSpar();
   else renderItems();
   if (currentTab !== "overview") renderSoon(); // keeps the app icon badge current
   Vim.afterRender();
@@ -2345,7 +2346,7 @@ async function main() {
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);
   Backup.init();
-  setTab(["overview", "month", "items", "settings"].includes(currentTab) ? currentTab : "overview");
+  setTab(["overview", "month", "items", "spar", "settings"].includes(currentTab) ? currentTab : "overview");
 }
 
 main().catch((e) => {
