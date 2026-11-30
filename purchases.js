@@ -70,8 +70,9 @@ function openPurchaseDialog(receiptId = null, defaults = {}) {
   }
   renderPurchaseDialog();
   if (!purchaseDialog.open) purchaseDialog.showModal();
-  // Not while a receipt is read, nor under the camera buttons (the keyboard would cover them)
-  if (purchase.status !== "reading" && purchase.status !== "pick") {
+  // Not while a receipt is read, under the camera buttons, or with the missing-key
+  // warning: the keyboard would cover them
+  if (!["reading", "pick", "nokey"].includes(purchase.status)) {
     const amount = purchaseDialog.querySelector(".purchase-amount");
     if (amount && purchase.parts.length === 1 && !purchase.parts[0].amount) amount.focus();
   }

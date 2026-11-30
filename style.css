@@ -660,6 +660,7 @@ input[type="date"] {
 .receipt-status { color: var(--text-dim); }
 .receipt-status.done { color: var(--text); font-weight: 650; }
 .receipt-status.error { color: var(--orange); font-weight: 650; }
+.receipt-status.warn { color: var(--text); font-weight: 650; border-left: 3px solid var(--orange); padding-left: 8px; }
 .receipt-status.reading::before {
   content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px;
   border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%;

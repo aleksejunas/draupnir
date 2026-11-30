@@ -310,7 +310,7 @@ function renderReceiptPhoto() {
     done: el("span", { class: "receipt-status done", text: `Lest: ${p.summary}` }),
     error: el("span", { class: "receipt-status error", text: p.error }),
     stored: el("span", { class: "receipt-status", text: "Kvittering fra Dropbox. Trykk på bildet for å se det i full størrelse." }),
-    nokey: el("span", { class: "receipt-status", text: "Legg inn en API-nøkkel under Oppsett → Lese kvitteringer, så fylles kjøpet ut av seg selv. Før det inn for hånd så lenge." }),
+    nokey: el("span", { class: "receipt-status warn", text: "Kvitteringen ble ikke lest: det mangler en API-nøkkel. Legg den inn under Oppsett → Lese kvitteringer, eller før kjøpet for hånd." }),
   }[p.status] || null;
   box.replaceChildren(
     el("a", { href: p.photoUrl, target: "_blank", rel: "noopener", class: "receipt-thumb", "aria-label": "Vis bildet" },
@@ -323,10 +323,22 @@ function renderReceiptPhoto() {
           p.error = e instanceof ReceiptError ? e.message : "Bildet kunne ikke leses. Før kjøpet for hånd.";
           renderPurchaseDialog();
         }) }) : null,
+      p.status === "nokey" ? el("button", { type: "button", class: "btn-primary small-btn", text: "Legg inn nøkkel",
+        onclick: goToReceiptKey }) : null,
       p.queueId && !p.editing ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Forkast bildet",
         onclick: () => discardQueued(p) }) : null));
   purchaseDialog.classList.toggle("reading", reading);
   document.getElementById("pSave").disabled = reading;
+}
+
+// From the missing-key warning: close the sheet and go to the key field. A
+// shared image stays in the queue and comes back once the key is in.
+function goToReceiptKey() {
+  document.getElementById("pCancel").click();
+  setTab("settings");
+  const input = document.getElementById("receiptKey");
+  input.closest(".card")?.scrollIntoView({ block: "start" });
+  input.focus();
 }
 
 // ---- The queue: shared images waiting to be read and approved ----
