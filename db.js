@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS purchases(
   source TEXT NOT NULL DEFAULT 'manual', -- 'manual' | 'receipt' | 'bank'
   image_path TEXT,               -- Dropbox path of the stored receipt photo
   account_id TEXT,               -- NULL = the item's own account
+  card_id TEXT,                  -- the card it was paid with, if any
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -149,7 +150,7 @@ const SYNCED_TABLES = {
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
-    "image_path", "account_id", "updated_at", "deleted"],
+    "image_path", "account_id", "card_id", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -162,6 +163,8 @@ function ensureSchema(db) {
   // Columns added after the first version: add them to older files
   const actualCols = queryAll(db, "PRAGMA table_info(actuals)").map((c) => c.name);
   if (!actualCols.includes("pay_date")) db.exec("ALTER TABLE actuals ADD COLUMN pay_date TEXT");
+  const purchaseCols = queryAll(db, "PRAGMA table_info(purchases)").map((c) => c.name);
+  if (!purchaseCols.includes("card_id")) db.exec("ALTER TABLE purchases ADD COLUMN card_id TEXT");
   const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
   if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
   const itemCols = queryAll(db, "PRAGMA table_info(items)").map((c) => c.name);
@@ -854,6 +857,7 @@ const Store = {
         id: r.id, receipt_id: receiptId, date: r.date, ym: r.date.slice(0, 7), store: (r.store || "").trim(),
         item_id: r.item_id, amount: Math.round(r.amount), lines: r.lines ? JSON.stringify(r.lines) : null,
         source: r.source || "manual", image_path: r.image_path || null, account_id: r.account_id || null,
+        card_id: r.card_id || null,
         updated_at: this.stamp(), deleted: 0,
       };
       this.db.run(`INSERT OR REPLACE INTO purchases(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,

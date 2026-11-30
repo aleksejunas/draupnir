@@ -66,6 +66,30 @@ function ensureFoodItem() {
   return { amount };
 }
 
+// ---- Paid with: a card or an account ----
+// The select's value is "card:<id>" or "acc:<id>". A card's purchases go on
+// the account the card draws from (none set = the spending account).
+
+const PAY_WITH_KEY = "draupnir-pay-with";
+
+function payWithAccount(value) {
+  if (value?.startsWith("card:")) {
+    const card = Store.cards().find((c) => c.id === value.slice(5));
+    return card?.account_id ?? defaultPurchaseAccount();
+  }
+  return value?.startsWith("acc:") ? value.slice(4) : defaultPurchaseAccount();
+}
+function payWithCard(value) {
+  return value?.startsWith("card:") ? value.slice(5) : null;
+}
+function defaultPayWith() {
+  let last = null;
+  try { last = localStorage.getItem(PAY_WITH_KEY); } catch { /* none */ }
+  const valid = last && (last.startsWith("card:") ? Store.cards().some((c) => `card:${c.id}` === last)
+    : spendingAccounts().some((a) => `acc:${a.id}` === last));
+  return valid ? last : `acc:${defaultPurchaseAccount()}`;
+}
+
 // ---- Dialog ----
 
 const purchaseDialog = document.getElementById("purchaseDialog");
@@ -79,6 +103,7 @@ function openPurchaseDialog(receiptId = null, defaults = {}) {
     if (!rows.length) return;
     purchase = {
       receiptId, date: rows[0].date, store: rows[0].store, accountId: rows[0].account_id ?? defaultPurchaseAccount(),
+      payWith: rows[0].card_id ? `card:${rows[0].card_id}` : `acc:${rows[0].account_id ?? defaultPurchaseAccount()}`,
       parts: rows.map((r) => ({ id: r.id, item_id: r.item_id, amount: r.amount, lines: r.lines ? JSON.parse(r.lines) : [] })),
       source: rows[0].source, image_path: rows[0].image_path, touchedItem: true, editing: true,
     };
@@ -86,7 +111,7 @@ function openPurchaseDialog(receiptId = null, defaults = {}) {
     const newFood = ensureFoodItem();
     const first = defaults.itemId || purchaseItemsRanked()[0]?.id || "";
     purchase = {
-      receiptId: crypto.randomUUID(), date: isoDate(new Date()), store: "", accountId: defaultPurchaseAccount(),
+      receiptId: crypto.randomUUID(), date: isoDate(new Date()), store: "", accountId: defaultPurchaseAccount(), payWith: defaultPayWith(),
       parts: [{ item_id: first, amount: null, lines: [] }], source: "manual", image_path: null,
       touchedItem: !!defaults.itemId, editing: false, newFood, ...defaults.purchase,
     };
@@ -118,9 +143,16 @@ function renderPurchaseDialog() {
   document.getElementById("pDate").value = purchase.date;
   const accounts = spendingAccounts();
   const accSel = document.getElementById("pAccount");
-  accSel.replaceChildren(...accounts.map((a) => el("option", { value: a.id, text: a.name })));
-  accSel.value = purchase.accountId ?? "";
-  document.getElementById("pAccountField").hidden = accounts.length < 2;
+  const cards = Store.cards();
+  accSel.replaceChildren(
+    ...(cards.length ? [el("optgroup", { label: "Kort" }, ...cards.map((c) => el("option", { value: `card:${c.id}`, text: cardLabel(c) })))] : []),
+    el("optgroup", { label: "Konto" }, ...accounts.map((a) => el("option", { value: `acc:${a.id}`, text: a.name }))));
+  // A card or account that's gone (deleted) still shows on an old purchase
+  if (purchase.payWith && ![...accSel.options].some((o) => o.value === purchase.payWith)) {
+    accSel.append(el("option", { value: purchase.payWith, text: "Slettet kort/konto" }));
+  }
+  accSel.value = purchase.payWith;
+  document.getElementById("pAccountField").hidden = accounts.length < 2 && !cards.length;
   fillOptions("storeList", [...new Set(Store.purchases({ after: addDays(isoDate(new Date()), -365) })
     .map((p) => p.store).filter(Boolean))].slice(0, 40));
 
@@ -286,7 +318,8 @@ function updatePurchaseSum() {
 function readPurchaseHead() {
   purchase.store = document.getElementById("pStore").value.trim();
   purchase.date = document.getElementById("pDate").value || isoDate(new Date());
-  purchase.accountId = document.getElementById("pAccount").value;
+  purchase.payWith = document.getElementById("pAccount").value || purchase.payWith;
+  purchase.accountId = payWithAccount(purchase.payWith);
 }
 
 function savePurchase() {
@@ -301,13 +334,16 @@ function savePurchase() {
   const total = parts.reduce((s, p) => s + p.amount, 0);
   const names = parts.map((p) => Store.itemName(p.item_id));
   const label = `Kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`;
-  const accountId = spendingAccounts().length > 1 ? purchase.accountId : null;
+  const cardId = payWithCard(purchase.payWith);
+  // One spending account and no card: the item's own account (null), as before
+  const accountId = spendingAccounts().length > 1 || cardId ? purchase.accountId : null;
+  try { localStorage.setItem(PAY_WITH_KEY, purchase.payWith); } catch { /* next time */ }
   let points = 0;
   Store.batch(label, () => {
     Store.saveReceipt(purchase.receiptId, parts.map((p) => ({
       id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
       lines: p.lines?.length ? p.lines : null, source: purchase.source, image_path: purchase.image_path,
-      account_id: accountId,
+      account_id: accountId, card_id: cardId,
     })), label);
     const key = storeKey(purchase.store);
     if (key && parts.length === 1) Store.setImportRule(`butikk:${key}`, parts[0].item_id);
@@ -356,7 +392,10 @@ function initPurchases() {
   // Keep the state current, so a re-render never loses what was typed
   document.getElementById("pStore").addEventListener("input", (e) => { purchase.store = e.target.value; });
   document.getElementById("pDate").addEventListener("change", (e) => { purchase.date = e.target.value || isoDate(new Date()); });
-  document.getElementById("pAccount").addEventListener("change", (e) => { purchase.accountId = e.target.value; });
+  document.getElementById("pAccount").addEventListener("change", (e) => {
+    purchase.payWith = e.target.value;
+    purchase.accountId = payWithAccount(purchase.payWith);
+  });
   // A known store picks its usual item, unless an item was chosen by hand
   document.getElementById("pStore").addEventListener("change", (e) => {
     purchase.store = e.target.value.trim();
