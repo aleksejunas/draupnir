@@ -23,8 +23,10 @@
   --tint: 14%;
   color-scheme: light;
 }
+/* Dark: follows the system, unless a theme is chosen on this device
+   (data-theme on <html>, set in index.html before the first paint) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #18171b;
     --surface: #222126;
@@ -42,6 +44,24 @@
     --bad: #ec4651;
     --tint: 20%;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #18171b;
+  --surface: #222126;
+  --surface-2: #2c2a31;
+  --text: #f2f0f4;
+  --text-dim: #a19ea8;
+  --border: #3a3840;
+  --pink: #f0407c;
+  --teal: #1fb5a2;
+  --blue: #4a78f0;
+  --yellow: #f2b90f;
+  --orange: #f27430;
+  --violet: #8a62e8;
+  --good: #2fbf72;
+  --bad: #ec4651;
+  --tint: 20%;
 }
 
 * { box-sizing: border-box; }
@@ -295,6 +315,7 @@ dialog[data-kind="expense"] { border-top: 6px solid var(--pink); }
 #typeSeg button.active[data-value="fixed"] { background: var(--blue); color: #fff; }
 #typeSeg button.active[data-value="variable"] { background: var(--yellow); color: #1c1a20; }
 #paySeg button.active { background: var(--violet); color: #fff; }
+#themeSeg button.active { background: var(--surface); color: var(--text); }
 .card-row select { width: auto; max-width: 45%; padding: 6px 8px; font-size: 14px; }
 #personField { margin-bottom: 14px; }
 .hint { font-size: 13px; color: var(--violet); font-weight: 650; min-height: 18px; margin: -4px 0 10px; }

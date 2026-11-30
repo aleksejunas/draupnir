@@ -2227,6 +2227,43 @@ function renderFromSync() {
   }
 }
 
+// ---- Light / dark, per device ----
+
+const THEME_KEY = "draupnir-theme";
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+
+function currentTheme() {
+  try { return localStorage.getItem(THEME_KEY) || "system"; } catch { return "system"; }
+}
+
+function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === "light" || theme === "dark") root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  const dark = theme === "dark" || (theme !== "light" && darkQuery.matches);
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#18171b" : "#f6f4f8";
+  for (const b of document.querySelectorAll("#themeSeg button")) {
+    const on = b.dataset.value === theme;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  }
+}
+
+function initTheme() {
+  applyTheme(currentTheme());
+  document.getElementById("themeSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    try {
+      if (b.dataset.value === "system") localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, b.dataset.value);
+    } catch { /* applies until reload */ }
+    applyTheme(b.dataset.value);
+  });
+  // «System» follows a system switch while the app is open
+  darkQuery.addEventListener("change", () => applyTheme(currentTheme()));
+}
+
 async function main() {
   await Store.init();
   Store.onChange = scheduleSync;
@@ -2291,6 +2328,7 @@ async function main() {
   initBankImport();
   initPurchases();
   initReceipts();
+  initTheme();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

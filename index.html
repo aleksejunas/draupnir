@@ -8,6 +8,16 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Draupnir" />
     <meta name="theme-color" content="#18171b" />
+    <script>
+      // Light/dark chosen on this device, applied before the first paint
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem("draupnir-theme"); } catch (e) {}
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+        var dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.querySelector('meta[name="theme-color"]').content = dark ? "#18171b" : "#f6f4f8";
+      })();
+    </script>
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="icons/icon-180.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
@@ -154,6 +164,16 @@
               <select id="newCardAccount" aria-label="Konto kortet trekker fra"></select>
               <button type="submit" class="btn-primary">Legg til</button>
             </form>
+          </div>
+
+          <div class="card settings">
+            <h2>Utseende</h2>
+            <div class="seg" id="themeSeg" role="radiogroup" aria-label="Lys eller mørk">
+              <button type="button" data-value="system" role="radio">System</button>
+              <button type="button" data-value="light" role="radio">Lys</button>
+              <button type="button" data-value="dark" role="radio">Mørk</button>
+            </div>
+            <p class="muted small">Gjelder denne enheten.</p>
           </div>
 
           <div class="card settings">
