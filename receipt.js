@@ -244,7 +244,7 @@ function receiptParts(data) {
   const valid = new Set(items.map((it) => it.id));
   const rules = new Map(Store.importRules().filter((r) => r.id.startsWith("vare:")).map((r) => [r.id.slice(5), r.item_id]));
   const tagRules = learnedTagRules();
-  const fallback = learnedStoreItem(data.store) || items[0].id;
+  const fallback = learnedStoreItem(data.store) || (items.find(isFoodItem) || items[0]).id;
 
   const lines = data.lines.filter((l) => l.text && Number.isFinite(l.amount) && l.amount !== 0)
     .map((l) => {

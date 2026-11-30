@@ -53,6 +53,36 @@ const SUGGESTED_PURCHASE_ITEMS = [
   ["Annet forbruk", "Forbruk", 1500],
 ];
 
+// Food is what most purchases are: is there an item for it?
+const isFoodItem = (it) => /\bmat\b|dagligvar/i.test(`${it.name} ${it.category}`);
+
+function missingEverydayItems() {
+  const names = new Set(Store.items().map((it) => it.name.toLowerCase()));
+  return SUGGESTED_PURCHASE_ITEMS.filter(([name]) => !names.has(name.toLowerCase()));
+}
+
+// Create Mat, Husholdning and Annet forbruk (those missing). A receipt that was
+// read without them is read again, so its lines land on the new items.
+function createEverydayItems() {
+  Store.batch("Poster for forbruk", () => missingEverydayItems().forEach(([name, category, amount], i) =>
+    Store.saveItem({ kind: "expense", name, category, subcategory: "", type: "variable", frequency: 1, amount, sort: 100 + i })));
+  const food = purchaseItemsRanked().find(isFoodItem) || purchaseItemsRanked()[0];
+  const current = purchase;
+  if (current.source === "receipt" && current.tiles && receiptApiKey() && !current.editing) {
+    readIntoPurchase(current, receiptRun).catch((e) => {
+      if (purchase !== current) return;
+      current.status = "error";
+      current.error = e instanceof ReceiptError ? e.message : "Bildet kunne ikke leses. Før kjøpet for hånd.";
+      renderPurchaseDialog();
+    });
+  } else {
+    current.parts.forEach((p) => { p.item_id = food.id; });
+    current.touchedItem = true;
+    renderPurchaseDialog();
+  }
+  render();
+}
+
 // ---- Dialog ----
 
 const purchaseDialog = document.getElementById("purchaseDialog");
@@ -111,22 +141,23 @@ function renderPurchaseDialog() {
     .map((p) => p.store).filter(Boolean))].slice(0, 40));
 
   const box = document.getElementById("pParts");
+  const createButton = () => el("button", { type: "button", class: "btn-primary", text: `Opprett ${missingEverydayItems().map(([n]) => n.replace(" og dagligvarer", "")).join(", ").replace(/, ([^,]*)$/, " og $1")}`,
+    onclick: createEverydayItems });
   if (!items.length) {
     box.replaceChildren(el("div", { class: "purchase-empty" },
       el("p", { text: "Kjøp føres på en post med budsjett, f.eks. «Mat og dagligvarer». Du har ingen slike ennå." }),
-      el("button", { type: "button", class: "btn-primary", text: "Opprett Mat, Husholdning og Annet forbruk",
-        onclick: () => {
-          Store.batch("Poster for forbruk", () => SUGGESTED_PURCHASE_ITEMS.forEach(([name, category, amount], i) =>
-            Store.saveItem({ kind: "expense", name, category, subcategory: "", type: "variable", frequency: 1, amount, sort: 100 + i })));
-          purchase.parts.forEach((p) => { if (!p.item_id) p.item_id = purchaseItemsRanked()[0].id; });
-          renderPurchaseDialog();
-          render();
-        } })));
+      createButton()));
     document.getElementById("pSave").disabled = true;
     if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
     return;
   }
   document.getElementById("pSave").disabled = false;
+  // Purchases without an item for food end up on whatever there is (e.g. tolls)
+  const foodNotice = !items.some(isFoodItem) && !purchase.editing && missingEverydayItems().length
+    ? el("div", { class: "purchase-notice" },
+      el("p", { text: "Du har ingen post for mat og dagligvarer, så varene havner på en post som ikke passer." }),
+      createButton())
+    : null;
 
   const amountInput = (part, cls, label) => el("input", {
     type: "text", inputmode: "decimal", class: cls, autocomplete: "off", "aria-label": label,
@@ -164,7 +195,7 @@ function renderPurchaseDialog() {
     const part = purchase.parts[0];
     const top = items.slice(0, 8);
     if (part.item_id && !top.some((it) => it.id === part.item_id) && byId.has(part.item_id)) top.push(byId.get(part.item_id));
-    box.replaceChildren(
+    box.replaceChildren(...[foodNotice,
       el("div", { class: "purchase-big" },
         amountInput(part, "purchase-amount", "Beløp"),
         el("span", { class: "purchase-kr", text: "kr" })),
@@ -175,9 +206,9 @@ function renderPurchaseDialog() {
           onclick: () => { part.item_id = it.id; purchase.touchedItem = true; renderPurchaseDialog(); },
         })),
         items.length > top.length || monthlyExpenseItems().length > items.length ? itemSelectAsMore(part, items, top) : null),
-      ...[linesList(part)].filter(Boolean));
+      linesList(part)].filter(Boolean));
   } else {
-    box.replaceChildren(...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
+    box.replaceChildren(...[foodNotice].filter(Boolean), ...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
       el("div", { class: "purchase-part-row" },
         itemSelect(part),
         amountInput(part, "amount-input", `Beløp ${i + 1}`),
