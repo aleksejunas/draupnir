@@ -660,8 +660,12 @@ function renderDuePlan(items, acts) {
 // account belong to the spending account of their person.
 
 function spendingAccounts() {
-  const list = Store.accounts().filter((a) => a.spending);
-  return list.length ? list : [{ id: "", name: "Brukskonto", person_id: null, spending: 1, implicit: true }];
+  const list = Store.accounts().filter((a) => a.type === "spending");
+  return list.length ? list : [{ id: "", name: "Brukskonto", person_id: null, spending: 1, type: "spending", implicit: true }];
+}
+const ACCOUNT_TYPES = { spending: "Brukskonto", bills: "Regningskonto", savings: "Sparekonto" };
+function savingsAccounts() {
+  return Store.accounts().filter((a) => a.type === "savings");
 }
 function accountOf(item) {
   if (item.account_id && Store.accounts().some((a) => a.id === item.account_id)) return item.account_id;
@@ -833,9 +837,9 @@ function renderAccountSettings() {
         // The type can be changed: an account added as the wrong kind would
         // otherwise get its own «Igjen til neste utbetaling» card for good
         const sel = el("select", { class: "account-type", "aria-label": `Type konto for ${a.name}`,
-          onchange: (e) => { Store.saveAccount({ ...a, spending: e.target.value === "1" }); render(); } },
-        el("option", { value: "1", text: "Brukskonto" }), el("option", { value: "0", text: "Regninger/sparing" }));
-        sel.value = a.spending ? "1" : "0";
+          onchange: (e) => { Store.saveAccount({ ...a, type: e.target.value }); render(); } },
+        ...Object.entries(ACCOUNT_TYPES).map(([v, t]) => el("option", { value: v, text: t })));
+        sel.value = a.type;
         return sel;
       })(),
       el("span", { class: "tag", text: a.person_id ? personName(a.person_id) : people.length ? "felles" : "" }),
@@ -991,7 +995,7 @@ function renderSetAside() {
   const accounts = Store.accounts();
   const spendingIds = new Set(spendingAccounts().map((a) => a.id));
   const groups = [];
-  for (const a of [...accounts.filter((a) => !a.spending), ...spendingAccounts()]) {
+  for (const a of [...accounts.filter((a) => a.type === "bills"), ...spendingAccounts()]) {
     if (!accountVisible(a)) continue;
     const own = items.filter((it) => accountOf(it) === a.id);
     // Bill accounts get everything; on a spending account only the big bills
@@ -1078,7 +1082,9 @@ function renderGoals() {
     return el("div", { class: `goal-row${st.done ? " done" : st.behind ? " behind" : ""}`, "data-nav": `goal:${g.id}` },
       el("button", { type: "button", class: "goal-main item-main", onclick: () => openGoalDialog(g) },
         el("div", { class: "row-name", text: g.name }),
-        el("div", { class: "row-meta", text: `${kr(g.saved)} av ${kr(g.target)}${g.monthly ? ` · ${kr(g.monthly)}/mnd` : ""} · ${st.text}` })),
+        el("div", { class: "row-meta", text: `${kr(g.saved)} av ${kr(g.target)}${g.monthly ? ` · ${kr(g.monthly)}/mnd` : ""} · ${st.text}` }),
+        g.account_id && Store.accounts().find((a) => a.id === g.account_id)
+          ? el("div", { class: "row-meta" }, `på ${Store.accounts().find((a) => a.id === g.account_id).name}`, accountNumberChip(Store.accounts().find((a) => a.id === g.account_id))) : null),
       el("button", {
         type: "button", class: "btn-ghost small-btn", text: "Sett inn",
         onclick: () => {
@@ -1109,6 +1115,11 @@ function openGoalDialog(goal) {
   document.getElementById("gMonthly").value = goal?.monthly ? String(goal.monthly) : "";
   document.getElementById("gDeadline").value = goal?.deadline || "";
   sel.value = goal?.person_id || defaultPerson() || "";
+  const savings = savingsAccounts();
+  const accSel = document.getElementById("gAccount");
+  accSel.replaceChildren(el("option", { value: "", text: "Ingen valgt" }), ...savings.map((a) => el("option", { value: a.id, text: a.name })));
+  accSel.value = goal?.account_id && savings.some((a) => a.id === goal.account_id) ? goal.account_id : "";
+  document.getElementById("goalAccountField").hidden = !savings.length;
   document.getElementById("deleteGoalBtn").hidden = !goal;
   updateGoalHint();
   renderGoalDeposits(goal);
@@ -1125,6 +1136,7 @@ function readGoalForm() {
     monthly: parseAmount(document.getElementById("gMonthly").value) ?? 0,
     deadline: document.getElementById("gDeadline").value || null,
     person_id: document.getElementById("gPerson").value || null,
+    account_id: document.getElementById("gAccount").value || null,
   };
 }
 
@@ -2431,7 +2443,7 @@ async function main() {
     if (number === null) { numberInput.focus(); return; }
     Store.saveAccount({
       name, sort: Store.accounts().length, number,
-      spending: document.getElementById("newAccountType").value === "1",
+      type: document.getElementById("newAccountType").value,
       person_id: document.getElementById("newAccountPerson").value || null,
     });
     input.value = "";

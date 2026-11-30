@@ -197,17 +197,18 @@
           <div class="card settings">
             <h2>Kontoer</h2>
             <p class="muted small">
-              Har dere egne kontoer til regninger (bil, forsikring, bolig, strøm, et kort til abonnementer),
-              legger du dem inn her og velger konto på postene. Brukskontoen er der pengene til mat og forbruk står.
-              Poster uten konto hører til brukskontoen.
+              <strong>Brukskonto:</strong> der pengene til mat og forbruk står. Hver brukskonto har «Igjen til neste utbetaling».
+              <strong>Regningskonto:</strong> regninger trekkes herfra, og appen viser hva som skal overføres hit.
+              <strong>Sparekonto:</strong> buffer, sparemål, mikrosparing, aksjer. Poster uten konto hører til brukskontoen.
             </p>
             <div class="account-list" id="accountList"></div>
             <form class="account-add" id="addAccountForm">
               <input type="text" id="newAccountName" placeholder="Navn, f.eks. Bilkonto" autocomplete="off" aria-label="Kontonavn" />
               <input type="text" id="newAccountNumber" inputmode="numeric" placeholder="Kontonummer (valgfritt)" autocomplete="off" aria-label="Kontonummer" />
               <select id="newAccountType" aria-label="Type konto">
-                <option value="0">Regninger/sparing</option>
-                <option value="1">Brukskonto</option>
+                <option value="bills">Regningskonto</option>
+                <option value="spending">Brukskonto</option>
+                <option value="savings">Sparekonto</option>
               </select>
               <select id="newAccountPerson" aria-label="Hvem sin konto"></select>
               <button type="submit" class="btn-primary">Legg til</button>
@@ -479,6 +480,10 @@
         <div class="field" id="goalPersonField">
           <label for="gPerson">Hvem</label>
           <select id="gPerson"></select>
+        </div>
+        <div class="field" id="goalAccountField">
+          <label for="gAccount">Står på sparekonto</label>
+          <select id="gAccount"></select>
         </div>
         <div class="hint" id="goalHint"></div>
         <div class="goal-deposits" id="goalDeposits" hidden></div>

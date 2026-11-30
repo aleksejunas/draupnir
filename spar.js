@@ -326,13 +326,24 @@ function microForm(m) {
   const goal = el("select", { id: "microGoal" }, el("option", { value: "", text: "Ingen" }),
     ...Store.goals().map((g) => el("option", { value: g.id, text: g.name })));
   goal.value = v.goal_id || "";
+  // «Til konto»: one of the savings accounts when there are any, else free text
+  const savings = savingsAccounts();
+  const toInput = savings.length
+    ? el("select", { id: "microTo" }, ...savings.map((a) => el("option", { value: a.id, text: a.name })))
+    : el("input", { type: "text", id: "microTo", value: v.to || "", placeholder: "SMÅSPARING" });
+  if (savings.length) {
+    toInput.value = savings.find((a) => a.id === v.to_account_id)?.id
+      || savings.find((a) => a.name.toLowerCase() === (v.to || "").toLowerCase())?.id || savings[0].id;
+  }
   return el("form", { class: "micro-form", onsubmit: (e) => {
     e.preventDefault();
     const per = parseAmount(document.getElementById("microPer").value);
     const max = parseAmount(document.getElementById("microMax").value);
     if (!(per > 0) || Number.isNaN(max)) { document.getElementById("microPer").classList.add("invalid"); return; }
     const today = isoDate(new Date());
-    Store.setSetting("microsave", { ...v, per, max: max || 0, to: document.getElementById("microTo").value.trim(),
+    const toAccount = savings.find((a) => a.id === toInput.value);
+    Store.setSetting("microsave", { ...v, per, max: max || 0, to: toAccount ? toAccount.name : toInput.value.trim(),
+      to_account_id: toAccount ? toAccount.id : null,
       account_id: account.value, goal_id: goal.value || null,
       since: v.since || today, recorded_through: goal.value && goal.value !== v.goal_id ? today : (v.recorded_through || null) },
     m ? "Endret mikrosparing" : "Mikrosparing");
@@ -340,7 +351,7 @@ function microForm(m) {
     render();
   } },
   el("div", { class: "row" }, field("Per kortkjøp (kr)", num("microPer", v.per)), field("Maks per dag (kr)", num("microMax", v.max))),
-  field("Til konto", el("input", { type: "text", id: "microTo", value: v.to || "", placeholder: "SMÅSPARING" })),
+  field("Til konto", toInput),
   accounts.length > 1 ? field("Kortet trekker fra", account) : null,
   field("Før på sparemål (valgfritt)", goal),
   el("div", { class: "suggest-actions" },

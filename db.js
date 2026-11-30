@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS accounts(
   person_id TEXT,                -- NULL = shared
   spending INTEGER NOT NULL DEFAULT 0,   -- 1 = everyday account (food etc.), 0 = for bills
   number TEXT,                   -- account number, 11 digits, optional
+  type TEXT,                     -- 'spending' | 'bills' | 'savings' (NULL in old rows: from the spending flag)
   sort INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS goals(
   monthly INTEGER NOT NULL DEFAULT 0,    -- planned kr per month
   deadline TEXT,                 -- 'YYYY-MM', optional
   person_id TEXT,                -- NULL = shared
+  account_id TEXT,               -- the savings account it is kept on, optional
   sort INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
@@ -144,11 +146,11 @@ const SYNCED_TABLES = {
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
     "account_id", "pay_method", "card_id", "updated_at", "deleted"],
-  accounts: ["id", "name", "person_id", "spending", "number", "sort", "updated_at", "deleted"],
+  accounts: ["id", "name", "person_id", "spending", "number", "type", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
-  goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "sort", "updated_at", "deleted"],
+  goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "account_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
     "image_path", "account_id", "card_id", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
@@ -167,6 +169,9 @@ function ensureSchema(db) {
   if (!purchaseCols.includes("card_id")) db.exec("ALTER TABLE purchases ADD COLUMN card_id TEXT");
   const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
   if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
+  if (!accountCols.includes("type")) db.exec("ALTER TABLE accounts ADD COLUMN type TEXT");
+  const goalCols = queryAll(db, "PRAGMA table_info(goals)").map((c) => c.name);
+  if (!goalCols.includes("account_id")) db.exec("ALTER TABLE goals ADD COLUMN account_id TEXT");
   const itemCols = queryAll(db, "PRAGMA table_info(items)").map((c) => c.name);
   const added = {
     person_id: "TEXT",
@@ -643,17 +648,24 @@ const Store = {
     this.changed();
   },
 
+  // Accounts with their type: spending (everyday), bills, or savings. Older
+  // rows only have the `spending` flag, which is still written for old app copies.
   accounts() {
-    return queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0 ORDER BY spending DESC, sort, name COLLATE NOCASE");
+    const order = { spending: 0, bills: 1, savings: 2 };
+    return queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")
+      .map((a) => ({ ...a, type: a.type || (a.spending ? "spending" : "bills") }))
+      .sort((a, b) => order[a.type] - order[b.type]);
   },
 
   saveAccount(account) {
     const id = account.id || crypto.randomUUID();
+    const type = account.type || (account.spending ? "spending" : "bills");
     this.remember(account.id ? `Endret konto ${account.name.trim()}` : `Ny konto ${account.name.trim()}`, [["accounts", id]]);
     this.db.run(
-      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, number, sort, updated_at, deleted)
-       VALUES(?, ?, ?, ?, ?, ?, ?, 0)`,
-      [id, account.name.trim(), account.person_id || null, account.spending ? 1 : 0, account.number || null, account.sort || 0, this.stamp()],
+      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, number, type, sort, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      [id, account.name.trim(), account.person_id || null, type === "spending" ? 1 : 0, account.number || null, type,
+        account.sort || 0, this.stamp()],
     );
     this.changed();
     return id;
@@ -716,6 +728,7 @@ const Store = {
     const row = {
       id, name: goal.name.trim(), target: goal.target || 0, saved: goal.saved || 0,
       monthly: goal.monthly || 0, deadline: goal.deadline || null, person_id: goal.person_id || null,
+      account_id: goal.account_id || null,
       sort: goal.sort || 0, updated_at: this.stamp(), deleted: 0,
     };
     this.db.run(`INSERT OR REPLACE INTO goals(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
