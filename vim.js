@@ -180,24 +180,25 @@ const Vim = {
 
   // Returns true if handled, "pending" if the key starts a longer sequence
   run(seq) {
-    const tabs = ["overview", "month", "items"];
+    const tabs = ["overview", "month", "items", "settings"];
     switch (seq) {
       case "j": case "ArrowDown": this.move(1); return true;
       case "k": case "ArrowUp": this.move(-1); return true;
       case "h": case "ArrowLeft": this.moveSideways(-1); return true;
       case "l": case "ArrowRight": this.moveSideways(1); return true;
-      case "H": case "[": if (currentTab !== "items") goMonth(-1); return true;
-      case "L": case "]": if (currentTab !== "items") goMonth(1); return true;
+      case "H": case "[": if (currentTab === "overview" || currentTab === "month") goMonth(-1); return true;
+      case "L": case "]": if (currentTab === "overview" || currentTab === "month") goMonth(1); return true;
       case "t": goToday(); return true;
-      case "1": case "2": case "3": setTab(tabs[Number(seq) - 1]); return true;
+      case "1": case "2": case "3": case "4": setTab(tabs[Number(seq) - 1]); return true;
       case "g": case "d": return "pending";
       case "gg": this.select(0); return true;
       case "G": this.select(Infinity); return true;
-      case "gt": setTab(tabs[(tabs.indexOf(currentTab) + 1) % 3]); return true;
-      case "gT": setTab(tabs[(tabs.indexOf(currentTab) + 2) % 3]); return true;
+      case "gt": setTab(tabs[(tabs.indexOf(currentTab) + 1) % tabs.length]); return true;
+      case "gT": setTab(tabs[(tabs.indexOf(currentTab) + tabs.length - 1) % tabs.length]); return true;
       case "go": setTab("overview"); return true;
       case "gm": setTab("month"); return true;
       case "gp": setTab("items"); return true;
+      case "gs": setTab("settings"); return true;
       case "p": cyclePersonFilter(); return true;
       case "Enter": case "i": case "a": return this.activate();
       case "e": {

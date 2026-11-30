@@ -152,7 +152,7 @@ async function readReceipt(tiles) {
     });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      throw new ReceiptError("API-nøkkelen ble avvist. Sjekk den under Poster → Lese kvitteringer.");
+      throw new ReceiptError("API-nøkkelen ble avvist. Sjekk den under Oppsett → Lese kvitteringer.");
     }
     if (e instanceof Anthropic.RateLimitError) throw new ReceiptError("For mange forespørsler akkurat nå. Prøv igjen om litt.", true);
     if (e instanceof Anthropic.APIConnectionError) throw new ReceiptError("Fikk ikke kontakt med Claude. Er du på nett?", true);
@@ -310,7 +310,7 @@ function renderReceiptPhoto() {
     done: el("span", { class: "receipt-status done", text: `Lest: ${p.summary}` }),
     error: el("span", { class: "receipt-status error", text: p.error }),
     stored: el("span", { class: "receipt-status", text: "Kvittering fra Dropbox. Trykk på bildet for å se det i full størrelse." }),
-    nokey: el("span", { class: "receipt-status", text: "Legg inn en API-nøkkel under Poster → Lese kvitteringer, så fylles kjøpet ut av seg selv. Før det inn for hånd så lenge." }),
+    nokey: el("span", { class: "receipt-status", text: "Legg inn en API-nøkkel under Oppsett → Lese kvitteringer, så fylles kjøpet ut av seg selv. Før det inn for hånd så lenge." }),
   }[p.status] || null;
   box.replaceChildren(
     el("a", { href: p.photoUrl, target: "_blank", rel: "noopener", class: "receipt-thumb", "aria-label": "Vis bildet" },

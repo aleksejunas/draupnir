@@ -883,7 +883,7 @@ function updatePayFields() {
     : method === "kort" ? "Kortet trekker fra konto" : method === "efaktura" ? "Betales fra konto" : "Trekkes fra konto";
   const hint = document.getElementById("accountHint");
   hint.textContent = accounts.length === 0
-    ? "Alt går fra brukskontoen. Legg til flere kontoer under Poster → Kontoer."
+    ? "Alt går fra brukskontoen. Legg til flere kontoer under Oppsett → Kontoer."
     : method === "kort" && card && card !== "new" ? "Gjelder alle poster som betales med dette kortet." : "";
   hint.hidden = !hint.textContent;
 }
@@ -1672,10 +1672,14 @@ function groupToggle(key, title, sum, count) {
 
 let foldAllKeys = [];
 
-function renderItems() {
+// «Oppsett»: people, accounts and cards, undo history and the rest
+function renderSettings() {
   renderPeopleSettings();
   renderAccountSettings();
   renderHistory();
+}
+
+function renderItems() {
   document.getElementById("emptyState").hidden = Store.items().length > 0;
   const all = filteredItems();
   const archived = all.filter(isArchived);
@@ -2044,7 +2048,8 @@ let rowMenuOpener = null;
 function openRowMenu(button, item) {
   if (!rowMenu.hidden && rowMenuOpener === button) return closeRowMenu();
   rowMenuOpener = button;
-  rowMenu.replaceChildren(
+  // replaceChildren writes null as the text "null": leave the missing ones out
+  rowMenu.replaceChildren(...[
     el("button", { type: "button", role: "menuitem", text: "Rediger",
       onclick: () => { closeRowMenu(); openItemDialog(Store.item(item.id)); } }),
     purchaseItems().some((it) => it.id === item.id) ? el("button", { type: "button", role: "menuitem", text: "Nytt kjøp",
@@ -2058,7 +2063,7 @@ function openRowMenu(button, item) {
       } }) : null,
     el("button", { type: "button", role: "menuitem", class: "danger", text: "Slett",
       onclick: () => { closeRowMenu(); deleteItem(item); } }),
-  );
+  ].filter(Boolean));
   rowMenu.hidden = false;
   const r = button.getBoundingClientRect();
   const w = rowMenu.offsetWidth;
@@ -2191,7 +2196,7 @@ function setTab(tab) {
   for (const v of document.querySelectorAll(".view")) {
     v.hidden = v.id !== `view-${tab}`;
   }
-  document.getElementById("topbar").hidden = tab === "items";
+  document.getElementById("topbar").hidden = tab === "items" || tab === "settings";
   render();
 }
 
@@ -2203,6 +2208,7 @@ function render() {
   label.classList.toggle("is-current", viewYm === ymOf(new Date()));
   if (currentTab === "overview") renderOverview();
   else if (currentTab === "month") renderMonth();
+  else if (currentTab === "settings") renderSettings();
   else renderItems();
   if (currentTab !== "overview") renderSoon(); // keeps the app icon badge current
   Vim.afterRender();
@@ -2339,7 +2345,7 @@ async function main() {
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);
   Backup.init();
-  setTab(["overview", "month", "items"].includes(currentTab) ? currentTab : "overview");
+  setTab(["overview", "month", "items", "settings"].includes(currentTab) ? currentTab : "overview");
 }
 
 main().catch((e) => {

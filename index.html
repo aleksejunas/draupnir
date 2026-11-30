@@ -36,6 +36,9 @@
         <button type="button" class="tab" data-tab="items">
           <span class="tab-icon">☰</span><span>Poster</span>
         </button>
+        <button type="button" class="tab" data-tab="settings">
+          <span class="tab-icon">⚙︎</span><span>Oppsett</span>
+        </button>
       </nav>
 
       <main class="main">
@@ -117,7 +120,10 @@
             <button type="button" class="btn-ghost" id="seedBtn">Start med eksempelposter</button>
           </div>
           <div id="itemList"></div>
+        </section>
 
+        <section class="view" id="view-settings" hidden>
+          <h2 class="view-title settings-title">Oppsett</h2>
           <div class="card settings">
             <h2>Angrehistorikk</h2>
             <p class="muted small">De siste 50 endringene på denne enheten. Ctrl-Z angrer den siste.</p>
@@ -500,9 +506,9 @@
             <dt>h / l</dt><dd>kolonnen til venstre / høyre</dd>
             <dt>H / L, [ / ]</dt><dd>forrige / neste måned</dd>
             <dt>t</dt><dd>denne måneden</dd>
-            <dt>1 2 3</dt><dd>Oversikt, Måned, Poster</dd>
+            <dt>1 2 3 4</dt><dd>Oversikt, Måned, Poster, Oppsett</dd>
             <dt>gt / gT</dt><dd>neste / forrige fane</dd>
-            <dt>go gm gp</dt><dd>gå til Oversikt, Måned, Poster</dd>
+            <dt>go gm gp gs</dt><dd>gå til Oversikt, Måned, Poster, Oppsett</dd>
             <dt>p</dt><dd>bytt person i filteret</dd>
           </dl>
         </section>
