@@ -69,18 +69,20 @@ function ensureFoodItem() {
 // Create the item Claude suggested and put the unassigned parts on it. A
 // subscription or bill becomes a monthly item with this amount, paid with
 // the card chosen; anything else an everyday item.
-function createSuggestedItem() {
-  const s = purchase.newItem;
+function createSuggestedItem(s) {
   readPurchaseHead();
-  const amount = purchase.parts.filter((p) => !p.item_id).reduce((n, p) => n + (p.amount || 0), 0);
-  const bill = s.kind === "abonnement" || s.kind === "regning";
+  const same = (p) => !p.item_id && p.suggest?.name.toLowerCase() === s.name.toLowerCase();
+  const amount = purchase.parts.filter(same).reduce((n, p) => n + (p.amount || 0), 0);
+  const bill = purchase.receiptKind === "abonnement" || purchase.receiptKind === "regning";
   const cardId = payWithCard(purchase.payWith);
-  const category = s.category || (s.kind === "abonnement" ? "Abonnement" : "");
+  const category = s.category || (purchase.receiptKind === "abonnement" ? "Abonnement" : "");
+  // A subscription or bill: this amount each month. Everyday spending: a
+  // first budget from this purchase (rounded up), to be adjusted under Poster.
   const id = Store.saveItem({ kind: "expense", name: s.name, category, subcategory: "", type: bill ? "fixed" : "variable",
-    frequency: 1, amount, review: isSubscriptionCategory(category) ? 1 : 0,
+    frequency: 1, amount: bill ? amount : Math.max(100, Math.ceil(amount / 100) * 100),
+    review: isSubscriptionCategory(category) ? 1 : 0,
     ...(bill && cardId ? { pay_method: "kort", card_id: cardId } : {}) });
-  purchase.parts.forEach((p) => { if (!p.item_id) p.item_id = id; });
-  purchase.newItem = null;
+  purchase.parts.forEach((p) => { if (same(p)) p.item_id = id; });
   renderPurchaseDialog();
   render();
 }
@@ -201,15 +203,15 @@ function renderPurchaseDialog() {
   }
   // Every part needs an item before it can be saved
   document.getElementById("pSave").disabled = purchase.parts.some((p) => !p.item_id);
-  const newItemNotice = purchase.newItem && purchase.parts.some((p) => !p.item_id)
+  // Lines without an item: one button per suggested new item
+  const open = purchase.parts.filter((p) => !p.item_id);
+  const suggestions = [...new Map(open.filter((p) => p.suggest).map((p) => [p.suggest.name.toLowerCase(), p.suggest])).values()];
+  const newItemNotice = open.length
     ? el("div", { class: "purchase-notice" },
-      el("p", { text: `Ingen post passer${purchase.newItem.kind === "abonnement" ? " for dette abonnementet" : ""}. Lag en ny?` }),
-      el("button", { type: "button", class: "btn-primary small-btn",
-        text: `Opprett «${purchase.newItem.name}»${purchase.newItem.category ? ` (${purchase.newItem.category})` : ""}`,
-        onclick: createSuggestedItem }))
-    : purchase.parts.some((p) => !p.item_id) && purchase.status === "done"
-      ? el("p", { class: "purchase-notice", text: "Ingen post passer. Velg en, eller opprett posten under Poster." })
-      : null;
+      el("p", { text: `${open.flatMap((p) => p.lines?.length ? p.lines.map((l) => l.text) : [purchase.store || "Kjøpet"]).slice(0, 3).join(", ")}${open.reduce((n, p) => n + (p.lines?.length || 1), 0) > 3 ? " …" : ""}: ingen post passer${purchase.receiptKind === "abonnement" ? " for dette abonnementet" : ""}. ${suggestions.length ? "Lag en ny, eller velg en post." : "Velg en post."}` }),
+      ...suggestions.map((s) => el("button", { type: "button", class: "btn-primary small-btn",
+        text: `Opprett «${s.name}»${s.category ? ` (${s.category})` : ""}`, onclick: () => createSuggestedItem(s) })))
+    : null;
   const foodNotice = newItemNotice ? null : purchase.newFood
     ? el("p", { class: "purchase-notice", text: `Ny post: Mat og dagligvarer, ${kr(purchase.newFood.amount)} i måneden. Endre beløpet under Poster.` })
     : unusableFoodNotice(items);
@@ -229,6 +231,7 @@ function renderPurchaseDialog() {
   const itemSelect = (part) => {
     const sel = el("select", { "aria-label": "Post",
       onchange: (e) => { part.item_id = e.target.value; purchase.touchedItem = true; renderPurchaseDialog(); } },
+    ...(part.item_id ? [] : [el("option", { value: "", text: "Velg post …" })]),
     ...items.map((it) => el("option", { value: it.id, text: it.name })));
     if (part.item_id && !byId.has(part.item_id)) {
       const it = Store.item(part.item_id);
@@ -391,7 +394,11 @@ function savePurchase() {
       account_id: accountId, card_id: cardId,
     })), label);
     const key = storeKey(purchase.store);
-    if (key && parts.length === 1) Store.setImportRule(`butikk:${key}`, parts[0].item_id);
+    // A receipt is placed line by line, so its store says little about the item
+    if (key && parts.length === 1 && purchase.source !== "receipt") Store.setImportRule(`butikk:${key}`, parts[0].item_id);
+    for (const p of parts.filter((x) => x.unassigned)) {
+      for (const l of p.lines || []) { const k = lineKey(l.text); if (k && !learnedLines.has(k)) learnedLines.set(k, p.item_id); }
+    }
     for (const [k, itemId] of learnedLines) Store.setImportRule(`vare:${k}`, itemId);
     for (const [k, tag] of learnedTags) Store.setImportRule(`merke:${k}`, tag || "-");
     if (!purchase.editing && typeof awardLogged === "function") points = awardLogged(purchase.receiptId, purchase.date);

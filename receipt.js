@@ -98,14 +98,10 @@ function receiptSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_receipt", "kind", "store", "date", "total", "lines", "new_item", "card"],
+    required: ["is_receipt", "kind", "store", "date", "total", "lines", "card"],
     properties: {
       is_receipt: { type: "boolean" },
       kind: { type: "string", enum: ["handel", "abonnement", "regning", "annet"] },
-      new_item: {
-        type: "object", additionalProperties: false, required: ["name", "category"],
-        properties: { name: { type: "string" }, category: { type: "string" } },
-      },
       card: { type: "string" },
       store: { type: "string" },
       date: { type: "string" },
@@ -115,12 +111,16 @@ function receiptSchema(keys) {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["text", "amount", "item", "tag"],
+          required: ["text", "amount", "item", "new_item", "tag"],
           properties: {
             text: { type: "string" },
             amount: { type: "number" },
             item: { type: "string", enum: [...keys, ""] },
             tag: { type: "string", enum: [...Object.keys(LINE_TAGS), ""] },
+            new_item: {
+              type: "object", additionalProperties: false, required: ["name", "category"],
+              properties: { name: { type: "string" }, category: { type: "string" } },
+            },
           },
         },
       },
@@ -147,11 +147,14 @@ function receiptPrompt(items, keyOf) {
     "- lines: én linje per vare med varenavnet slik det står og beløpet i kroner for linjen (antall × pris).",
     "  Rabatter og tilbud er egne linjer med negativt beløp. Pant er en linje. Ta ikke med mva-oppsummering,",
     "  betalingslinjer, vekslepenger eller bonus som ikke trekkes fra beløpet.",
-    "- item: hvilken budsjettpost varen hører til, eller tom streng hvis ingen passer. Et abonnement eller en regning",
-    "  hører til posten for nettopp den tjenesten (samme navn eller tydelig samme ting), aldri til mat eller annet forbruk.",
-    "  Velg ikke en post bare fordi den finnes: står det ingen passende post, bruk tom streng.",
-    "- new_item: hvis ingen budsjettpost passer for kjøpet, et forslag til ny post: name (kort, f.eks. «Momentum Dash»)",
-    "  og category (f.eks. «Abonnement», «Mat», «Bil», «Klær»). Ellers tomme strenger.",
+    "- item: hvilken budsjettpost varen hører til. Velg ut fra hva VAREN er, ikke hvilken butikk den er kjøpt i:",
+    "  i en dagligvarebutikk kan spylervæske høre til bil, oppvaskmiddel til husholdning og mat til matposten.",
+    "  Mat og drikke går alltid på matposten. Et abonnement eller en regning hører til posten for nettopp den tjenesten.",
+    "  Velg ikke en post bare fordi den finnes eller ligner litt (bompenger passer ikke for spylervæske):",
+    "  passer ingen post, bruk tom streng.",
+    "- new_item: når item er tom, et forslag til ny post for varen: name (kort, f.eks. «Bil – forbruk», «Momentum Dash»,",
+    "  «Klær») og category (f.eks. «Bil», «Abonnement», «Klær»). Varer som hører sammen får samme forslag.",
+    "  Når item er valgt: tomme strenger.",
     "- card: kortet det er betalt med slik det står (navn og/eller siste sifre, f.eks. «Regninger ··7580»), ellers tom streng.",
     ...LINE_TAG_PROMPT,
     "",
@@ -265,17 +268,19 @@ function receiptParts(data) {
   const valid = new Set(items.map((it) => it.id));
   const rules = new Map(Store.importRules().filter((r) => r.id.startsWith("vare:")).map((r) => [r.id.slice(5), r.item_id]));
   const tagRules = learnedTagRules();
-  // Nothing fits: a shop's lines go on the food item; anything else (a
-  // subscription, a bill) stays without an item until one is chosen or made
-  const fallback = learnedStoreItem(data.store) || ((data.kind || "handel") === "handel" ? (items.find(isFoodItem) || items[0]).id : "");
+  // No guessing: a line Claude found no item for stays without one, grouped
+  // by the new item suggested for it, until the user picks or creates one
+  const suggestKey = (s) => (s?.name?.trim() ? `new:${s.name.trim().toLowerCase()}` : "new:");
 
   const lines = data.lines.filter((l) => l.text && Number.isFinite(l.amount) && l.amount !== 0)
     .map((l) => {
       // What the user chose before beats what the model guessed
       const learned = rules.get(lineKey(l.text));
-      const item = valid.has(learned) ? learned : valid.has(l.item) ? l.item : fallback;
+      const item = valid.has(learned) ? learned : valid.has(l.item) ? l.item : suggestKey(l.new_item);
       const tag = tagRules.has(lineKey(l.text)) ? tagRules.get(lineKey(l.text)) : (LINE_TAGS[l.tag] ? l.tag : "");
-      return { text: l.text.trim(), amount: round2(l.amount), item, tag };
+      const suggest = item.startsWith("new:") && l.new_item?.name?.trim()
+        ? { name: l.new_item.name.trim(), category: (l.new_item.category || "").trim() } : null;
+      return { text: l.text.trim(), amount: round2(l.amount), item, tag, suggest };
     });
   const lineSum = round2(lines.reduce((s, l) => s + l.amount, 0));
   const total = data.total > 0 ? round2(data.total) : lineSum;
@@ -283,9 +288,9 @@ function receiptParts(data) {
   if (lines.length && Math.abs(total - lineSum) >= 1) {
     const biggest = biggestItem(lines);
     lines.push({ text: "Differanse (ikke lest)", amount: round2(total - lineSum), item: biggest, tag: "" });
-    warning = `Varene summerte til ${kr(lineSum)}, men totalen er ${kr(total)}. Differansen er lagt på ${Store.itemName(biggest)}. Sjekk gjerne.`;
+    warning = `Varene summerte til ${kr(lineSum)}, men totalen er ${kr(total)}. Differansen er lagt på ${biggest.startsWith("new:") ? "den største delen" : Store.itemName(biggest)}. Sjekk gjerne.`;
   }
-  if (!lines.length) lines.push({ text: data.store || "Kjøp", amount: total, item: fallback, tag: "" });
+  if (!lines.length) lines.push({ text: data.store || "Kjøp", amount: total, item: learnedStoreItem(data.store) || "new:", tag: "" });
 
   // A discount alone on an item must not leave it negative: merge it into the biggest
   const byItem = new Map();
@@ -297,7 +302,11 @@ function receiptParts(data) {
       byItem.set(to, [...byItem.get(to), ...ls.map((l) => ({ ...l, item: to }))]);
     }
   }
-  const parts = [...byItem].map(([item_id, ls]) => ({ item_id, lines: ls.map(({ text, amount, tag }) => ({ text, amount, tag })),
+  const parts = [...byItem].map(([key, ls]) => ({
+    item_id: key.startsWith("new:") ? "" : key,
+    suggest: key.startsWith("new:") ? ls.find((l) => l.suggest)?.suggest || null : null,
+    unassigned: key.startsWith("new:"),
+    lines: ls.map(({ text, amount, tag }) => ({ text, amount, tag })),
     amount: Math.round(ls.reduce((s, l) => s + l.amount, 0)) }))
     .sort((a, b) => b.amount - a.amount);
   // Whole kroner per part; the rounding difference goes on the biggest part
@@ -360,8 +369,7 @@ async function readIntoPurchase(current, run) {
   const card = matchCard(data.card);
   Object.assign(current, {
     status: "done", parts, warning, touchedItem: true,
-    newItem: parts.some((p) => !p.item_id) && data.new_item?.name?.trim()
-      ? { name: data.new_item.name.trim(), category: (data.new_item.category || "").trim(), kind: data.kind } : null,
+    receiptKind: data.kind || "handel",
     ...(card ? { payWith: `card:${card.id}`, accountId: payWithAccount(`card:${card.id}`) } : {}),
     store: current.store || data.store || "",
     date: receiptDate(data.date),

@@ -834,3 +834,4 @@ input[type="date"] {
 .card.settings.folded > :not(h2) { display: none; }
 .card.settings.folded > h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .settings-fold .chevron { transition: none; } }
+button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
