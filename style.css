@@ -280,6 +280,8 @@ dialog[data-kind="expense"] { border-top: 6px solid var(--pink); }
 #kindSeg button.active[data-value="income"] { background: var(--teal); color: #fff; }
 #typeSeg button.active[data-value="fixed"] { background: var(--blue); color: #fff; }
 #typeSeg button.active[data-value="variable"] { background: var(--yellow); color: #1c1a20; }
+#paySeg button.active { background: var(--violet); color: #fff; }
+.card-row select { width: auto; max-width: 45%; padding: 6px 8px; font-size: 14px; }
 #personField { margin-bottom: 14px; }
 .hint { font-size: 13px; color: var(--violet); font-weight: 650; min-height: 18px; margin: -4px 0 10px; }
 .dialog-actions { display: flex; gap: 8px; align-items: center; }
@@ -329,6 +331,7 @@ body.vim-on .vim-mode { display: block; }
 .price-badge {
   flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
 }
+.row-text .price-badge { display: inline-block; margin-top: 4px; }
 .price-badge.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) var(--tint), transparent); }
 .price-badge.good { color: var(--good); background: color-mix(in srgb, var(--good) var(--tint), transparent); }
 .price-head {
@@ -473,6 +476,10 @@ input[type="date"] {
 .account-row .tag { font-size: 12px; color: var(--text-dim); }
 .account-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .account-add input { flex: 1; min-width: 160px; }
+.settings-sub { margin: 18px 0 4px; }
+.seg-pay { margin-bottom: 0; }
+.new-card { margin-top: 8px; }
+.new-card input { flex: 1; min-width: 0; }
 .payday-bills summary { cursor: pointer; list-style: none; margin: 0; padding: 6px 0; }
 .payday-bills summary::-webkit-details-marker { display: none; }
 .payday-bills summary span:first-child::before { content: "▸ "; }

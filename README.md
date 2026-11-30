@@ -103,6 +103,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 ## Teknisk
 
 - En statisk PWA i vanilla JS uten byggesteg og uten backend.
+- **Betales med:** på en utgift velger du autotrekk, eFaktura eller bankkort. For autotrekk og eFaktura velger du kontoen det går fra. For bankkort velger du kortet (navn og bank), og posten trekkes fra kontoen kortet hører til. Kortene ligger under *Poster → Kontoer → Bankkort*, og et nytt kort kan også legges til rett fra posten. Betalingsmåten vises på posten i lista.
 - Dataene ligger i en **SQLite-database i nettleseren** ([sql.js](https://sql.js.org)). Den er lagret lokalt i IndexedDB og synkes som én fil til `Apps/draupnir/draupnir.sqlite` i Dropbox. Filen kan åpnes direkte med `sqlite3`.
 - **Synken fletter rad for rad**: nyeste endring vinner, og slettinger synkes også. Dermed kan to personer og flere enheter føre inn samtidig uten å overskrive hverandre.
 

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS items(
   review INTEGER NOT NULL DEFAULT 0,     -- 1 = ask now and then if it's still in use
   reviewed_at TEXT,              -- 'YYYY-MM-DD' of the last "yes, still using it"
   account_id TEXT,               -- account it's drawn from / paid into; NULL = spending account
+  pay_method TEXT,               -- expenses: 'autotrekk' | 'efaktura' | 'kort'; NULL = not set
+  card_id TEXT,                  -- the card, when pay_method = 'kort'
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -56,6 +58,15 @@ CREATE TABLE IF NOT EXISTS accounts(
   name TEXT NOT NULL,
   person_id TEXT,                -- NULL = shared
   spending INTEGER NOT NULL DEFAULT 0,   -- 1 = everyday account (food etc.), 0 = for bills
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS cards(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,            -- e.g. 'Visa', 'Mastercard Kari'
+  bank TEXT NOT NULL DEFAULT '',
+  account_id TEXT,               -- account the card draws from; NULL = spending account
   sort INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
@@ -109,8 +120,9 @@ const SYNCED_TABLES = {
   items: ["id", "kind", "name", "category", "subcategory", "type",
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
-    "account_id", "updated_at", "deleted"],
+    "account_id", "pay_method", "card_id", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "sort", "updated_at", "deleted"],
+  cards: ["id", "name", "bank", "account_id", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "sort", "updated_at", "deleted"],
@@ -139,6 +151,8 @@ function ensureSchema(db) {
     review: "INTEGER NOT NULL DEFAULT 0",
     reviewed_at: "TEXT",
     account_id: "TEXT",
+    pay_method: "TEXT",
+    card_id: "TEXT",
   };
   for (const [col, type] of Object.entries(added)) {
     if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
@@ -454,6 +468,8 @@ const Store = {
       review: item.review ? 1 : 0,
       reviewed_at: item.reviewed_at || null,
       account_id: item.account_id || null,
+      pay_method: item.kind === "expense" ? item.pay_method || null : null,
+      card_id: item.kind === "expense" && item.pay_method === "kort" ? item.card_id || null : null,
       updated_at: this.stamp(),
       deleted: 0,
     };
@@ -615,6 +631,41 @@ const Store = {
     const now = this.stamp();
     this.db.run("UPDATE accounts SET deleted = 1, updated_at = ? WHERE id = ?", [now, id]);
     this.db.run("UPDATE items SET account_id = NULL, updated_at = ? WHERE account_id = ?", [now, id]);
+    this.db.run("UPDATE cards SET account_id = NULL, updated_at = ? WHERE account_id = ?", [now, id]);
+    this.changed();
+  },
+
+  cards() {
+    return queryAll(this.db, "SELECT * FROM cards WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE");
+  },
+
+  // Items paid with the card follow the card's account, so «Igjen til neste
+  // utbetaling» counts them on the right account
+  saveCard(card) {
+    const id = card.id || crypto.randomUUID();
+    const items = queryAll(this.db, "SELECT id FROM items WHERE card_id = ? AND deleted = 0", [id]);
+    this.remember(card.id ? `Endret kort ${card.name.trim()}` : `Nytt kort ${card.name.trim()}`,
+      [["cards", id], ...items.map((r) => ["items", r.id])]);
+    const now = this.stamp();
+    this.db.run(
+      `INSERT OR REPLACE INTO cards(id, name, bank, account_id, sort, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, 0)`,
+      [id, card.name.trim(), (card.bank || "").trim(), card.account_id || null, card.sort || 0, now],
+    );
+    this.db.run("UPDATE items SET account_id = ?, updated_at = ? WHERE card_id = ? AND deleted = 0 AND COALESCE(account_id, '') <> COALESCE(?, '')",
+      [card.account_id || null, now, id, card.account_id || null]);
+    this.changed();
+    return id;
+  },
+
+  // Items paid with a deleted card keep «bankkort», without a card
+  deleteCard(id) {
+    const used = queryAll(this.db, "SELECT id FROM items WHERE card_id = ?", [id]).map((r) => ["items", r.id]);
+    const name = queryAll(this.db, "SELECT name FROM cards WHERE id = ?", [id])[0]?.name || "kort";
+    this.remember(`Fjernet kort ${name}`, [["cards", id], ...used]);
+    const now = this.stamp();
+    this.db.run("UPDATE cards SET deleted = 1, updated_at = ? WHERE id = ?", [now, id]);
+    this.db.run("UPDATE items SET card_id = NULL, updated_at = ? WHERE card_id = ?", [now, id]);
     this.changed();
   },
 

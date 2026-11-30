@@ -143,6 +143,15 @@
               <select id="newAccountPerson" aria-label="Hvem sin konto"></select>
               <button type="submit" class="btn-primary">Legg til</button>
             </form>
+            <h3 class="settings-sub">Bankkort</h3>
+            <p class="muted small">Kortene du betaler regninger og abonnementer med. Velg kortet på posten under «Betales med».</p>
+            <div class="account-list" id="cardList"></div>
+            <form class="account-add" id="addCardForm">
+              <input type="text" id="newCardName" placeholder="Navn, f.eks. Visa Kari" autocomplete="off" aria-label="Navn på kortet" />
+              <input type="text" id="newCardBank" list="bankOptions" placeholder="Bank" autocomplete="off" aria-label="Bank" />
+              <select id="newCardAccount" aria-label="Konto kortet trekker fra"></select>
+              <button type="submit" class="btn-primary">Legg til</button>
+            </form>
           </div>
 
           <div class="card settings">
@@ -266,10 +275,28 @@
           <label>Hvem</label>
           <div class="chips" id="personChips"></div>
         </div>
+        <div class="field" id="payField">
+          <label>Betales med</label>
+          <div class="seg seg-pay" id="paySeg">
+            <button type="button" data-value="autotrekk">Autotrekk</button>
+            <button type="button" data-value="efaktura">eFaktura</button>
+            <button type="button" data-value="kort">Bankkort</button>
+          </div>
+        </div>
+        <div class="field" id="cardField" hidden>
+          <label for="fCard">Kort</label>
+          <select id="fCard"></select>
+          <div class="row new-card" id="newCardRow" hidden>
+            <input type="text" id="fNewCardName" placeholder="Navn, f.eks. Visa" autocomplete="off" aria-label="Navn på kortet" />
+            <input type="text" id="fNewCardBank" list="bankOptions" placeholder="Bank, f.eks. DNB" autocomplete="off" aria-label="Bank" />
+          </div>
+        </div>
         <div class="field" id="accountField" hidden>
           <label for="fAccount" id="accountLabel">Trekkes fra konto</label>
           <select id="fAccount"></select>
+          <span class="muted small" id="accountHint" hidden></span>
         </div>
+        <datalist id="bankOptions"></datalist>
         <label class="toggle" id="reviewField">
           <input type="checkbox" id="fReview" />
           <span>Spør meg hvert halvår om jeg fortsatt bruker denne</span>

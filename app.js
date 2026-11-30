@@ -791,15 +791,102 @@ function renderAccountSettings() {
         type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
         onclick: () => { Store.deleteAccount(a.id); render(); },
       }))));
+  renderCardSettings(accounts);
+}
+
+// ---- Bank cards and how bills are paid ----
+
+const PAY_METHODS = { autotrekk: "Autotrekk", efaktura: "eFaktura", kort: "Bankkort" };
+const BANKS = ["DNB", "SpareBank 1", "Nordea", "Handelsbanken", "Danske Bank", "Sbanken", "Storebrand",
+  "Sparebanken Vest", "Sparebanken Sør", "Sparebanken Møre", "Eika", "Bank Norwegian", "KLP Banken",
+  "Landkreditt Bank", "Santander", "re:member", "Komplett Bank", "Instabank", "Revolut"];
+
+const cardLabel = (c) => (c.bank ? `${c.name} (${c.bank})` : c.name);
+const accountNameOf = (id) => (id ? Store.accounts().find((a) => a.id === id)?.name : null) || "brukskontoen";
+
+// «Autotrekk fra Bilkonto», «eFaktura», «Kort: Visa (DNB)»
+function payLabel(it) {
+  if (it.kind !== "expense" || !it.pay_method) return "";
+  if (it.pay_method === "kort") {
+    const card = it.card_id && Store.cards().find((c) => c.id === it.card_id);
+    return card ? `Kort: ${cardLabel(card)}` : "Bankkort";
+  }
+  const account = it.account_id && Store.accounts().find((a) => a.id === it.account_id);
+  return `${PAY_METHODS[it.pay_method]}${account ? ` fra ${account.name}` : ""}`;
+}
+
+function fillBankOptions() {
+  fillOptions("bankOptions", [...new Set([...Store.cards().map((c) => c.bank).filter(Boolean), ...BANKS])]);
+}
+
+const accountOptions = (accounts) => [el("option", { value: "", text: "Brukskontoen (standard)" }),
+  ...accounts.map((a) => el("option", { value: a.id, text: a.name }))];
+
+function renderCardSettings(accounts) {
+  const cards = Store.cards();
+  const used = new Map();
+  for (const it of Store.items()) if (it.card_id) used.set(it.card_id, (used.get(it.card_id) || 0) + 1);
+  document.getElementById("cardList").replaceChildren(...cards.map((c) => {
+    const sel = el("select", { class: "card-account", "aria-label": `Konto for ${c.name}`,
+      onchange: (e) => { Store.saveCard({ ...c, account_id: e.target.value || null }); render(); } },
+    ...accountOptions(accounts));
+    sel.value = c.account_id || "";
+    const n = used.get(c.id) || 0;
+    return el("div", { class: "account-row card-row", "data-nav": `card:${c.id}` },
+      el("span", { class: "name", text: c.name }),
+      el("span", { class: "tag", text: [c.bank, n ? `${n} ${n === 1 ? "post" : "poster"}` : ""].filter(Boolean).join(" · ") }),
+      accounts.length ? sel : null,
+      el("button", { type: "button", class: "icon-btn", "aria-label": `Fjern ${c.name}`, text: "×",
+        onclick: () => { Store.deleteCard(c.id); render(); } }));
+  }));
+  const newAcc = document.getElementById("newCardAccount");
+  const keep = newAcc.value;
+  newAcc.replaceChildren(...accountOptions(accounts));
+  newAcc.value = keep;
+  newAcc.hidden = accounts.length === 0;
+  fillBankOptions();
+}
+
+function payValue() {
+  return document.querySelector("#paySeg .active")?.dataset.value || null;
+}
+
+function fillCardSelect(value) {
+  const cards = Store.cards();
+  const sel = document.getElementById("fCard");
+  sel.replaceChildren(
+    ...(cards.length ? [el("option", { value: "", text: "Velg kort …" })] : []),
+    ...cards.map((c) => el("option", { value: c.id, text: cardLabel(c) })),
+    el("option", { value: "new", text: "+ Nytt kort …" }));
+  sel.value = cards.some((c) => c.id === value) ? value : cards.length ? "" : "new";
+  document.getElementById("fNewCardName").value = "";
+  document.getElementById("fNewCardBank").value = "";
+}
+
+// Which of «Betales med», card and account show, and what the account means
+function updatePayFields() {
+  const expense = segValue("kindSeg") === "expense";
+  const method = expense ? payValue() : null;
+  const accounts = Store.accounts();
+  const card = document.getElementById("fCard").value;
+  document.getElementById("payField").hidden = !expense;
+  document.getElementById("cardField").hidden = method !== "kort";
+  document.getElementById("newCardRow").hidden = method !== "kort" || card !== "new";
+  document.getElementById("accountField").hidden = accounts.length === 0 && !method;
+  document.getElementById("fAccount").hidden = accounts.length === 0;
+  document.getElementById("accountLabel").textContent = !expense ? "Kommer inn på konto"
+    : method === "kort" ? "Kortet trekker fra konto" : method === "efaktura" ? "Betales fra konto" : "Trekkes fra konto";
+  const hint = document.getElementById("accountHint");
+  hint.textContent = accounts.length === 0
+    ? "Alt går fra brukskontoen. Legg til flere kontoer under Poster → Kontoer."
+    : method === "kort" && card && card !== "new" ? "Gjelder alle poster som betales med dette kortet." : "";
+  hint.hidden = !hint.textContent;
 }
 
 function fillAccountSelect(kind, value) {
   const accounts = Store.accounts();
   const sel = document.getElementById("fAccount");
-  document.getElementById("accountField").hidden = accounts.length === 0;
-  document.getElementById("accountLabel").textContent = kind === "income" ? "Kommer inn på konto" : "Trekkes fra konto";
-  sel.replaceChildren(el("option", { value: "", text: "Brukskontoen (standard)" }),
-    ...accounts.map((a) => el("option", { value: a.id, text: a.name })));
+  sel.replaceChildren(...accountOptions(accounts));
   sel.value = accounts.some((a) => a.id === value) ? value : "";
 }
 
@@ -1610,7 +1697,7 @@ function itemRow(it) {
     : `${it.interval_days ? "≈ " : ""}${kr(averageMonthly(it))}/mnd`;
   const meta = it.synthetic
     ? `${it.members.length} private poster`
-    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it), endedLabel(it)].filter(Boolean).join(" · ");
+    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it), payLabel(it), endedLabel(it)].filter(Boolean).join(" · ");
   return el("div", {
     class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
   }, el(it.synthetic ? "div" : "button", {
@@ -1619,8 +1706,9 @@ function itemRow(it) {
   },
     el("div", { class: "row-text" },
       el("div", { class: "row-name", text: it.name }),
-      el("div", { class: "row-meta", text: meta })),
-    priceBadge(it),
+      el("div", { class: "row-meta", text: meta }),
+      // Under the text, so it never squeezes the name on a phone
+      priceBadge(it)),
     privateTag(it),
     personTag(it),
     el("div", { class: "row-amount", text: amountText })),
@@ -1708,7 +1796,7 @@ function updateDialogHints() {
   document.getElementById("dueMonthField").hidden = freq === 1;
   const income = kind === "income";
   document.getElementById("reviewField").hidden = income;
-  document.getElementById("accountLabel").textContent = income ? "Kommer inn på konto" : "Trekkes fra konto";
+  updatePayFields();
   document.getElementById("dueDayLabel").textContent = income ? "Utbetales" : "Trekkes";
   document.getElementById("dueMonthLabel").textContent = freq === 3
     ? (income ? "Første utbetaling i" : "Første trekk i")
@@ -1745,6 +1833,9 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
   fillAccountSelect(v.kind, v.account_id || "");
+  setSeg("paySeg", v.pay_method || "");
+  fillCardSelect(v.card_id || "");
+  fillBankOptions();
   document.getElementById("fReview").checked = item ? !!item.review : isSubscriptionCategory(v.category);
   reviewTouched = false;
   document.getElementById("endedNote").hidden = !item?.end_ym;
@@ -1774,6 +1865,20 @@ function initDialog() {
       updateDialogHints();
     });
   }
+  // Tapping the chosen payment method again clears it
+  document.getElementById("paySeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    setSeg("paySeg", b.classList.contains("active") ? "" : b.dataset.value);
+    updatePayFields();
+    if (payValue() === "kort" && document.getElementById("fCard").value === "new") document.getElementById("fNewCardName").focus();
+  });
+  document.getElementById("fCard").addEventListener("change", (e) => {
+    const card = Store.cards().find((c) => c.id === e.target.value);
+    if (card) document.getElementById("fAccount").value = card.account_id || "";
+    updatePayFields();
+    if (e.target.value === "new") document.getElementById("fNewCardName").focus();
+  });
   for (const id of ["fCategory", "fAmount", "fFrequency", "fAnchor"]) {
     document.getElementById(id).addEventListener("input", updateDialogHints);
   }
@@ -1804,7 +1909,27 @@ function initDialog() {
       return;
     }
     const existing = editingId ? Store.item(editingId) : null;
-    Store.saveItem({
+    const kind = segValue("kindSeg");
+    const pay = kind === "expense" ? payValue() : null;
+    let accountId = document.getElementById("fAccount").value || null;
+    let cardId = null;
+    let card = null; // a card to create, or whose account changed
+    if (pay === "kort") {
+      const chosen = document.getElementById("fCard").value;
+      if (chosen === "new") {
+        const cardName = document.getElementById("fNewCardName").value.trim();
+        if (cardName) {
+          card = { id: crypto.randomUUID(), name: cardName, bank: document.getElementById("fNewCardBank").value,
+            account_id: accountId, sort: Store.cards().length, isNew: true };
+          cardId = card.id;
+        }
+      } else if (chosen) {
+        cardId = chosen;
+        const c = Store.cards().find((x) => x.id === chosen);
+        if (c && (c.account_id || null) !== accountId) card = { ...c, account_id: accountId };
+      }
+    }
+    const save = () => Store.saveItem({
       id: editingId,
       kind: segValue("kindSeg"),
       name,
@@ -1819,11 +1944,23 @@ function initDialog() {
       sort: existing?.sort || 0,
       person_id: dialogPerson,
       private: document.getElementById("fPrivate").checked,
-      account_id: document.getElementById("fAccount").value || null,
+      account_id: accountId,
+      pay_method: pay,
+      card_id: cardId,
       review: document.getElementById("fReview").checked,
       due_day: Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
+    if (card) {
+      // The card and the item as one undo step
+      Store.batch(`${editingId ? "Endret" : "Ny post"} «${name}»`, () => {
+        if (card.isNew) Store.saveCard(card);
+        save();
+        if (!card.isNew) Store.saveCard(card);
+      });
+    } else {
+      save();
+    }
     render();
   });
   document.getElementById("deleteItemBtn").addEventListener("click", () => {
@@ -2094,6 +2231,17 @@ async function main() {
       person_id: document.getElementById("newAccountPerson").value || null,
     });
     input.value = "";
+    render();
+  });
+  document.getElementById("addCardForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("newCardName");
+    const name = input.value.trim();
+    if (!name) return;
+    Store.saveCard({ name, bank: document.getElementById("newCardBank").value,
+      account_id: document.getElementById("newCardAccount").value || null, sort: Store.cards().length });
+    input.value = "";
+    document.getElementById("newCardBank").value = "";
     render();
   });
   document.getElementById("seedBtn").addEventListener("click", seed);
