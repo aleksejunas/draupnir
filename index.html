@@ -48,6 +48,10 @@
           </div>
           <div id="paydayCards"></div>
           <div class="cards" id="summaryCards"></div>
+          <div class="card spending-card" id="spendingCard" hidden>
+            <h2>Forbruk denne måneden</h2>
+            <div id="spendingList"></div>
+          </div>
           <div class="overview-grid">
             <div class="card missing-card" id="missingCard">
               <h2>Mangler beløp</h2>
@@ -359,6 +363,47 @@
       </div>
     </dialog>
 
+    <dialog id="purchaseDialog" class="purchase-dialog" data-kind="expense">
+      <form id="pForm" method="dialog">
+        <h2 id="purchaseTitle">Nytt kjøp</h2>
+        <div id="pPhoto" class="purchase-photo" hidden></div>
+        <div id="pParts"></div>
+        <div class="purchase-sum-row">
+          <button type="button" class="btn-ghost small-btn" id="pAddPart">+ Del på flere poster</button>
+          <span class="spacer"></span>
+          <strong id="pSum"></strong>
+        </div>
+        <p class="purchase-warn" id="pWarn" hidden></p>
+        <div class="row purchase-head">
+          <div class="field">
+            <label for="pStore">Butikk (valgfritt)</label>
+            <input type="text" id="pStore" list="storeList" placeholder="F.eks. Kiwi" autocomplete="off" />
+            <datalist id="storeList"></datalist>
+          </div>
+          <div class="field purchase-date">
+            <label for="pDate">Dato</label>
+            <input type="date" id="pDate" />
+          </div>
+        </div>
+        <div class="field" id="pAccountField" hidden>
+          <label for="pAccount">Betalt fra</label>
+          <select id="pAccount"></select>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn-danger" id="pDelete" hidden>Slett</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-ghost" id="pCancel">Avbryt</button>
+          <button type="submit" class="btn-primary" id="pSave">Lagre</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="fab-stack" id="fabStack">
+      <button type="button" class="fab fab-manual" id="fabManual" aria-label="Nytt kjøp" title="Nytt kjøp">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+    </div>
+
     <dialog id="helpDialog" class="help-dialog">
       <h2>Hurtigtaster</h2>
       <div class="help-grid">
@@ -414,6 +459,7 @@
     <script src="vim.js"></script>
     <script src="backup.js"></script>
     <script src="bankimport.js"></script>
+    <script src="purchases.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {

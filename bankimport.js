@@ -141,11 +141,18 @@ function suggestItem(tx, items, rules) {
 // weekly/biweekly items) and store them as actual amounts in one undo step
 function applyBankImport(choices) {
   const sums = new Map(); // key -> { item, ym, day, sum }
+  const asPurchases = []; // transactions on items that are tracked purchase by purchase
   for (const { tx, itemId } of choices) {
     if (!itemId) continue;
     const item = Store.item(itemId);
     if (!item) continue;
     const ym = tx.date.slice(0, 7);
+    // Items with purchases that month sum their purchases, so the bank
+    // transaction becomes one more purchase instead of replacing the sum
+    if (item.kind === "expense" && Store.purchases({ ym, itemId }).length) {
+      asPurchases.push({ tx, item });
+      continue;
+    }
     let day = null;
     if (item.interval_days && item.anchor_date) {
       // Nearest payment day in that month
@@ -162,12 +169,18 @@ function applyBankImport(choices) {
       if (day) Store.setPayment(item.id, payDate(ym, day), sum);
       else Store.setActual(item.id, ym, sum);
     }
+    for (const { tx, item } of asPurchases) {
+      // Same id on a second import of the same file, so nothing is counted twice
+      const id = `bank:${tx.date}:${tx.amount}:${bankPattern(tx.text)}`;
+      Store.saveReceipt(id, [{ id, date: tx.date, store: tx.text.slice(0, 60), item_id: item.id,
+        amount: -tx.amount, source: "bank" }], "Kjøp fra banken");
+    }
     for (const { tx, itemId } of choices) {
       const pattern = bankPattern(tx.text);
       if (itemId && pattern) Store.setImportRule(pattern, itemId);
     }
   });
-  return sums.size;
+  return sums.size + asPurchases.length;
 }
 
 // ---- UI ----
@@ -188,7 +201,12 @@ async function openBankImport(file) {
   }
   const items = Store.items();
   const rules = Store.importRules();
-  importRows = txs.map((tx) => ({ tx, itemId: suggestItem(tx, items, rules) }));
+  const used = new Set();
+  importRows = txs.map((tx) => {
+    const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
+    if (logged) used.add(logged.id);
+    return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules) };
+  });
   renderBankImport();
   document.getElementById("importDialog").showModal();
 }
@@ -209,17 +227,25 @@ function renderBankImport() {
       sel);
   };
   const matched = importRows.filter((r) => r.itemId);
-  const rest = importRows.filter((r) => !r.itemId);
+  const logged = importRows.filter((r) => !r.itemId && r.logged);
+  const rest = importRows.filter((r) => !r.itemId && !r.logged);
   const months = [...new Set(importRows.map((r) => r.tx.date.slice(0, 7)))].sort();
   document.getElementById("importIntro").textContent =
     `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
     "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
-  document.getElementById("importList").replaceChildren(
+  document.getElementById("importList").replaceChildren(...[
     el("div", { class: "price-head" }, el("span", { text: "Foreslått" }), el("span", { text: String(matched.length) })),
     ...(matched.length ? matched.map(row) : [el("p", { class: "muted small", text: "Ingen forslag ennå – appen lærer når du velger poster." })]),
     rest.length ? el("details", { class: "import-rest" },
       el("summary", { text: `${rest.length} andre transaksjoner (ignoreres hvis du ikke velger post)` }),
-      ...rest.map(row)) : null);
+      ...rest.map(row)) : null,
+    logged.length ? el("details", { class: "import-rest import-logged" },
+      el("summary", { text: `${logged.length} allerede ført fra kvittering (ignoreres)` }),
+      ...logged.map((r) => {
+        const node = row(r);
+        node.querySelector(".import-text").textContent = `${r.tx.text} – ført som ${r.logged.store || "kjøp"} ${Number(r.logged.date.slice(8))}.${Number(r.logged.date.slice(5, 7))}.`;
+        return node;
+      })) : null].filter(Boolean));
   updateImportSummary();
 }
 

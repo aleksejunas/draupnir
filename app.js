@@ -715,8 +715,10 @@ function paydayFigures(account) {
   const bills = paymentsBetween(items.filter((it) => it.kind === "expense"), from, until);
   const arrived = balance ? paymentsBetween(incomes, from, addDays(today, 1)) : [];
   const billSum = bills.reduce((s, b) => s + b.amount, 0);
-  const left = balance ? balance.amount + arrived.reduce((s, b) => s + b.amount, 0) - billSum : null;
-  return { today, next, until, balance, bills, arrived, billSum, left, days: Math.max(1, daysBetween(today, until)) };
+  // Purchases logged after the balance was entered have left the account too
+  const spent = balance ? purchasesSince(account.id, balance.date, balance.at).reduce((s, p) => s + p.amount, 0) : 0;
+  const left = balance ? balance.amount + arrived.reduce((s, b) => s + b.amount, 0) - billSum - spent : null;
+  return { today, next, until, balance, bills, arrived, billSum, spent, left, days: Math.max(1, daysBetween(today, until)) };
 }
 
 const paydayOpen = new Set(); // accounts whose bill list is unfolded
@@ -736,7 +738,7 @@ function renderPayday() {
       onchange: (e) => {
         const amount = parseAmount(e.target.value);
         if (Number.isNaN(amount)) { e.target.classList.add("invalid"); return; }
-        Store.setSetting(key, amount === null ? null : { amount, date: isoDate(new Date()) }, `Saldo på ${a.name}`);
+        Store.setSetting(key, amount === null ? null : { amount, date: isoDate(new Date()), at: Date.now() }, `Saldo på ${a.name}`);
         rerenderKeepingFocus();
       },
     });
@@ -754,10 +756,12 @@ function renderPayday() {
         el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: kr(f.left) }),
         el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
     const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
+    const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}` }) : null;
     return el("div", { class: "card payday-card" }, head, big,
       el("div", { class: "balance-row", "data-nav": `balance:${a.id}` },
         el("label", { for: input.id, text: `Saldo på ${a.name}` }), input,
         el("span", { class: "muted", text: ageText })),
+      spentLine,
       rows.length ? el("details", { class: "payday-bills", open: paydayOpen.has(a.id) || null,
         ontoggle: (e) => { if (e.target.open) paydayOpen.add(a.id); else paydayOpen.delete(a.id); } },
         el("summary", { class: "price-head", "data-nav": `bills:${a.id}` },
@@ -1280,6 +1284,7 @@ function renderOverview() {
   renderSoon();
   renderReview();
   renderPayday();
+  renderSpending(acts);
   renderMissing(items, acts, started);
   renderCategoryBars(items, acts, started);
   renderPeopleSummary(budgetItems(), acts, started);
@@ -1440,6 +1445,7 @@ function renderMonth() {
         el("div", { class: "row-amount", text: kr(actualOf(it, acts, viewYm)) }));
     }
     if (it.interval_days && it.anchor_date) return paymentRow(it);
+    if (acts.purchases.has(it.id)) return purchasesRow(it);
     const has = acts.has(it.id);
     const missing = started && it.type === "variable" && !has;
     return el("div", {
@@ -1461,6 +1467,21 @@ function renderMonth() {
         onchange: (e) => saveAmountFromInput(it, e.target),
       }),
       moreButton(it));
+  };
+
+  // Items with purchases: the sum is the amount; the purchases unfold below
+  const purchasesRow = (it) => {
+    const info = acts.purchases.get(it.id);
+    const budget = monthly(it, viewYm);
+    return el("div", { class: `month-row purchases-month-row ${itemClass(it)}`, "data-nav": `month:${it.id}`, "data-item": it.id },
+      el("div", { class: "row-text" },
+        el("div", { class: "row-name", text: it.name }),
+        el("div", { class: "row-meta", text: `brukt ${kr(info.sum)} av ${kr(budget)} · ${budget - info.sum >= 0 ? `igjen ${kr(budget - info.sum)}` : `${kr(info.sum - budget)} over`}` })),
+      privateTag(it),
+      personTag(it),
+      el("div", { class: "row-amount", title: "Summen av kjøpene", text: kr(info.sum) }),
+      moreButton(it),
+      purchaseRowExtras(it, acts));
   };
 
   // Weekly/biweekly: one small field per payment day
@@ -1846,6 +1867,8 @@ function openRowMenu(button, item) {
   rowMenu.replaceChildren(
     el("button", { type: "button", role: "menuitem", text: "Rediger",
       onclick: () => { closeRowMenu(); openItemDialog(Store.item(item.id)); } }),
+    purchaseItems().some((it) => it.id === item.id) ? el("button", { type: "button", role: "menuitem", text: "Nytt kjøp",
+      onclick: () => { closeRowMenu(); openPurchaseDialog(null, { itemId: item.id }); } }) : null,
     item.kind === "expense" && !item.once_date ? el("button", { type: "button", role: "menuitem",
       text: item.end_ym ? "Gjenoppta" : "Si opp",
       onclick: () => {
@@ -2023,7 +2046,7 @@ function cyclePersonFilter() {
 // Don't redraw under the user's fingers when sync brings in new rows
 function renderFromSync() {
   const active = document.activeElement;
-  if (dialog.open || (active?.matches("input") && active.closest(".main"))) {
+  if (dialog.open || purchaseDialog.open || (active?.matches("input") && active.closest(".main"))) {
     pendingRender = true;
   } else {
     render();
@@ -2078,6 +2101,7 @@ async function main() {
   initPriceEditor();
   initGoals();
   initBankImport();
+  initPurchases();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

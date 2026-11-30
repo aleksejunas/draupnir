@@ -1,4 +1,4 @@
-const CACHE_NAME = "draupnir-v26";
+const CACHE_NAME = "draupnir-v27";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const APP_SHELL = [
   "./vim.js",
   "./backup.js",
   "./bankimport.js",
+  "./purchases.js",
   "./app.js",
   "./manifest.json",
   "./icons/icon-192.png",

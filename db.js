@@ -84,6 +84,22 @@ CREATE TABLE IF NOT EXISTS settings(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS purchases(
+  id TEXT PRIMARY KEY,
+  receipt_id TEXT NOT NULL,      -- rows from the same receipt/purchase share it
+  date TEXT NOT NULL,            -- 'YYYY-MM-DD'
+  ym TEXT NOT NULL,              -- 'YYYY-MM'
+  store TEXT NOT NULL DEFAULT '',
+  item_id TEXT NOT NULL,         -- the budget item it counts towards
+  amount INTEGER NOT NULL,       -- kr
+  lines TEXT,                    -- JSON [{text, amount}] read from the receipt
+  source TEXT NOT NULL DEFAULT 'manual', -- 'manual' | 'receipt' | 'bank'
+  image_path TEXT,               -- Dropbox path of the stored receipt photo
+  account_id TEXT,               -- NULL = the item's own account
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS purchases_ym ON purchases(ym);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 `;
@@ -98,6 +114,8 @@ const SYNCED_TABLES = {
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "sort", "updated_at", "deleted"],
+  purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
+    "image_path", "account_id", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -473,6 +491,16 @@ const Store = {
         map.set(r.item_id, r.amount);
       }
     }
+    // Items with purchases this month: their sum is the actual amount
+    map.purchases = new Map(); // item_id -> { sum, count }
+    for (const r of queryAll(
+      this.db,
+      "SELECT item_id, SUM(amount) AS sum, COUNT(*) AS count FROM purchases WHERE ym = ? AND deleted = 0 GROUP BY item_id",
+      [ym],
+    )) {
+      map.purchases.set(r.item_id, { sum: r.sum, count: r.count });
+      map.set(r.item_id, r.sum);
+    }
     return map;
   },
 
@@ -624,6 +652,53 @@ const Store = {
     this.remember("Importregel", [["import_rules", pattern]]);
     this.db.run("INSERT OR REPLACE INTO import_rules(id, item_id, updated_at, deleted) VALUES(?, ?, ?, 0)",
       [pattern, itemId, this.stamp()]);
+    this.changed();
+  },
+
+  // Purchases, newest first. ym optional; filter by item optional
+  purchases({ ym = null, itemId = null, after = null } = {}) {
+    const where = ["deleted = 0"];
+    const params = [];
+    if (ym) { where.push("ym = ?"); params.push(ym); }
+    if (itemId) { where.push("item_id = ?"); params.push(itemId); }
+    if (after) { where.push("date > ?"); params.push(after); }
+    return queryAll(this.db,
+      `SELECT * FROM purchases WHERE ${where.join(" AND ")} ORDER BY date DESC, updated_at DESC`, params);
+  },
+
+  receipt(receiptId) {
+    return queryAll(this.db, "SELECT * FROM purchases WHERE receipt_id = ? AND deleted = 0", [receiptId]);
+  },
+
+  // Save one receipt/purchase as rows (one per item). Rows of the same
+  // receipt that are no longer in the list are deleted. One undo step.
+  saveReceipt(receiptId, rows, label) {
+    const cols = SYNCED_TABLES.purchases;
+    const old = this.receipt(receiptId);
+    const keep = new Set(rows.map((r) => r.id).filter(Boolean));
+    const full = rows.map((r) => ({ ...r, id: r.id || crypto.randomUUID() }));
+    this.remember(label, [...old.map((r) => ["purchases", r.id]), ...full.filter((r) => !old.some((o) => o.id === r.id)).map((r) => ["purchases", r.id])]);
+    for (const o of old) {
+      if (!keep.has(o.id)) this.db.run("UPDATE purchases SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), o.id]);
+    }
+    for (const r of full) {
+      const row = {
+        id: r.id, receipt_id: receiptId, date: r.date, ym: r.date.slice(0, 7), store: (r.store || "").trim(),
+        item_id: r.item_id, amount: Math.round(r.amount), lines: r.lines ? JSON.stringify(r.lines) : null,
+        source: r.source || "manual", image_path: r.image_path || null, account_id: r.account_id || null,
+        updated_at: this.stamp(), deleted: 0,
+      };
+      this.db.run(`INSERT OR REPLACE INTO purchases(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+        cols.map((c) => row[c]));
+    }
+    this.changed();
+  },
+
+  deleteReceipt(receiptId, label) {
+    const old = this.receipt(receiptId);
+    if (!old.length) return;
+    this.remember(label, old.map((r) => ["purchases", r.id]));
+    this.db.run("UPDATE purchases SET deleted = 1, updated_at = ? WHERE receipt_id = ? AND deleted = 0", [this.stamp(), receiptId]);
     this.changed();
   },
 

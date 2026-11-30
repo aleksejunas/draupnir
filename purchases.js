@@ -1,0 +1,390 @@
+// Purchases: everyday spending (food, household, ...) logged one purchase at a
+// time, by hand or from a receipt (receipt.js). The purchases of an item in a
+// month sum up to its actual amount (see Store.actualsFor).
+
+// Expense items a purchase can count towards: monthly ones paid by hand
+function purchaseItems() {
+  return Store.items().filter((it) => it.kind === "expense" && !it.interval_days && !it.once_date
+    && (it.frequency || 1) === 1 && !isHiddenPrivate(it) && !isArchived(it));
+}
+
+// Most used in the last 90 days first, then variable items, then by name
+function purchaseItemsRanked() {
+  const counts = new Map();
+  for (const p of Store.purchases({ after: addDays(isoDate(new Date()), -90) })) {
+    counts.set(p.item_id, (counts.get(p.item_id) || 0) + 1);
+  }
+  const variable = (it) => (it.type === "variable" ? 0 : 1);
+  // Before there is any history, food is the likeliest purchase
+  const food = (it) => (/\bmat\b|dagligvar/i.test(`${it.name} ${it.category}`) ? 0 : 1);
+  return purchaseItems().sort((a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0)
+    || variable(a) - variable(b) || food(a) - food(b) || a.name.localeCompare(b.name, "nb"));
+}
+
+// "Kiwi Majorstuen 123" -> "kiwi majorstuen": key for the learned store -> item rule
+function storeKey(store) {
+  return store.toLowerCase().replace(/[\d#*:/,.-]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function learnedStoreItem(store) {
+  const key = storeKey(store || "");
+  if (!key) return null;
+  const rule = Store.importRules().find((r) => r.id === `butikk:${key}`);
+  return rule && purchaseItems().some((it) => it.id === rule.item_id) ? rule.item_id : null;
+}
+
+// The spending account this device's person uses, for new purchases
+function defaultPurchaseAccount() {
+  const accounts = spendingAccounts();
+  return (accounts.find((a) => a.person_id && a.person_id === me) || accounts.find((a) => !a.person_id) || accounts[0]).id;
+}
+
+const SUGGESTED_PURCHASE_ITEMS = [
+  ["Mat og dagligvarer", "Mat", 8000],
+  ["Husholdning", "Hjem", 800],
+  ["Annet forbruk", "Forbruk", 1500],
+];
+
+// ---- Dialog ----
+
+const purchaseDialog = document.getElementById("purchaseDialog");
+// { receiptId, date, store, accountId, parts: [{ id, item_id, amount, lines }],
+//   source, image_path, photoUrl, status, touchedItem, editing }
+let purchase = null;
+
+function openPurchaseDialog(receiptId = null, defaults = {}) {
+  if (receiptId) {
+    const rows = Store.receipt(receiptId);
+    if (!rows.length) return;
+    purchase = {
+      receiptId, date: rows[0].date, store: rows[0].store, accountId: rows[0].account_id ?? defaultPurchaseAccount(),
+      parts: rows.map((r) => ({ id: r.id, item_id: r.item_id, amount: r.amount, lines: r.lines ? JSON.parse(r.lines) : [] })),
+      source: rows[0].source, image_path: rows[0].image_path, touchedItem: true, editing: true,
+    };
+  } else {
+    const first = defaults.itemId || purchaseItemsRanked()[0]?.id || "";
+    purchase = {
+      receiptId: crypto.randomUUID(), date: isoDate(new Date()), store: "", accountId: defaultPurchaseAccount(),
+      parts: [{ item_id: first, amount: null, lines: [] }], source: "manual", image_path: null,
+      touchedItem: !!defaults.itemId, editing: false, ...defaults.purchase,
+    };
+  }
+  renderPurchaseDialog();
+  if (!purchaseDialog.open) purchaseDialog.showModal();
+  if (!purchase.status) {
+    const amount = purchaseDialog.querySelector(".purchase-amount");
+    if (amount && purchase.parts.length === 1 && !purchase.parts[0].amount) amount.focus();
+  }
+}
+
+function purchaseTotal() {
+  return purchase.parts.reduce((s, p) => s + (p.amount || 0), 0);
+}
+
+function renderPurchaseDialog() {
+  const items = purchaseItemsRanked();
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const single = purchase.parts.length === 1;
+
+  document.getElementById("purchaseTitle").textContent = purchase.editing ? "Endre kjøp" : "Nytt kjøp";
+  document.getElementById("pDelete").hidden = !purchase.editing;
+  document.getElementById("pStore").value = purchase.store;
+  document.getElementById("pDate").value = purchase.date;
+  const accounts = spendingAccounts();
+  const accSel = document.getElementById("pAccount");
+  accSel.replaceChildren(...accounts.map((a) => el("option", { value: a.id, text: a.name })));
+  accSel.value = purchase.accountId ?? "";
+  document.getElementById("pAccountField").hidden = accounts.length < 2;
+  fillOptions("storeList", [...new Set(Store.purchases({ after: addDays(isoDate(new Date()), -365) })
+    .map((p) => p.store).filter(Boolean))].slice(0, 40));
+
+  if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
+
+  const box = document.getElementById("pParts");
+  if (!items.length) {
+    box.replaceChildren(el("div", { class: "purchase-empty" },
+      el("p", { text: "Kjøp føres på en post med budsjett, f.eks. «Mat og dagligvarer». Du har ingen slike ennå." }),
+      el("button", { type: "button", class: "btn-primary", text: "Opprett Mat, Husholdning og Annet forbruk",
+        onclick: () => {
+          Store.batch("Poster for forbruk", () => SUGGESTED_PURCHASE_ITEMS.forEach(([name, category, amount], i) =>
+            Store.saveItem({ kind: "expense", name, category, subcategory: "", type: "variable", frequency: 1, amount, sort: 100 + i })));
+          purchase.parts.forEach((p) => { if (!p.item_id) p.item_id = purchaseItemsRanked()[0].id; });
+          renderPurchaseDialog();
+          render();
+        } })));
+    document.getElementById("pSave").disabled = true;
+    return;
+  }
+  document.getElementById("pSave").disabled = false;
+
+  const amountInput = (part, cls, label) => el("input", {
+    type: "text", inputmode: "decimal", class: cls, autocomplete: "off", "aria-label": label,
+    value: part.amount === null || part.amount === undefined ? "" : String(part.amount),
+    placeholder: "0",
+    oninput: (e) => {
+      const v = parseAmount(e.target.value);
+      part.amount = Number.isNaN(v) ? null : v;
+      e.target.classList.toggle("invalid", Number.isNaN(v));
+      updatePurchaseSum();
+    },
+    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); savePurchase(); } },
+  });
+  const itemSelect = (part) => {
+    const sel = el("select", { "aria-label": "Post",
+      onchange: (e) => { part.item_id = e.target.value; purchase.touchedItem = true; renderPurchaseDialog(); } },
+    ...items.map((it) => el("option", { value: it.id, text: it.name })));
+    if (part.item_id && !byId.has(part.item_id)) {
+      const it = Store.item(part.item_id);
+      sel.append(el("option", { value: part.item_id, text: it ? it.name : "Slettet post" }));
+    }
+    sel.value = part.item_id;
+    return sel;
+  };
+  const linesList = (part) => part.lines?.length ? el("details", { class: "purchase-lines" },
+    el("summary", { text: `${part.lines.length} ${part.lines.length === 1 ? "vare" : "varer"}` }),
+    ...part.lines.map((line) => el("div", { class: "purchase-line" },
+      el("span", { class: "name", text: line.text }),
+      el("span", { class: "amt", text: kr(line.amount) }),
+      purchase.parts.length > 1 || items.length > 1 ? moveLineSelect(part, line, items) : null))) : null;
+
+  if (single) {
+    const part = purchase.parts[0];
+    const top = items.slice(0, 8);
+    if (part.item_id && !top.some((it) => it.id === part.item_id) && byId.has(part.item_id)) top.push(byId.get(part.item_id));
+    box.replaceChildren(
+      el("div", { class: "purchase-big" },
+        amountInput(part, "purchase-amount", "Beløp"),
+        el("span", { class: "purchase-kr", text: "kr" })),
+      el("div", { class: "chips purchase-chips", role: "radiogroup", "aria-label": "Post" },
+        ...top.map((it) => el("button", {
+          type: "button", role: "radio", class: `chip${it.id === part.item_id ? " active" : ""}`,
+          "aria-checked": String(it.id === part.item_id), text: it.name,
+          onclick: () => { part.item_id = it.id; purchase.touchedItem = true; renderPurchaseDialog(); },
+        })),
+        items.length > top.length ? itemSelectAsMore(part, items, top) : null),
+      ...[linesList(part)].filter(Boolean));
+  } else {
+    box.replaceChildren(...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
+      el("div", { class: "purchase-part-row" },
+        itemSelect(part),
+        amountInput(part, "amount-input", `Beløp ${i + 1}`),
+        el("button", { type: "button", class: "icon-btn", "aria-label": "Fjern", text: "×",
+          onclick: () => {
+            const [removed] = purchase.parts.splice(i, 1);
+            // Its lines go to the first remaining part, so the sum stays right
+            if (removed.lines?.length) {
+              purchase.parts[0].lines = [...(purchase.parts[0].lines || []), ...removed.lines];
+              purchase.parts[0].amount = (purchase.parts[0].amount || 0) + (removed.amount || 0);
+            }
+            renderPurchaseDialog();
+          } })),
+      linesList(part))));
+  }
+  updatePurchaseSum();
+}
+
+// "Flere …" select after the chips, for items outside the top list
+function itemSelectAsMore(part, items, top) {
+  const rest = items.filter((it) => !top.includes(it));
+  const sel = el("select", { class: "chip-more", "aria-label": "Andre poster",
+    onchange: (e) => { if (e.target.value) { part.item_id = e.target.value; purchase.touchedItem = true; renderPurchaseDialog(); } } },
+  el("option", { value: "", text: "Flere …" }), ...rest.map((it) => el("option", { value: it.id, text: it.name })));
+  return sel;
+}
+
+// Move one receipt line to another item (a new part if needed)
+function moveLineSelect(part, line, items) {
+  const sel = el("select", { class: "line-move", "aria-label": `Post for ${line.text}`,
+    onchange: (e) => {
+      const to = e.target.value;
+      if (to === part.item_id) return;
+      part.lines = part.lines.filter((l) => l !== line);
+      part.amount = (part.amount || 0) - line.amount;
+      let target = purchase.parts.find((p) => p.item_id === to);
+      if (!target) { target = { item_id: to, amount: 0, lines: [] }; purchase.parts.push(target); }
+      target.lines.push(line);
+      target.amount = (target.amount || 0) + line.amount;
+      purchase.parts = purchase.parts.filter((p) => p.lines.length || p.amount);
+      learnLine(line.text, to);
+      renderPurchaseDialog();
+    } }, ...items.map((it) => el("option", { value: it.id, text: it.name })));
+  sel.value = part.item_id;
+  return sel;
+}
+
+// Corrections are remembered when the purchase is saved
+let learnedLines = new Map(); // normalised line text -> item id
+function lineKey(text) {
+  return text.toLowerCase().replace(/[\d%*#.,:/-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+}
+function learnLine(text, itemId) {
+  const key = lineKey(text);
+  if (key) learnedLines.set(key, itemId);
+}
+
+function updatePurchaseSum() {
+  const total = purchaseTotal();
+  const multi = purchase.parts.length > 1;
+  document.getElementById("pSum").textContent = multi ? `Sum ${kr(total)}` : "";
+  const warn = document.getElementById("pWarn");
+  warn.textContent = purchase.warning || "";
+  warn.hidden = !purchase.warning;
+  document.getElementById("pSave").textContent = total ? `Lagre ${kr(total)}` : "Lagre";
+}
+
+function readPurchaseHead() {
+  purchase.store = document.getElementById("pStore").value.trim();
+  purchase.date = document.getElementById("pDate").value || isoDate(new Date());
+  purchase.accountId = document.getElementById("pAccount").value;
+}
+
+function savePurchase() {
+  readPurchaseHead();
+  const parts = purchase.parts.filter((p) => p.amount);
+  if (!parts.length) {
+    purchaseDialog.querySelector(".purchase-amount, .purchase-part input")?.classList.add("invalid");
+    purchaseDialog.querySelector(".purchase-amount, .purchase-part input")?.focus();
+    return;
+  }
+  if (parts.some((p) => !p.item_id)) return;
+  const total = parts.reduce((s, p) => s + p.amount, 0);
+  const names = parts.map((p) => Store.itemName(p.item_id));
+  const label = `Kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`;
+  const accountId = spendingAccounts().length > 1 ? purchase.accountId : null;
+  Store.batch(label, () => {
+    Store.saveReceipt(purchase.receiptId, parts.map((p) => ({
+      id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
+      lines: p.lines?.length ? p.lines : null, source: purchase.source, image_path: purchase.image_path,
+      account_id: accountId,
+    })), label);
+    const key = storeKey(purchase.store);
+    if (key && parts.length === 1) Store.setImportRule(`butikk:${key}`, parts[0].item_id);
+    for (const [k, itemId] of learnedLines) Store.setImportRule(`vare:${k}`, itemId);
+  });
+  learnedLines = new Map();
+  const saved = purchase;
+  purchase = null;
+  purchaseDialog.close();
+  if (typeof afterPurchaseSaved === "function") afterPurchaseSaved(saved);
+  render();
+  showToast(`Lagret: ${kr(total)} på ${[...new Set(names)].join(", ")}`, () => undoSteps(1));
+}
+
+function deletePurchaseFromDialog() {
+  const total = purchaseTotal();
+  Store.deleteReceipt(purchase.receiptId, `Slettet kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`);
+  purchase = null;
+  purchaseDialog.close();
+  render();
+  showToast("Kjøpet er slettet", () => undoSteps(1));
+}
+
+function initPurchases() {
+  document.getElementById("fabManual").addEventListener("click", () => openPurchaseDialog());
+  document.getElementById("pForm").addEventListener("submit", (e) => { e.preventDefault(); savePurchase(); });
+  document.getElementById("pCancel").addEventListener("click", () => { purchase = null; learnedLines = new Map(); purchaseDialog.close(); });
+  document.getElementById("pDelete").addEventListener("click", deletePurchaseFromDialog);
+  document.getElementById("pAddPart").addEventListener("click", () => {
+    const used = new Set(purchase.parts.map((p) => p.item_id));
+    const next = purchaseItemsRanked().find((it) => !used.has(it.id));
+    purchase.parts.push({ item_id: next ? next.id : purchase.parts[0].item_id, amount: null, lines: [] });
+    purchase.touchedItem = true;
+    renderPurchaseDialog();
+    purchaseDialog.querySelectorAll(".purchase-part input").item(purchase.parts.length - 1)?.focus();
+  });
+  // Keep the state current, so a re-render never loses what was typed
+  document.getElementById("pStore").addEventListener("input", (e) => { purchase.store = e.target.value; });
+  document.getElementById("pDate").addEventListener("change", (e) => { purchase.date = e.target.value || isoDate(new Date()); });
+  document.getElementById("pAccount").addEventListener("change", (e) => { purchase.accountId = e.target.value; });
+  // A known store picks its usual item, unless an item was chosen by hand
+  document.getElementById("pStore").addEventListener("change", (e) => {
+    purchase.store = e.target.value.trim();
+    const learned = learnedStoreItem(purchase.store);
+    if (learned && !purchase.touchedItem && purchase.parts.length === 1 && purchase.parts[0].item_id !== learned) {
+      purchase.parts[0].item_id = learned;
+      // "change" fires as the focus leaves; redraw once it has landed and keep it there
+      setTimeout(() => {
+        const a = document.activeElement;
+        const sel = a?.classList.contains("purchase-amount") ? ".purchase-amount" : a?.id ? `#${a.id}` : null;
+        renderPurchaseDialog();
+        if (sel) purchaseDialog.querySelector(sel)?.focus();
+      }, 0);
+    }
+  });
+  purchaseDialog.addEventListener("close", () => { if (pendingRender) render(); });
+}
+
+// ---- Month view: purchases of an item ----
+
+const purchasesOpen = new Set(); // item ids whose purchase list is unfolded in Måned
+
+function purchaseRowExtras(it, acts) {
+  const info = acts.purchases?.get(it.id);
+  if (!info) return null;
+  const list = Store.purchases({ ym: viewYm, itemId: it.id });
+  const open = purchasesOpen.has(it.id);
+  return el("details", { class: "month-purchases", open: open || null,
+    ontoggle: (e) => { if (e.target.open) purchasesOpen.add(it.id); else purchasesOpen.delete(it.id); } },
+  el("summary", { "data-nav": `purchases:${it.id}`, text: `${info.count} ${info.count === 1 ? "kjøp" : "kjøp"}` }),
+  ...list.map((p) => el("button", { type: "button", class: "purchase-row", "data-nav": `purchase:${p.id}`,
+    onclick: () => openPurchaseDialog(p.receipt_id) },
+  el("span", { class: "due-day", text: `${Number(p.date.slice(8))}.` }),
+  el("span", { class: "name", text: p.store || (p.source === "bank" ? "Fra banken" : "Kjøp") }),
+  p.image_path ? el("span", { class: "receipt-flag", title: "Kvittering lagret", text: "kvittering" }) : null,
+  el("span", { class: "amt", text: kr(p.amount) }))),
+  el("button", { type: "button", class: "btn-ghost small-btn", text: "+ Nytt kjøp",
+    onclick: () => openPurchaseDialog(null, { itemId: it.id }) }));
+}
+
+// ---- Overview: spending so far this month ----
+
+function renderSpending(acts) {
+  const card = document.getElementById("spendingCard");
+  const recent = new Set(Store.purchases({ after: addDays(isoDate(new Date()), -90) }).map((p) => p.item_id));
+  const items = monthItems(viewYm).filter((it) => !it.synthetic && (acts.purchases.has(it.id)
+    || (recent.has(it.id) && it.type === "variable" && purchaseItems().some((x) => x.id === it.id))));
+  card.hidden = !items.length;
+  if (!items.length) return;
+  const isNow = viewYm === todayYm();
+  const daysLeft = isNow ? daysInMonth(viewYm) - new Date().getDate() + 1 : 0;
+  const rows = items.map((it) => {
+    const used = acts.purchases.get(it.id)?.sum || 0;
+    const budget = monthly(it, viewYm);
+    const left = budget - used;
+    const pct = budget ? Math.min(100, Math.round((used / budget) * 100)) : 100;
+    const sub = left >= 0
+      ? `igjen ${kr(left)}${isNow && daysLeft > 0 ? ` · ≈ ${kr(Math.floor(left / daysLeft))} per dag` : ""}`
+      : `${kr(-left)} over budsjett`;
+    return el("div", { class: `spend-row${left < 0 ? " over" : ""}`, "data-nav": `spend:${it.id}` },
+      el("div", { class: "spend-top" },
+        el("span", { class: "name", text: it.name }),
+        el("span", { class: "amt", text: `${kr(used)} av ${kr(budget)}` })),
+      el("div", { class: "bar" }, el("span", { style: `width:${pct}%` })),
+      el("div", { class: "spend-sub", text: sub }));
+  });
+  document.getElementById("spendingList").replaceChildren(...rows);
+}
+
+// Purchases from a spending account after a moment (for "Igjen til neste utbetaling")
+function purchasesSince(accountId, date, at) {
+  const items = new Map(Store.items().map((it) => [it.id, it]));
+  return Store.purchases({ after: addDays(date, -1) }).filter((p) => {
+    if (p.date === date && !(at && p.updated_at > at)) return false;
+    const it = items.get(p.item_id);
+    const acc = p.account_id ?? (it ? accountOf(it) : "");
+    return acc === accountId;
+  });
+}
+
+// Bank import: the logged purchase (receipt) this card payment most likely is:
+// same total (±1 kr) within 3 days. `used` holds receipts already matched.
+function matchingPurchase(tx, used = new Set()) {
+  if (tx.amount >= 0) return null;
+  const receipts = new Map();
+  for (const p of Store.purchases({ after: addDays(tx.date, -4) })) {
+    if (p.date > addDays(tx.date, 3) || p.source === "bank") continue;
+    const r = receipts.get(p.receipt_id) || { id: p.receipt_id, sum: 0, store: p.store, date: p.date };
+    r.sum += p.amount;
+    receipts.set(p.receipt_id, r);
+  }
+  return [...receipts.values()].find((r) => !used.has(r.id) && Math.abs(r.sum + tx.amount) <= 1) || null;
+}
