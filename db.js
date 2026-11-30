@@ -60,6 +60,18 @@ CREATE TABLE IF NOT EXISTS accounts(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS goals(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  target INTEGER NOT NULL DEFAULT 0,     -- kr to reach
+  saved INTEGER NOT NULL DEFAULT 0,      -- kr saved so far
+  monthly INTEGER NOT NULL DEFAULT 0,    -- planned kr per month
+  deadline TEXT,                 -- 'YYYY-MM', optional
+  person_id TEXT,                -- NULL = shared
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS settings(
   id TEXT PRIMARY KEY,           -- e.g. 'balance:<account id>'
   value TEXT,                    -- JSON
@@ -78,6 +90,7 @@ const SYNCED_TABLES = {
     "account_id", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
+  goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "sort", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -560,6 +573,32 @@ const Store = {
     const now = this.stamp();
     this.db.run("UPDATE accounts SET deleted = 1, updated_at = ? WHERE id = ?", [now, id]);
     this.db.run("UPDATE items SET account_id = NULL, updated_at = ? WHERE account_id = ?", [now, id]);
+    this.changed();
+  },
+
+  goals() {
+    return queryAll(this.db, "SELECT * FROM goals WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE");
+  },
+
+  saveGoal(goal, label) {
+    const id = goal.id || crypto.randomUUID();
+    this.remember(label || (goal.id ? `Endret sparemål «${goal.name.trim()}»` : `Nytt sparemål «${goal.name.trim()}»`), [["goals", id]]);
+    const cols = SYNCED_TABLES.goals;
+    const row = {
+      id, name: goal.name.trim(), target: goal.target || 0, saved: goal.saved || 0,
+      monthly: goal.monthly || 0, deadline: goal.deadline || null, person_id: goal.person_id || null,
+      sort: goal.sort || 0, updated_at: this.stamp(), deleted: 0,
+    };
+    this.db.run(`INSERT OR REPLACE INTO goals(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+      cols.map((c) => row[c]));
+    this.changed();
+    return id;
+  },
+
+  deleteGoal(id) {
+    const name = queryAll(this.db, "SELECT name FROM goals WHERE id = ?", [id])[0]?.name || "sparemål";
+    this.remember(`Slettet sparemål «${name}»`, [["goals", id]]);
+    this.db.run("UPDATE goals SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
     this.changed();
   },
 

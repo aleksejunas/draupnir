@@ -48,6 +48,13 @@
               <h2>Per kategori</h2>
               <div id="categoryBars"></div>
             </div>
+            <div class="card goals-card">
+              <div class="card-head">
+                <h2>Sparemål</h2>
+                <button type="button" class="btn-ghost small-btn" id="addGoalBtn">+ Nytt mål</button>
+              </div>
+              <div id="goalList"></div>
+            </div>
             <div class="card setaside-card" id="setAsideCard">
               <h2>Overføringer og avsetning</h2>
               <div id="setAside"></div>
@@ -263,6 +270,47 @@
           <button type="button" class="btn-danger" id="deleteItemBtn">Slett</button>
           <span class="spacer"></span>
           <button type="button" class="btn-ghost" id="cancelItemBtn">Avbryt</button>
+          <button type="submit" class="btn-primary">Lagre</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="goalDialog">
+      <form id="goalForm" method="dialog">
+        <h2 id="goalDialogTitle">Nytt sparemål</h2>
+        <div class="field">
+          <label for="gName">Hva sparer du til?</label>
+          <input type="text" id="gName" placeholder="F.eks. buffer, ferie, ny sofa" autocomplete="off" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="gTarget">Mål</label>
+            <input type="text" id="gTarget" inputmode="numeric" placeholder="30 000" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="gSaved">Spart hittil</label>
+            <input type="text" id="gSaved" inputmode="numeric" placeholder="0" autocomplete="off" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="gMonthly">Setter av per måned</label>
+            <input type="text" id="gMonthly" inputmode="numeric" placeholder="0" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="gDeadline">Innen (valgfritt)</label>
+            <input type="month" id="gDeadline" />
+          </div>
+        </div>
+        <div class="field" id="goalPersonField">
+          <label for="gPerson">Hvem</label>
+          <select id="gPerson"></select>
+        </div>
+        <div class="hint" id="goalHint"></div>
+        <div class="dialog-actions">
+          <button type="button" class="btn-danger" id="deleteGoalBtn">Slett</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-ghost" id="cancelGoalBtn">Avbryt</button>
           <button type="submit" class="btn-primary">Lagre</button>
         </div>
       </form>

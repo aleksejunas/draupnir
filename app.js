@@ -873,6 +873,128 @@ function renderSetAside() {
 }
 const setAsideOpen = new Set();
 
+// ---- Savings goals ----
+
+function goalVisible(g) {
+  if (personFilter === "all") return true;
+  if (personFilter === "shared") return !g.person_id;
+  return g.person_id === personFilter;
+}
+
+// Progress text: when it's reached at the planned pace, or what it takes
+// to reach it by the deadline
+function goalStatus(g) {
+  const left = Math.max(0, g.target - g.saved);
+  if (!left) return { text: "Nådd! \u{1F389}", done: true };
+  const parts = [];
+  let behind = false;
+  if (g.monthly > 0) {
+    const months = Math.ceil(left / g.monthly);
+    parts.push(`nådd ca. ${monthShort(shiftYm(todayYm(), months))}`);
+  }
+  if (g.deadline) {
+    const months = Math.max(1, monthDiff(todayYm(), g.deadline));
+    const need = Math.ceil(left / months);
+    behind = g.monthly < need;
+    parts.push(`${kr(need)}/mnd for å nå det innen ${monthShort(g.deadline)}`);
+  }
+  if (!parts.length) parts.push(`${kr(left)} igjen`);
+  return { text: parts.join(" · "), behind };
+}
+
+function renderGoals() {
+  const goals = Store.goals().filter(goalVisible);
+  const box = document.getElementById("goalList");
+  if (!goals.length) {
+    box.replaceChildren(el("p", { class: "muted small", text:
+      "Ingen sparemål ennå. En buffer, en ferie eller noe du drømmer om – legg det inn, så ser du hvor langt du har kommet." }));
+    return;
+  }
+  box.replaceChildren(...goals.map((g) => {
+    const st = goalStatus(g);
+    return el("div", { class: `goal-row${st.done ? " done" : st.behind ? " behind" : ""}`, "data-nav": `goal:${g.id}` },
+      el("button", { type: "button", class: "goal-main item-main", onclick: () => openGoalDialog(g) },
+        el("div", { class: "row-name", text: g.name }),
+        el("div", { class: "row-meta", text: `${kr(g.saved)} av ${kr(g.target)}${g.monthly ? ` · ${kr(g.monthly)}/mnd` : ""} · ${st.text}` })),
+      el("button", {
+        type: "button", class: "btn-ghost small-btn", text: "Sett inn",
+        onclick: () => {
+          const amount = parseAmount(prompt(`Hvor mye satte du inn på «${g.name}»?`, g.monthly ? String(g.monthly) : "") ?? "");
+          if (amount === null || Number.isNaN(amount)) return;
+          Store.saveGoal({ ...g, saved: g.saved + amount }, `Satt inn ${kr(amount)} på «${g.name}»`);
+          showToast(`${kr(amount)} satt inn på «${g.name}»`, () => { undoSteps(1); });
+          render();
+        },
+      }),
+      el("div", { class: "goal-track" }, el("div", { style: `width:${Math.min(100, (g.saved / (g.target || 1)) * 100)}%` })));
+  }));
+}
+
+const goalDialog = document.getElementById("goalDialog");
+let editingGoal = null;
+
+function openGoalDialog(goal) {
+  editingGoal = goal;
+  const people = Store.people();
+  const sel = document.getElementById("gPerson");
+  sel.replaceChildren(el("option", { value: "", text: "Felles" }), ...people.map((p) => el("option", { value: p.id, text: p.name })));
+  document.getElementById("goalPersonField").hidden = !people.length;
+  document.getElementById("goalDialogTitle").textContent = goal ? "Rediger sparemål" : "Nytt sparemål";
+  document.getElementById("gName").value = goal?.name || "";
+  document.getElementById("gTarget").value = goal ? String(goal.target) : "";
+  document.getElementById("gSaved").value = goal ? String(goal.saved) : "";
+  document.getElementById("gMonthly").value = goal?.monthly ? String(goal.monthly) : "";
+  document.getElementById("gDeadline").value = goal?.deadline || "";
+  sel.value = goal?.person_id || defaultPerson() || "";
+  document.getElementById("deleteGoalBtn").hidden = !goal;
+  updateGoalHint();
+  goalDialog.showModal();
+  if (!goal) document.getElementById("gName").focus();
+}
+
+function readGoalForm() {
+  return {
+    ...(editingGoal || { sort: Store.goals().length }),
+    name: document.getElementById("gName").value,
+    target: parseAmount(document.getElementById("gTarget").value),
+    saved: parseAmount(document.getElementById("gSaved").value) ?? 0,
+    monthly: parseAmount(document.getElementById("gMonthly").value) ?? 0,
+    deadline: document.getElementById("gDeadline").value || null,
+    person_id: document.getElementById("gPerson").value || null,
+  };
+}
+
+function updateGoalHint() {
+  const g = readGoalForm();
+  document.getElementById("goalHint").textContent =
+    g.target > 0 && !Number.isNaN(g.saved) && !Number.isNaN(g.monthly) ? goalStatus(g).text : "";
+}
+
+function initGoals() {
+  document.getElementById("addGoalBtn").addEventListener("click", () => openGoalDialog(null));
+  document.getElementById("cancelGoalBtn").addEventListener("click", () => goalDialog.close());
+  for (const id of ["gTarget", "gSaved", "gMonthly", "gDeadline"]) {
+    document.getElementById(id).addEventListener("input", updateGoalHint);
+  }
+  document.getElementById("goalForm").addEventListener("submit", (e) => {
+    const g = readGoalForm();
+    if (!g.name.trim() || !(g.target > 0) || Number.isNaN(g.saved) || Number.isNaN(g.monthly)) {
+      e.preventDefault();
+      alert(g.name.trim() ? "Målet må være et beløp, og «spart» og «per måned» må være tall." : "Gi sparemålet et navn.");
+      return;
+    }
+    Store.saveGoal(g);
+    render();
+  });
+  document.getElementById("deleteGoalBtn").addEventListener("click", () => {
+    const g = editingGoal;
+    goalDialog.close();
+    Store.deleteGoal(g.id);
+    showToast(`Slettet sparemål «${g.name}»`, () => { undoSteps(1); });
+    render();
+  });
+}
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -884,6 +1006,8 @@ function renderOverview() {
   const leftActual = t.incomeActual - t.expenseActual;
   const leftBudget = t.incomeBudget - t.expenseBudget;
   const left = started ? leftActual : leftBudget;
+  const goalsMonthly = Store.goals().filter(goalVisible)
+    .filter((g) => g.saved < g.target).reduce((s, g) => s + g.monthly, 0);
   const card = (cls, label, value, sub) =>
     el("div", { class: `stat ${cls}` },
       el("div", { class: "stat-label", text: label }),
@@ -892,7 +1016,8 @@ function renderOverview() {
 
   document.getElementById("summaryCards").replaceChildren(
     card(left >= 0 ? "stat-left good" : "stat-left bad", "Til overs", left,
-      started ? `budsjett ${kr(leftBudget)}` : "etter budsjett"),
+      [started ? `budsjett ${kr(leftBudget)}` : "etter budsjett",
+        goalsMonthly ? `${kr(left - goalsMonthly)} etter sparemål` : ""].filter(Boolean).join(" · ")),
     card("stat-income", "Inntekt", started ? t.incomeActual : t.incomeBudget,
       started ? `av ${kr(t.incomeBudget)} budsjett` : "budsjett"),
     card("stat-expense", "Utgifter", started ? t.expenseActual : t.expenseBudget,
@@ -904,6 +1029,7 @@ function renderOverview() {
   renderCategoryBars(items, acts, started);
   renderPeopleSummary(budgetItems(), acts, started);
   renderPriceChanges(items);
+  renderGoals();
   renderSetAside();
   renderDuePlan(items, acts);
 }
@@ -1662,6 +1788,7 @@ async function main() {
 
   initDialog();
   initPriceEditor();
+  initGoals();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

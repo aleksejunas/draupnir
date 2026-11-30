@@ -491,3 +491,15 @@ input[type="date"] {
   border-radius: 6px; color: var(--text); background: var(--surface-2); }
 .setaside-bar { width: 70px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--blue) 20%, transparent); flex: none; }
 .setaside-bar div { height: 100%; border-radius: 4px; background: var(--blue); }
+
+/* ---- Savings goals ---- */
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+.small-btn { padding: 5px 10px; font-size: 13px; }
+.goal-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 10px;
+  margin-bottom: 6px; border-radius: 6px; background: var(--surface-2); border-left: 4px solid var(--good); }
+.goal-main { text-align: left; background: none; color: var(--text); padding: 0; min-width: 0; }
+.goal-track { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--good) 18%, transparent); }
+.goal-track div { height: 100%; border-radius: 5px; background: var(--good); }
+.goal-row.behind { border-left-color: var(--orange); }
+.goal-row.done { border-left-color: var(--violet); }
