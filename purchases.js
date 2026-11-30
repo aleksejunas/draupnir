@@ -2,10 +2,19 @@
 // time, by hand or from a receipt (receipt.js). The purchases of an item in a
 // month sum up to its actual amount (see Store.actualsFor).
 
-// Expense items a purchase can count towards: monthly ones paid by hand
-function purchaseItems() {
+// Monthly expense items, the base for what a purchase can go on
+function monthlyExpenseItems() {
   return Store.items().filter((it) => it.kind === "expense" && !it.interval_days && !it.once_date
     && (it.frequency || 1) === 1 && !isHiddenPrivate(it) && !isArchived(it));
+}
+
+// Items a purchase in a shop counts towards: everyday spending such as food,
+// not bills. A bill has a due date, is paid by direct debit or eFaktura, or is
+// a subscription. Items that already have purchases (last 90 days) stay.
+function purchaseItems() {
+  const recent = new Set(Store.purchases({ after: addDays(isoDate(new Date()), -90) }).map((p) => p.item_id));
+  return monthlyExpenseItems().filter((it) => recent.has(it.id) || (it.type === "variable" && !it.due_day
+    && it.pay_method !== "autotrekk" && it.pay_method !== "efaktura" && !isSubscriptionCategory(it.category)));
 }
 
 // Most used in the last 90 days first, then variable items, then by name
@@ -83,7 +92,9 @@ function purchaseTotal() {
 }
 
 function renderPurchaseDialog() {
-  const items = purchaseItemsRanked();
+  const ranked = purchaseItemsRanked();
+  const extra = monthlyExpenseItems().filter((it) => purchase.parts.some((p) => p.item_id === it.id) && !ranked.some((r) => r.id === it.id));
+  const items = [...ranked, ...extra];
   const byId = new Map(items.map((it) => [it.id, it]));
   const single = purchase.parts.length === 1;
 
@@ -161,7 +172,7 @@ function renderPurchaseDialog() {
           "aria-checked": String(it.id === part.item_id), text: it.name,
           onclick: () => { part.item_id = it.id; purchase.touchedItem = true; renderPurchaseDialog(); },
         })),
-        items.length > top.length ? itemSelectAsMore(part, items, top) : null),
+        items.length > top.length || monthlyExpenseItems().length > items.length ? itemSelectAsMore(part, items, top) : null),
       ...[linesList(part)].filter(Boolean));
   } else {
     box.replaceChildren(...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
@@ -189,7 +200,14 @@ function itemSelectAsMore(part, items, top) {
   const rest = items.filter((it) => !top.includes(it));
   const sel = el("select", { class: "chip-more", "aria-label": "Andre poster",
     onchange: (e) => { if (e.target.value) { part.item_id = e.target.value; purchase.touchedItem = true; renderPurchaseDialog(); } } },
-  el("option", { value: "", text: "Flere …" }), ...rest.map((it) => el("option", { value: it.id, text: it.name })));
+  el("option", { value: "", text: "Flere …" }), ...rest.map((it) => el("option", { value: it.id, text: it.name })),
+  // Bills and the like, for the odd case (e.g. a bill paid in a shop)
+  ...(() => {
+    const ids = new Set(items.map((it) => it.id));
+    const others = monthlyExpenseItems().filter((it) => !ids.has(it.id)).sort((a, b) => a.name.localeCompare(b.name, "nb"));
+    return others.length ? [el("optgroup", { label: "Regninger og andre poster" },
+      ...others.map((it) => el("option", { value: it.id, text: it.name })))] : [];
+  })());
   return sel;
 }
 
