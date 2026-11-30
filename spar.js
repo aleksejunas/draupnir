@@ -371,11 +371,14 @@ const FEATURES = [
   ["celebrate", "Feiringer", "Konfetti når du når noe."],
   ["monthclose", "Månedsavslutning", "En kort sjekkliste i starten av måneden."],
   ["findmoney", "Finn penger", "Abonnementer, prisøkninger og poster over budsjett."],
+  ["treats", "Kos og småkjøp", "Hva som går til godteri, snacks, brus og lignende, fra kvitteringene."],
 ];
+const FEATURES_OFF_BY_DEFAULT = new Set();
 
 function featureOn(key) {
   if (key === "prizes" && !featureOn("points")) return false;
-  return Store.setting("features")?.[key] !== false;
+  const v = Store.setting("features")?.[key];
+  return v === undefined ? !FEATURES_OFF_BY_DEFAULT.has(key) : v !== false;
 }
 
 function renderFeatureSettings() {
@@ -383,7 +386,7 @@ function renderFeatureSettings() {
   if (!box) return;
   const current = Store.setting("features") || {};
   box.replaceChildren(...FEATURES.map(([key, name, hint]) => el("label", { class: "feature-row" },
-    el("input", { type: "checkbox", checked: current[key] !== false || null, "data-feature": key,
+    el("input", { type: "checkbox", checked: featureOn(key) || null, "data-feature": key,
       onchange: (e) => {
         Store.setSetting("features", { ...(Store.setting("features") || {}), [key]: e.target.checked }, `${e.target.checked ? "Slo på" : "Slo av"} ${name.toLowerCase()}`);
         render();
@@ -832,6 +835,65 @@ function finishMonth(ym, s, save, treat, goalId) {
 
 document.getElementById("addPrizeBtn").addEventListener("click", () => { prizeForm = {}; renderPrizes(); document.getElementById("prizeName")?.focus(); });
 
+// ---- Treats: tagged receipt lines ----
+
+// Tagged lines from receipts dated after `after`: [{ date, ym, tag, text, amount }]
+function treatLines(after) {
+  const out = [];
+  for (const p of Store.purchases({ after })) {
+    if (!p.lines) continue;
+    for (const l of JSON.parse(p.lines)) {
+      if (l.tag && LINE_TAGS[l.tag]) out.push({ date: p.date, ym: p.ym, tag: l.tag, text: l.text, amount: l.amount });
+    }
+  }
+  return out;
+}
+
+// Receipts read before lines were tagged
+function untaggedReceipts() {
+  return new Set(Store.purchases().filter((p) => p.lines && JSON.parse(p.lines).some((l) => !("tag" in l)))
+    .map((p) => p.receipt_id)).size;
+}
+
+const sumOf = (list) => Math.round(list.reduce((n, l) => n + l.amount, 0));
+
+function renderTreats() {
+  const card = document.getElementById("treatCard");
+  card.hidden = !featureOn("treats");
+  if (card.hidden) return;
+  const ym = todayYm();
+  const lines = treatLines(`${shiftYm(ym, -3)}-00`);
+  const now = lines.filter((l) => l.ym === ym);
+  const total = sumOf(now);
+  const byTag = Object.keys(LINE_TAGS).map((tag) => ({ tag, sum: sumOf(now.filter((l) => l.tag === tag)) })).filter((t) => t.sum > 0)
+    .sort((a, b) => b.sum - a.sum);
+  const earlier = [1, 2, 3].map((n) => shiftYm(ym, -n)).filter((m) => Store.purchases({ ym: m }).some((p) => p.lines));
+  const avg = earlier.length ? Math.round(sumOf(lines.filter((l) => earlier.includes(l.ym))) / earlier.length) : null;
+  const since = addDays(isoDate(new Date()), -90);
+  const top = [...groupBy(lines.filter((l) => l.date > since), (l) => lineKey(l.text))]
+    .map(([, ls]) => ({ text: ls[0].text, count: ls.length, sum: sumOf(ls) }))
+    .filter((t) => t.count > 1).sort((a, b) => b.sum - a.sum).slice(0, 5);
+  const max = Math.max(1, ...byTag.map((t) => t.sum));
+  const untagged = untaggedReceipts();
+  const monthName = MONTH_NAMES[Number(ym.slice(5)) - 1];
+  document.getElementById("treatBox").replaceChildren(...[
+    lines.length || now.length
+      ? el("p", { class: "treat-big" }, el("strong", { text: kr(total) }), ` på kos og småkjøp i ${monthName}`)
+      : el("p", { class: "muted small", text: "Ta bilde av kvitteringene, så ser du her hvor mye som går til godteri, snacks, brus og lignende." }),
+    avg !== null ? el("p", { class: "muted small", text: `I snitt ${kr(avg)} i måneden de siste ${earlier.length === 1 ? "måneden" : `${earlier.length} månedene`}.` }) : null,
+    byTag.length ? el("div", { class: "treat-tags" }, ...byTag.map((t) => el("div", { class: "treat-row" },
+      el("span", { class: "treat-name", text: LINE_TAGS[t.tag] }),
+      el("span", { class: "treat-bar" }, el("span", { style: `width:${Math.round((t.sum / max) * 100)}%` })),
+      el("span", { class: "treat-amt", text: kr(t.sum) })))) : null,
+    top.length ? el("details", { class: "badges" },
+      el("summary", { text: "Går igjen de siste 90 dagene" }),
+      ...top.map((t) => el("div", { class: "treat-top" },
+        el("span", { text: t.text }), el("span", { class: "muted", text: `${t.count} ganger · ${kr(t.sum)}` })))) : null,
+    untagged ? el("p", { class: "muted small treat-untagged", text: `${untagged} ${untagged === 1 ? "kvittering" : "kvitteringer"} fra før varene ble merket er ikke med.` }) : null,
+    el("p", { class: "muted small", text: "Bare kvitteringer du har tatt bilde av eller delt er med. Merkene endrer ikke budsjettet." }),
+  ].filter(Boolean));
+}
+
 function renderSpar() {
   renderPoints();
   renderMonthClose();
@@ -841,5 +903,6 @@ function renderSpar() {
   if (featureOn("micro")) renderMicro();
   renderGoals();
   renderPrizes();
+  renderTreats();
   renderFindMoney();
 }
