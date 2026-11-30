@@ -1205,6 +1205,10 @@ function reminders() {
   for (const p of paymentsBetween(items.filter((it) => it.once_date), addDays(today, 3), addDays(today, 8))) {
     out.push({ kind: "once", it: p.it, text: `${p.it.name} ${p.it.kind === "income" ? "kommer" : "trekkes"} ${relDay(p.date, today)}`, amount: kr(p.amount) });
   }
+  if (receiptQueueCount) {
+    out.push({ kind: "receipt", receipt: true,
+      text: `${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering venter" : "kvitteringer venter"} på godkjenning` });
+  }
   for (const a of spendingAccounts().filter(accountVisible)) {
     const b = Store.setting(`balance:${a.id}`);
     if (b && daysBetween(b.date, today) > 3) {
@@ -1224,6 +1228,7 @@ function renderSoon() {
   document.getElementById("soonList").replaceChildren(...list.map((r, i) => el("button", {
     type: "button", class: `soon-row is-${r.kind}`, "data-nav": `soon:${i}`,
     onclick: () => {
+      if (r.receipt) { openNextQueuedReceipt(); return; }
       if (r.focus) {
         const input = document.querySelector(`#missingList [data-focus-key^="missing:${CSS.escape(r.it.id)}"]`);
         if (input) { input.scrollIntoView({ block: "center" }); input.focus(); return; }

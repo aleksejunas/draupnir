@@ -1,4 +1,6 @@
-const CACHE_NAME = "draupnir-v28";
+importScripts("./receiptqueue.js");
+
+const CACHE_NAME = "draupnir-v29";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,6 +15,7 @@ const APP_SHELL = [
   "./bankimport.js",
   "./purchases.js",
   "./receipt.js",
+  "./receiptqueue.js",
   "./vendor/anthropic-sdk.mjs",
   "./app.js",
   "./manifest.json",
@@ -49,6 +52,10 @@ self.addEventListener("activate", (event) => {
 // never mixed from different versions. The cache is used offline or when the
 // network takes more than 3 seconds.
 self.addEventListener("fetch", (event) => {
+  if (event.request.method === "POST" && new URL(event.request.url).pathname.endsWith("/share-receipt")) {
+    event.respondWith(shareReceipt(event.request));
+    return;
+  }
   if (event.request.method !== "GET") return;
   // Never cache other origins (e.g. Dropbox)
   if (new URL(event.request.url).origin !== self.location.origin) return;
@@ -69,3 +76,17 @@ self.addEventListener("fetch", (event) => {
     }),
   );
 });
+
+// Del → Draupnir on Android: the shared images go into the receipt queue, and
+// the app opens and takes them from there
+async function shareReceipt(request) {
+  try {
+    const form = await request.formData();
+    for (const file of form.getAll("receipt")) {
+      if (file instanceof Blob && file.type.startsWith("image/")) await ReceiptQueue.add(file, file.name || "");
+    }
+  } catch (e) {
+    console.error("share-receipt", e);
+  }
+  return Response.redirect(new URL("./index.html?kvittering=delt", self.registration.scope).href, 303);
+}

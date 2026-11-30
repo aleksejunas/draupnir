@@ -236,12 +236,13 @@ function receiptDate(text) {
 let receiptRun = 0; // a newer photo cancels an older reading
 let lastPhotoUrl = null;
 
-async function startReceipt(file) {
+// queueId: the image came from the receipt queue, and leaves it when saved
+async function startReceipt(file, queueId = null) {
   if (!file) return;
   const run = ++receiptRun;
   if (lastPhotoUrl) URL.revokeObjectURL(lastPhotoUrl);
   const photoUrl = lastPhotoUrl = URL.createObjectURL(file);
-  openPurchaseDialog(null, { purchase: { source: "receipt", photoUrl, status: receiptApiKey() ? "reading" : "nokey" } });
+  openPurchaseDialog(null, { purchase: { source: "receipt", photoUrl, queueId, status: receiptApiKey() ? "reading" : "nokey" } });
   const current = purchase;
   try {
     const image = await prepareReceiptImage(file);
@@ -281,7 +282,17 @@ async function readIntoPurchase(current, run) {
 function renderReceiptPhoto() {
   const box = document.getElementById("pPhoto");
   const p = purchase;
-  box.hidden = !p.photoUrl;
+  box.hidden = !p.photoUrl && p.status !== "pick";
+  purchaseDialog.classList.remove("reading");
+  if (p.status === "pick") {
+    // Opened from the home-screen shortcut: the camera needs a tap to start
+    box.replaceChildren(el("div", { class: "receipt-pick" },
+      el("button", { type: "button", class: "btn-primary", text: "Ta bilde av kvitteringen",
+        onclick: () => document.getElementById("receiptCamera").click() }),
+      el("button", { type: "button", class: "btn-ghost", text: "Fra bilder",
+        onclick: () => document.getElementById("receiptGallery").click() })));
+    return;
+  }
   if (!p.photoUrl) { box.replaceChildren(); return; }
   const reading = p.status === "reading";
   const status = {
@@ -300,9 +311,60 @@ function renderReceiptPhoto() {
           p.status = "error";
           p.error = e instanceof ReceiptError ? e.message : "Bildet kunne ikke leses. Før kjøpet for hånd.";
           renderPurchaseDialog();
-        }) }) : null));
+        }) }) : null,
+      p.queueId && !p.editing ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Forkast bildet",
+        onclick: () => discardQueued(p) }) : null));
   purchaseDialog.classList.toggle("reading", reading);
   document.getElementById("pSave").disabled = reading;
+}
+
+// ---- The queue: shared images waiting to be read and approved ----
+
+let receiptQueueCount = 0;
+
+async function refreshReceiptQueue() {
+  try {
+    const n = await ReceiptQueue.count();
+    if (n !== receiptQueueCount) {
+      receiptQueueCount = n;
+      if (currentTab === "overview") renderSoon();
+    }
+  } catch { /* IndexedDB unavailable: no queue */ }
+  return receiptQueueCount;
+}
+
+async function openNextQueuedReceipt() {
+  if (purchaseDialog.open) return;
+  const [next] = await ReceiptQueue.all().catch(() => []);
+  if (next) startReceipt(next.blob, next.id);
+}
+
+async function discardQueued(p) {
+  await ReceiptQueue.remove(p.queueId).catch(() => {});
+  purchase = null;
+  purchaseDialog.close();
+  await refreshReceiptQueue();
+  if (receiptQueueCount) showToast(`${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering" : "kvitteringer"} venter fortsatt`);
+}
+
+// Called by savePurchase. A queued image is done, and the next one is opened
+async function afterPurchaseSaved(saved) {
+  if (!saved.queueId) return;
+  await ReceiptQueue.remove(saved.queueId).catch(() => {});
+  if (await refreshReceiptQueue()) setTimeout(openNextQueuedReceipt, 400);
+}
+
+// The app opened from the share sheet (?kvittering=delt) or a home-screen
+// shortcut (?kvittering=kamera / manuell)
+function handleReceiptLaunch() {
+  const params = new URLSearchParams(location.search);
+  const how = params.get("kvittering");
+  if (!how) return;
+  params.delete("kvittering");
+  history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
+  if (how === "delt") openNextQueuedReceipt();
+  else if (how === "kamera") openPurchaseDialog(null, { purchase: { status: "pick" } });
+  else if (how === "manuell") openPurchaseDialog();
 }
 
 // ---- Settings ----
@@ -368,4 +430,7 @@ function initReceipts() {
     renderReceiptSettings();
   });
   renderReceiptSettings();
+  refreshReceiptQueue();
+  setTimeout(handleReceiptLaunch, 0); // after the first render
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshReceiptQueue(); });
 }
