@@ -795,3 +795,5 @@ input[type="date"] {
 .close-split input { flex: 1; }
 .soon-row.is-close .soon-dot { background: var(--violet); }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 1000; }
+.import-micro { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: var(--surface-2); }
+.import-micro p { margin: 0; flex: 1 1 220px; }

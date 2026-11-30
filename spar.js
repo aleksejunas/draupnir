@@ -216,8 +216,64 @@ function microNeed(accountId, today, until) {
 // A bank transaction that is the micro-saving transfer itself
 function isMicroSaveTx(tx) {
   if (tx.amount >= 0) return false;
-  const to = microSettings()?.to?.trim();
-  return /mikrospar/i.test(tx.text) || (!!to && tx.text.toLowerCase().includes(to.toLowerCase()));
+  const to = Store.setting("microsave")?.to?.trim();
+  return /mikrospar|sm[åa]spar/i.test(tx.text) || (!!to && tx.text.toLowerCase().includes(to.toLowerCase()));
+}
+
+// What the bank's micro-saving looks like in a statement: the amount per card
+// purchase is the greatest common divisor of the transfers (one transfer per
+// purchase, or one per day), the largest day hints at the daily cap.
+function detectMicroSave(txs) {
+  const amounts = txs.map((t) => Math.round(-t.amount)).filter((a) => a > 0);
+  if (amounts.length < 3) return null;
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  let per = amounts.reduce(gcd);
+  if (per < 2) { // odd amounts: the most common one
+    const counts = new Map();
+    for (const a of amounts) counts.set(a, (counts.get(a) || 0) + 1);
+    per = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  }
+  const byDay = new Map();
+  for (const t of txs) byDay.set(t.date, (byDay.get(t.date) || 0) - Math.round(t.amount));
+  const days = [...byDay.values()];
+  const maxDay = Math.max(...days);
+  // A cap shows as the same top amount on several days
+  const capped = days.filter((d) => d === maxDay).length >= 2 && maxDay > per;
+  return { per, count: txs.length, total: amounts.reduce((n, a) => n + a, 0), maxDay, capped };
+}
+
+// Note at the top of the bank import when the statement has micro-saving
+let microJustSet = false; // the note offers undo (a toast would sit behind the dialog)
+
+function microImportNote(rows) {
+  const found = detectMicroSave(rows.map((r) => r.tx));
+  if (!found) return null;
+  const m = Store.setting("microsave");
+  const on = m && m.per > 0 && featureOn("micro");
+  const capText = found.capped ? `taket ser ut til å være ${kr(found.maxDay)} per dag` : `høyeste dag ${kr(found.maxDay)}`;
+  const text = `Mikrosparing i utskriften: ${kr(found.per)} per kortkjøp (${found.count} overføringer, ${kr(found.total)} i alt, ${capText}).`;
+  const max = found.capped ? found.maxDay : (m?.max || 200);
+  if (on && m.per === found.per && (!found.capped || m.max === found.maxDay)) {
+    return el("div", { class: "import-micro" },
+      el("p", { class: "muted small", text: `${text} ${microJustSet ? "Mikrosparingen er satt opp." : "Det stemmer med oppsettet."}` }),
+      microJustSet ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Angre",
+        onclick: () => { microJustSet = false; undoSteps(1); renderBankImport(); } }) : null);
+  }
+  const apply = () => {
+    const today = isoDate(new Date());
+    const label = "Mikrosparing fra kontoutskriften";
+    Store.batch(label, () => {
+      if (!featureOn("micro")) Store.setSetting("features", { ...(Store.setting("features") || {}), micro: true }, label);
+      Store.setSetting("microsave", { to: "SMÅSPARING", since: today, ...(m || {}), per: found.per, max }, label);
+    });
+    microJustSet = true;
+    renderBankImport();
+  };
+  return el("div", { class: "import-micro" },
+    el("p", { class: "small", text: on
+      ? `${text} Appen regner med ${kr(m.per)} per kjøp og maks ${kr(m.max)} per dag.`
+      : `${text}${found.capped ? "" : " Taket per dag synes ikke i utskriften, så appen bruker 200 kr til du endrer det under Spar."}` }),
+    el("button", { type: "button", class: "btn-primary small-btn", text: on ? "Oppdater oppsettet" : "Sett opp mikrosparing", onclick: apply }));
 }
 
 let microEditing = false;

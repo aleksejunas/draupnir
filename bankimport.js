@@ -202,6 +202,7 @@ async function openBankImport(file) {
   const items = Store.items();
   const rules = Store.importRules();
   const used = new Set();
+  if (typeof microJustSet !== "undefined") microJustSet = false;
   importRows = txs.map((tx) => {
     if (typeof isMicroSaveTx === "function" && isMicroSaveTx(tx)) return { tx, micro: true, logged: null, itemId: "" };
     const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
@@ -236,6 +237,7 @@ function renderBankImport() {
     `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
     "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
   document.getElementById("importList").replaceChildren(...[
+    micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
     el("div", { class: "price-head" }, el("span", { text: "Foreslått" }), el("span", { text: String(matched.length) })),
     ...(matched.length ? matched.map(row) : [el("p", { class: "muted small", text: "Ingen forslag ennå – appen lærer når du velger poster." })]),
     rest.length ? el("details", { class: "import-rest" },
