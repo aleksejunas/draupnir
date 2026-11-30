@@ -809,3 +809,8 @@ input[type="date"] {
 .treat-bar span { display: block; height: 100%; background: var(--violet); }
 .treat-amt { white-space: nowrap; font-weight: 650; }
 .treat-top { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 13px; }
+.treat-limit { margin: 8px 0 12px; }
+.treat-limit .bar { height: 10px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.treat-limit .bar span { display: block; height: 100%; background: var(--violet); }
+.treat-limit.over .bar span { background: var(--orange); }
+.treat-limit .buffer-row { margin-top: 8px; padding-top: 0; border-top: 0; }
