@@ -367,8 +367,8 @@
             <select id="fDueMonth"></select>
           </div>
         </div>
-        <div class="price-section" id="priceSection" hidden>
-          <h3 id="priceTitle">Prisendringer</h3>
+        <details class="price-section" id="priceSection" hidden>
+          <summary><h3 id="priceTitle">Prisendringer</h3><span class="price-summary" id="priceSummary"></span></summary>
           <p class="muted small" id="priceIntro">Fikk du varsel om ny pris? Legg den inn her. Budsjettet bruker den nye prisen fra og med den måneden.</p>
           <div id="priceHistory"></div>
           <div class="row price-add">
@@ -377,7 +377,7 @@
             <input type="text" id="pcAmount" inputmode="numeric" placeholder="Ny pris" aria-label="Ny pris" autocomplete="off" />
             <button type="button" class="btn-ghost" id="pcAddBtn">Legg til</button>
           </div>
-        </div>
+        </details>
         <div class="dialog-actions">
           <button type="button" class="btn-danger" id="deleteItemBtn">Slett</button>
           <span class="spacer"></span>

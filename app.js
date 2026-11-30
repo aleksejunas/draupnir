@@ -546,6 +546,11 @@ function renderPriceEditor() {
     previous = c.amount;
   }
   document.getElementById("priceHistory").replaceChildren(...rows);
+  // Shown on the folded heading: how many changes, and the next one
+  const next = nextPriceChange(item);
+  document.getElementById("priceSummary").textContent = !changes.length ? ""
+    : [`${changes.length} ${changes.length === 1 ? "endring" : "endringer"}`,
+      next ? `${kr(next.amount)} fra ${monthShort(next.from_ym)}` : ""].filter(Boolean).join(" · ");
 }
 
 function initPriceEditor() {
@@ -1876,6 +1881,7 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fDueMonth").value = String(v.due_month || new Date().getMonth() + 1);
   document.getElementById("deleteItemBtn").hidden = !item;
   resetPriceForm();
+  document.getElementById("priceSection").open = false; // folded until needed
   renderPriceEditor();
   updateDialogHints();
   dialog.showModal();
