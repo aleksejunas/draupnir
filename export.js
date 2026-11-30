@@ -20,7 +20,8 @@ function downloadBlob(blob, filename) {
 }
 
 function buildCsv(year) {
-  const items = budgetItems();
+  // One-offs only in their own year
+  const items = budgetItems().filter((it) => !it.once_date || it.once_date.startsWith(String(year)));
   const months = CSV_MONTHS.map((_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
   const acts = months.map((ym) => Store.actualsFor(ym));
   const freqName = { 1: "Måned", 3: "Kvartal", 12: "År" };
@@ -40,7 +41,8 @@ function buildCsv(year) {
       personName(it.person_id),
       it.category, it.subcategory, it.name,
       it.type === "fixed" ? "Fast" : "Variabel",
-      it.interval_days ? (it.interval_days === 14 ? "Annenhver uke" : "Hver uke") : freqName[it.frequency] || it.frequency,
+      it.once_date ? "Én gang"
+        : it.interval_days ? (it.interval_days === 14 ? "Annenhver uke" : "Hver uke") : freqName[it.frequency] || it.frequency,
       dueLabel(it).replace(/^(trekkes|utbetales) /, ""),
       amountAt(it, todayYm()), monthly(it),
       ...values,

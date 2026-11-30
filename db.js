@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS items(
   due_month INTEGER,             -- 1-12: month of the (first) payment for quarterly/yearly
   interval_days INTEGER,         -- 7 or 14: paid weekly/every other week instead of monthly
   anchor_date TEXT,              -- 'YYYY-MM-DD': one known payment date for interval_days
+  once_date TEXT,                -- 'YYYY-MM-DD': a one-off payment on this date only
+  end_ym TEXT,                   -- 'YYYY-MM': last month (cancelled subscriptions etc.)
+  review INTEGER NOT NULL DEFAULT 0,     -- 1 = ask now and then if it's still in use
+  reviewed_at TEXT,              -- 'YYYY-MM-DD' of the last "yes, still using it"
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -54,7 +58,8 @@ INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 const SYNCED_TABLES = {
   items: ["id", "kind", "name", "category", "subcategory", "type",
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
-    "interval_days", "anchor_date", "updated_at", "deleted"],
+    "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
+    "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -73,6 +78,10 @@ function ensureSchema(db) {
     due_month: "INTEGER",
     interval_days: "INTEGER",
     anchor_date: "TEXT",
+    once_date: "TEXT",
+    end_ym: "TEXT",
+    review: "INTEGER NOT NULL DEFAULT 0",
+    reviewed_at: "TEXT",
   };
   for (const [col, type] of Object.entries(added)) {
     if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
@@ -357,23 +366,29 @@ const Store = {
     const exists = item.id && this.item(item.id);
     const id = item.id || crypto.randomUUID();
     this.remember(exists ? `Endret «${item.name.trim()}»` : `Ny post «${item.name.trim()}»`, [["items", id]]);
-    item = { ...item, id };
+    // Fields the caller leaves out keep their stored value
+    item = { ...(exists || {}), ...item, id };
+    const once = !item.interval_days && item.once_date ? item.once_date : null;
     const row = {
-      id: item.id || crypto.randomUUID(),
+      id,
       kind: item.kind,
       name: item.name.trim(),
       category: (item.category || "").trim(),
       subcategory: (item.subcategory || "").trim(),
       type: item.type,
-      frequency: item.frequency || 1,
       amount: item.amount || 0,
       sort: item.sort || 0,
       person_id: item.person_id || null,
       private: item.person_id && item.private ? 1 : 0,
-      due_day: item.interval_days ? null : item.due_day || null,
-      due_month: item.frequency > 1 && !item.interval_days ? item.due_month || null : null,
+      due_day: item.interval_days || once ? null : item.due_day || null,
+      due_month: item.frequency > 1 && !item.interval_days && !once ? item.due_month || null : null,
       interval_days: item.interval_days || null,
       anchor_date: item.interval_days ? item.anchor_date || null : null,
+      once_date: once,
+      frequency: once ? 1 : item.frequency || 1,
+      end_ym: item.end_ym || null,
+      review: item.review ? 1 : 0,
+      reviewed_at: item.reviewed_at || null,
       updated_at: this.stamp(),
       deleted: 0,
     };

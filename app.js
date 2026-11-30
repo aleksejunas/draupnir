@@ -6,6 +6,7 @@ const FREQ_LABEL = { 1: "hver måned", 3: "hvert kvartal", 12: "hvert år" };
 const WEEKDAYS = ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"];
 
 function freqLabel(item) {
+  if (item.once_date) return "én gang";
   if (item.interval_days === 7) return "hver uke";
   if (item.interval_days === 14) return "annenhver uke";
   return FREQ_LABEL[item.frequency] || "";
@@ -72,6 +73,7 @@ function nextPriceChange(item, ym = todayYm()) {
 // actually fall in that month (a biweekly income has 2 or 3)
 function monthly(item, ym = todayYm()) {
   if (item.members) return item.members.reduce((s, m) => s + monthly(m, ym), 0);
+  if (!activeIn(item, ym)) return 0;
   if (item.interval_days) {
     if (!item.anchor_date) return averageMonthly(item);
     return amountAt(item, ym) * paymentDays(item, ym).length;
@@ -80,8 +82,22 @@ function monthly(item, ym = todayYm()) {
 }
 // Typical month, for overviews that aren't about one specific month
 function averageMonthly(item, ym = todayYm()) {
+  if (item.once_date) return 0;
   if (!item.interval_days || item.members) return monthly(item, ym);
+  if (!activeIn(item, ym)) return 0;
   return Math.round((amountAt(item, ym) * 365.25) / item.interval_days / 12);
+}
+
+// Does the item count in this month? One-offs only in their own month, and
+// nothing after the last month of a cancelled item
+function activeIn(item, ym) {
+  if (item.members) return true;
+  if (item.end_ym && ym > item.end_ym) return false;
+  if (item.once_date) return item.once_date.slice(0, 7) === ym;
+  return true;
+}
+function monthItems(ym) {
+  return filteredItems().filter((it) => activeIn(it, ym));
 }
 
 // Days of the month an interval item is paid, counted from its anchor date
@@ -162,6 +178,8 @@ function daysInMonth(ym) {
 // Paid this month? Monthly items always; quarterly/yearly by due_month
 // (null when that month isn't set)
 function paidInMonth(item, ym) {
+  if (!activeIn(item, ym)) return false;
+  if (item.once_date) return true;
   if (item.interval_days) return item.anchor_date ? paymentDays(item, ym).length > 0 : null;
   const f = item.frequency || 1;
   if (f === 1) return true;
@@ -172,6 +190,8 @@ function dueDayIn(item, ym) {
   return Math.min(item.due_day, daysInMonth(ym));
 }
 function dueLabel(item) {
+  const verb = item.kind === "income" ? "utbetales" : "trekkes"; // money in vs. out
+  if (item.once_date) return `${verb} ${Number(item.once_date.slice(8))}. ${monthShort(item.once_date.slice(0, 7))}`;
   if (item.interval_days && item.anchor_date) {
     const weekday = WEEKDAYS[new Date(`${item.anchor_date}T12:00:00`).getDay()];
     return `${item.interval_days === 14 ? "annenhver" : "hver"} ${weekday}`;
@@ -179,14 +199,34 @@ function dueLabel(item) {
   if (!item.due_day) return "";
   const day = item.due_day >= 31 ? "siste dag" : `${item.due_day}.`;
   const f = item.frequency || 1;
-  // Money is drawn for expenses but paid out for income
-  const verb = item.kind === "income" ? "utbetales" : "trekkes";
   if (f === 1 || !item.due_month) return `${verb} ${day}`;
   const months = [];
   for (let m = item.due_month; months.length < 12 / f; m = ((m - 1 + f) % 12) + 1) {
     months.push(MONTH_NAMES[m - 1].slice(0, 3));
   }
   return `${verb} ${day} ${months.join("/")}`;
+}
+
+// Payments of one item in a month: [{ day, amount, estimate }]. Uses the
+// entered amount when there is one; estimate = variable and not entered yet.
+// Items without a date give [] (see paidInMonth for whether they're paid).
+function occurrencesInMonth(it, ym, acts) {
+  if (it.members || !activeIn(it, ym)) return [];
+  if (it.interval_days) {
+    const entered = acts.payments.get(it.id);
+    return paymentDays(it, ym).map((day) => {
+      const v = entered?.get(day);
+      const has = v !== undefined && v !== null;
+      return { day, amount: has ? v : amountAt(it, ym), estimate: it.type === "variable" && !has };
+    });
+  }
+  let day;
+  if (it.once_date) day = Number(it.once_date.slice(8));
+  else if (it.due_day && paidInMonth(it, ym)) day = dueDayIn(it, ym);
+  else return [];
+  // Cash flow: the full payment in its month; the entered amount if there is one
+  const entered = (it.frequency || 1) === 1 && acts.has(it.id) ? acts.get(it.id) : null;
+  return [{ day, amount: entered ?? amountAt(it, ym), estimate: it.type === "variable" && entered === null }];
 }
 
 // "3 utbetalinger: 2., 16. og 30."
@@ -551,26 +591,9 @@ function renderDuePlan(items, acts) {
   const dated = [];
   const undated = [];
   for (const it of items) {
-    const paid = paidInMonth(it, viewYm);
-    if (paid === false) continue;
-    if (it.interval_days && paid) {
-      const entered = acts.payments.get(it.id);
-      for (const day of paymentDays(it, viewYm)) {
-        const v = entered?.get(day);
-        const has = v !== undefined && v !== null;
-        dated.push({ it, day, amount: has ? v : amountAt(it, viewYm), estimate: it.type === "variable" && !has });
-      }
-      continue;
-    }
-    if (!it.due_day || paid === null) {
-      undated.push(it);
-      continue;
-    }
-    // Cash flow: the full payment in its month; entered amount if there is one
-    const entered = (it.frequency || 1) === 1 && acts.has(it.id) ? acts.get(it.id) : null;
-    const estimate = it.type === "variable" && entered === null;
-    const amount = entered ?? amountAt(it, viewYm);
-    dated.push({ it, day: dueDayIn(it, viewYm), amount, estimate });
+    const occ = occurrencesInMonth(it, viewYm, acts);
+    if (occ.length) dated.push(...occ.map((o) => ({ it, ...o })));
+    else if (paidInMonth(it, viewYm) !== false) undated.push(it);
   }
   dated.sort((a, b) => a.day - b.day || (a.it.kind === "income" ? -1 : 1));
 
@@ -606,7 +629,7 @@ function renderDuePlan(items, acts) {
       el("span", { class: "due-day", text: `${d.day}.` }),
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: d.it.name }),
-        el("div", { class: "row-meta", text: [d.it.category, d.it.interval_days || (d.it.frequency || 1) > 1 ? freqLabel(d.it) : ""].filter(Boolean).join(" · ") })),
+        el("div", { class: "row-meta", text: [d.it.category, d.it.interval_days || d.it.once_date || (d.it.frequency || 1) > 1 ? freqLabel(d.it) : ""].filter(Boolean).join(" · ") })),
       el("div", { class: "due-amounts" },
         el("div", { class: "due-amount", text: `${d.estimate ? "≈ " : ""}${income ? "+" : "−"}${kr(d.amount)}` }),
         el("div", { class: "due-balance", title: "Inn minus ut hittil i måneden", text: `hittil ${kr(balance)}` }))));
@@ -622,7 +645,7 @@ function renderDuePlan(items, acts) {
 // ---- Overview ----
 
 function renderOverview() {
-  const items = filteredItems();
+  const items = monthItems(viewYm);
   const acts = Store.actualsFor(viewYm);
   const started = monthStarted(viewYm);
   const t = totals(items, acts, viewYm);
@@ -782,7 +805,7 @@ function rerenderKeepingFocus() {
 
 function renderMonth() {
   const box = document.getElementById("monthList");
-  const items = filteredItems();
+  const items = monthItems(viewYm);
   if (!items.length) {
     box.replaceChildren(el("div", { class: "card muted", text: "Ingen poster ennå. Legg dem til under «Poster»." }));
     return;
@@ -891,7 +914,9 @@ function renderItems() {
   renderPeopleSettings();
   renderHistory();
   document.getElementById("emptyState").hidden = Store.items().length > 0;
-  const items = filteredItems();
+  const all = filteredItems();
+  const archived = all.filter(isArchived);
+  const items = all.filter((it) => !isArchived(it));
   const box = document.getElementById("itemList");
   const parts = [];
   for (const [kind, title] of [["income", "Inntekter"], ["expense", "Utgifter"]]) {
@@ -911,26 +936,47 @@ function renderItems() {
           })),
         ...[...groupBy(catItems, (it) => it.subcategory)].map(([sub, rows]) => [
           sub ? el("div", { class: "sub-head", text: sub }) : null,
-          ...rows.map((it) => el("div", {
-            class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
-          }, el(it.synthetic ? "div" : "button", {
-            type: it.synthetic ? null : "button", class: "item-main",
-            onclick: it.synthetic ? null : () => openItemDialog(it),
-          },
-            el("div", { class: "row-text" },
-              el("div", { class: "row-name", text: it.name }),
-              el("div", { class: "row-meta", text: it.synthetic
-                ? `${it.members.length} private poster`
-                : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it)].filter(Boolean).join(" · ") })),
-            priceBadge(it),
-            privateTag(it),
-            personTag(it),
-            el("div", { class: "row-amount", text: `${it.interval_days ? "≈ " : ""}${kr(averageMonthly(it))}/mnd` })),
-          it.synthetic ? null : moreButton(it))),
+          ...rows.map(itemRow),
         ])));
     }
   }
+  if (archived.length) {
+    parts.push(el("h2", { class: "section-title muted-title", text: "Tidligere" }));
+    parts.push(el("div", { class: "card group-card archive-card", style: "--cat:var(--text-dim)" },
+      el("div", { class: "group-head" },
+        el("h3", { text: "Tidligere engangsposter" }),
+        el("span", { class: "group-sum", text: `${archived.length}` })),
+      ...archived.map(itemRow)));
+  }
   box.replaceChildren(...parts);
+}
+
+// One-offs more than two months back clutter the list; they go to «Tidligere»
+function isArchived(it) {
+  return !!it.once_date && it.once_date.slice(0, 7) < shiftYm(todayYm(), -2);
+}
+
+function itemRow(it) {
+  const amountText = it.once_date
+    ? kr(amountAt(it, it.once_date.slice(0, 7)))
+    : `${it.interval_days ? "≈ " : ""}${kr(averageMonthly(it))}/mnd`;
+  const meta = it.synthetic
+    ? `${it.members.length} private poster`
+    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it)].filter(Boolean).join(" · ");
+  return el("div", {
+    class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
+  }, el(it.synthetic ? "div" : "button", {
+    type: it.synthetic ? null : "button", class: "item-main",
+    onclick: it.synthetic ? null : () => openItemDialog(it),
+  },
+    el("div", { class: "row-text" },
+      el("div", { class: "row-name", text: it.name }),
+      el("div", { class: "row-meta", text: meta })),
+    priceBadge(it),
+    privateTag(it),
+    personTag(it),
+    el("div", { class: "row-amount", text: amountText })),
+  it.synthetic ? null : moreButton(it));
 }
 
 // ---- Item dialog ----
@@ -985,7 +1031,11 @@ function updateDialogHints() {
   const { frequency: freq, interval_days: interval } = readFrequency();
   const anchor = document.getElementById("fAnchor").value;
   const hints = [];
-  if (amount && interval) {
+  const once = readFrequency().once;
+  if (amount && once) {
+    const date = document.getElementById("fAnchor").value;
+    if (date) hints.push(`Bare i ${MONTH_NAMES[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`);
+  } else if (amount && interval) {
     hints.push(`≈ ${kr(Math.round((amount * 365.25) / interval / 12))} per måned i snitt`);
     if (anchor) {
       const ym = todayYm();
@@ -1000,8 +1050,11 @@ function updateDialogHints() {
     if (next) hints.push(`${kr(next.amount)} fra ${monthShort(next.from_ym)}`);
   }
   document.getElementById("perMonthHint").textContent = hints.join(" · ");
-  document.getElementById("dueRow").hidden = !!interval;
-  document.getElementById("anchorField").hidden = !interval;
+  document.getElementById("dueRow").hidden = !!interval || once;
+  document.getElementById("anchorField").hidden = !interval && !once;
+  document.getElementById("anchorLabel").textContent = once
+    ? (kind === "income" ? "Utbetales" : "Trekkes")
+    : "En dato du fikk eller får utbetalt";
   document.getElementById("fAmountLabel").textContent += interval ? " per utbetaling" : "";
   document.getElementById("dueMonthField").hidden = freq === 1;
   const income = kind === "income";
@@ -1014,12 +1067,14 @@ function updateDialogHints() {
   dialog.dataset.type = type;
 }
 
-// The frequency select holds months ("1", "3", "12") or days ("d7", "d14")
+// The frequency select holds months ("1", "3", "12"), days ("d7", "d14")
+// or "once" for a one-off on the date in fAnchor
 function readFrequency() {
   const v = document.getElementById("fFrequency").value;
+  if (v === "once") return { frequency: 1, interval_days: null, once: true };
   return v.startsWith("d")
-    ? { frequency: 1, interval_days: Number(v.slice(1)) }
-    : { frequency: Number(v), interval_days: null };
+    ? { frequency: 1, interval_days: Number(v.slice(1)), once: false }
+    : { frequency: Number(v), interval_days: null, once: false };
 }
 
 function openItemDialog(item, defaults = {}) {
@@ -1034,8 +1089,9 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fCategory").value = v.category || "";
   document.getElementById("fSubcategory").value = v.subcategory || "";
   document.getElementById("fAmount").value = item ? String(item.amount) : "";
-  document.getElementById("fFrequency").value = v.interval_days ? `d${v.interval_days}` : String(v.frequency || 1);
-  document.getElementById("fAnchor").value = v.anchor_date || "";
+  document.getElementById("fFrequency").value = v.once_date ? "once"
+    : v.interval_days ? `d${v.interval_days}` : String(v.frequency || 1);
+  document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
   document.getElementById("fDueDay").value = v.due_day ? String(v.due_day) : "";
   document.getElementById("fDueMonth").value = String(v.due_month || new Date().getMonth() + 1);
@@ -1074,9 +1130,11 @@ function initDialog() {
       alert(name ? "Beløpet må være et tall." : "Posten må ha et navn.");
       return;
     }
-    if (readFrequency().interval_days && !document.getElementById("fAnchor").value) {
+    const freq = readFrequency();
+    const date = document.getElementById("fAnchor").value || null;
+    if ((freq.interval_days || freq.once) && !date) {
       e.preventDefault();
-      alert("Velg én dato du fikk eller får utbetalingen, så regner appen ut resten.");
+      alert(freq.once ? "Velg datoen." : "Velg én dato du fikk eller får utbetalingen, så regner appen ut resten.");
       return;
     }
     const existing = editingId ? Store.item(editingId) : null;
@@ -1087,8 +1145,10 @@ function initDialog() {
       category: document.getElementById("fCategory").value,
       subcategory: document.getElementById("fSubcategory").value,
       type: segValue("typeSeg"),
-      ...readFrequency(),
-      anchor_date: document.getElementById("fAnchor").value || null,
+      frequency: freq.frequency,
+      interval_days: freq.interval_days,
+      anchor_date: freq.interval_days ? date : null,
+      once_date: freq.once ? date : null,
       amount: amount ?? 0,
       sort: existing?.sort || 0,
       person_id: dialogPerson,

@@ -228,6 +228,7 @@ label { font-size: 12px; color: var(--text-dim); }
 /* ---- Month and item lists ---- */
 .section-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--pink); margin: 18px 4px 10px; }
 .section-title.income { color: var(--teal); }
+.section-title.muted-title { color: var(--text-dim); }
 .group-card { border-left: 6px solid var(--cat); padding-top: 12px; }
 .group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .group-head h3 { flex: 1; color: var(--cat); }
