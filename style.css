@@ -477,3 +477,17 @@ input[type="date"] {
 .payday-bills summary::-webkit-details-marker { display: none; }
 .payday-bills summary span:first-child::before { content: "▸ "; }
 .payday-bills[open] summary span:first-child::before { content: "▾ "; }
+
+/* ---- Transfers and set-aside ---- */
+.setaside-group { border-top: 1px solid var(--border); }
+.setaside-group:first-of-type { border-top: 0; }
+.setaside-head { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; cursor: pointer; list-style: none; }
+.setaside-head::-webkit-details-marker { display: none; }
+.setaside-head .name { font-weight: 700; }
+.setaside-head .name::before { content: "▸ "; color: var(--text-dim); }
+.setaside-group[open] .setaside-head .name::before { content: "▾ "; }
+.setaside-head .figures { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; }
+.setaside-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; margin-bottom: 5px;
+  border-radius: 6px; color: var(--text); background: var(--surface-2); }
+.setaside-bar { width: 70px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--blue) 20%, transparent); flex: none; }
+.setaside-bar div { height: 100%; border-radius: 4px; background: var(--blue); }

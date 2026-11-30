@@ -26,6 +26,7 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
 - **Personer:** registrer hvem som har inntektene og betaler utgiftene, og filtrer på dem. Poster uten person regnes som felles.
 - **Igjen til neste utbetaling:** øverst på Oversikt. Du skriver inn saldoen på brukskontoen, og appen trekker fra regningene som går før neste inntekt kommer. Da ser du hva du har igjen til mat og forbruk, og omtrent hvor mye det blir per dag. Er saldoen noen dager gammel, regnes trekk og innbetalinger etter det med.
 - **Kontoer:** har dere egne kontoer til regninger (bil, forsikring, bolig, strøm, et kort til abonnementer), legger du dem inn under *Poster → Kontoer* og velger konto på postene. Regninger på andre kontoer trekkes ikke fra brukskontoen. Har hver av dere sin egen brukskonto, får hver sitt kort, og kortene følger personfilteret.
+- **Overføringer og avsetning:** viser hvor mye som skal overføres til hver regningskonto hver måned. Kvartals- og årsregninger (for eksempel bilforsikringen i januar) får et fast beløp i måneden, og appen viser hvor mye som bør stå på kontoen nå, med en stolpe per regning. Står de store regningene på brukskontoen, vises de som «Store regninger», som du kan spare til på en egen konto. Engangsutgifter fram i tid får «X kr/mnd fram til» datoen.
 - **Oversikt** per måned med:
   - hva som blir til overs,
   - **Mangler beløp** (oransje) for variable poster som strøm og mobil,

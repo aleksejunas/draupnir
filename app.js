@@ -792,6 +792,87 @@ function fillAccountSelect(kind, value) {
   sel.value = accounts.some((a) => a.id === value) ? value : "";
 }
 
+// ---- Transfers and money set aside for big bills ----
+
+function monthDiff(a, b) {
+  const [ay, am] = a.split("-").map(Number);
+  const [by, bm] = b.split("-").map(Number);
+  return (by - ay) * 12 + (bm - am);
+}
+
+// Quarterly/yearly bill: how much should have been put aside by now. One
+// share (amount / frequency) is set aside every month after the last payment,
+// so the full amount is there in the payment month until the payment day.
+function setAsideFor(it, today = new Date()) {
+  const f = it.frequency || 1;
+  const ym = ymOf(today);
+  const perMonth = Math.round(amountAt(it, ym) / f);
+  if (it.once_date) {
+    const months = monthDiff(ym, it.once_date.slice(0, 7));
+    if (months < 1) return null;
+    return { perMonth: Math.ceil(amountAt(it, it.once_date.slice(0, 7)) / months), saved: null,
+      target: amountAt(it, it.once_date.slice(0, 7)), next: it.once_date.slice(0, 7), once: true };
+  }
+  if (f === 1 || it.interval_days || !it.due_month) return null;
+  // Most recent payment month that has been drawn
+  let last = ym;
+  for (let n = 0; n < 12 && !paidInMonth(it, last); n++) last = shiftYm(last, -1);
+  if (last === ym && today.getDate() < dueDayIn(it, ym)) last = shiftYm(last, -f);
+  const saved = Math.min(f, monthDiff(last, ym)) * perMonth;
+  return { perMonth, saved, target: amountAt(it, shiftYm(last, f)), next: shiftYm(last, f) };
+}
+
+function renderSetAside() {
+  const box = document.getElementById("setAside");
+  const items = Store.items().filter((it) => !isHiddenPrivate(it) && it.kind === "expense" && activeIn(it, todayYm())
+    || (it.once_date && it.once_date.slice(0, 7) > todayYm() && it.kind === "expense" && !isHiddenPrivate(it)));
+  const accounts = Store.accounts();
+  const spendingIds = new Set(spendingAccounts().map((a) => a.id));
+  const groups = [];
+  for (const a of [...accounts.filter((a) => !a.spending), ...spendingAccounts()]) {
+    if (!accountVisible(a)) continue;
+    const own = items.filter((it) => accountOf(it) === a.id);
+    // Bill accounts get everything; on a spending account only the big bills
+    // need putting aside, the monthly ones are paid from the income directly
+    const rows = own.map((it) => {
+      const s = setAsideFor(it);
+      if (spendingIds.has(a.id)) return s ? { it, ...s } : null;
+      return s ? { it, ...s } : { it, perMonth: averageMonthly(it), saved: null };
+    }).filter((r) => r && (r.perMonth > 0 || r.saved));
+    if (!rows.length) continue;
+    groups.push({ a, rows, spending: spendingIds.has(a.id),
+      perMonth: rows.reduce((s, r) => s + r.perMonth, 0),
+      saved: rows.reduce((s, r) => s + (r.saved || 0), 0) });
+  }
+  document.getElementById("setAsideCard").hidden = !groups.length;
+  if (!groups.length) return;
+  const total = groups.reduce((s, g) => s + g.perMonth, 0);
+  box.replaceChildren(
+    el("div", { class: "due-summary" },
+      el("span", {}, "Sett av hver måned ", el("strong", { text: kr(total) })),
+      el("span", {}, "Bør stå nå ", el("strong", { text: kr(groups.reduce((s, g) => s + g.saved, 0)) }))),
+    ...groups.map((g) => el("details", { class: "setaside-group", open: setAsideOpen.has(g.a.id) || null,
+      ontoggle: (e) => { if (e.target.open) setAsideOpen.add(g.a.id); else setAsideOpen.delete(g.a.id); } },
+      el("summary", { class: "setaside-head", "data-nav": `setaside:${g.a.id}` },
+        el("span", { class: "name", text: g.spending ? "Store regninger (egen sparekonto)" : g.a.name }),
+        el("span", { class: "figures" },
+          el("strong", { text: `${kr(g.perMonth)}/mnd` }),
+          g.saved ? el("span", { class: "muted", text: `bør stå ${kr(g.saved)}` }) : null)),
+      ...g.rows.map((r) => el("button", {
+        type: "button", class: "setaside-row", "data-nav": `setaside:${g.a.id}:${r.it.id}`, "data-item": r.it.id,
+        onclick: () => openItemDialog(Store.item(r.it.id)),
+      },
+        el("div", { class: "row-text" },
+          el("div", { class: "row-name", text: r.it.name }),
+          el("div", { class: "row-meta", text: r.saved !== null && r.saved !== undefined
+            ? `${kr(r.saved)} av ${kr(r.target)} · trekkes ${monthShort(r.next)}`
+            : r.once ? `${kr(r.target)} ${monthShort(r.next)}` : dueLabel(r.it) })),
+        r.saved !== null && r.saved !== undefined ? el("div", { class: "setaside-bar" },
+          el("div", { style: `width:${Math.min(100, (r.saved / (r.target || 1)) * 100)}%` })) : null,
+        el("div", { class: "row-amount", text: `${kr(r.perMonth)}/mnd` }))))));
+}
+const setAsideOpen = new Set();
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -823,6 +904,7 @@ function renderOverview() {
   renderCategoryBars(items, acts, started);
   renderPeopleSummary(budgetItems(), acts, started);
   renderPriceChanges(items);
+  renderSetAside();
   renderDuePlan(items, acts);
 }
 
