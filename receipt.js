@@ -244,6 +244,7 @@ async function startReceipt(file, queueId = null) {
   const photoUrl = lastPhotoUrl = URL.createObjectURL(file);
   openPurchaseDialog(null, { purchase: { source: "receipt", photoUrl, queueId, status: receiptApiKey() ? "reading" : "nokey" } });
   const current = purchase;
+  current.photoFile = file;
   try {
     const image = await prepareReceiptImage(file);
     current.photoBlob = image.full;
@@ -282,8 +283,17 @@ async function readIntoPurchase(current, run) {
 function renderReceiptPhoto() {
   const box = document.getElementById("pPhoto");
   const p = purchase;
-  box.hidden = !p.photoUrl && p.status !== "pick";
+  box.hidden = !p.photoUrl && p.status !== "pick" && !p.image_path;
   purchaseDialog.classList.remove("reading");
+  if (!p.photoUrl && p.image_path) {
+    const date = `${Number(p.date.slice(8))}.${Number(p.date.slice(5, 7))}.${p.date.slice(0, 4)}`;
+    box.replaceChildren(el("div", { class: "receipt-info" },
+      el("span", { class: "receipt-status", text: `Kvittering lagret i Dropbox · kjøpt ${date}` }),
+      p.status === "loaderror" ? el("span", { class: "receipt-status error", text: "Fikk ikke hentet bildet. Er Dropbox tilkoblet?" }) : null,
+      el("button", { type: "button", class: "btn-ghost small-btn", disabled: p.status === "loading" || null,
+        text: p.status === "loading" ? "Henter …" : "Vis kvittering", onclick: () => showStoredReceipt(p) })));
+    return;
+  }
   if (p.status === "pick") {
     // Opened from the home-screen shortcut: the camera needs a tap to start
     box.replaceChildren(el("div", { class: "receipt-pick" },
@@ -299,6 +309,7 @@ function renderReceiptPhoto() {
     reading: el("span", { class: "receipt-status reading", text: "Leser kvitteringen …" }),
     done: el("span", { class: "receipt-status done", text: `Lest: ${p.summary}` }),
     error: el("span", { class: "receipt-status error", text: p.error }),
+    stored: el("span", { class: "receipt-status", text: "Kvittering fra Dropbox. Trykk på bildet for å se det i full størrelse." }),
     nokey: el("span", { class: "receipt-status", text: "Legg inn en API-nøkkel under Poster → Lese kvitteringer, så fylles kjøpet ut av seg selv. Før det inn for hånd så lenge." }),
   }[p.status] || null;
   box.replaceChildren(
@@ -347,11 +358,73 @@ async function discardQueued(p) {
   if (receiptQueueCount) showToast(`${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering" : "kvitteringer"} venter fortsatt`);
 }
 
-// Called by savePurchase. A queued image is done, and the next one is opened
+// Called by savePurchase: the image of a big purchase goes to Dropbox, a
+// queued image is done, and the next one in the queue is opened
 async function afterPurchaseSaved(saved) {
+  const total = purchaseTotalOf(saved);
+  const image = saved.photoBlob || saved.photoFile;
+  if (image && !saved.image_path && isConnected() && total >= receiptImageMin()) {
+    await ReceiptUploads.put({ receiptId: saved.receiptId, blob: image, path: receiptImagePath(saved, total), added: Date.now() })
+      .catch((e) => console.warn("receipt upload queue", e));
+    uploadReceiptImages();
+  }
   if (!saved.queueId) return;
   await ReceiptQueue.remove(saved.queueId).catch(() => {});
   if (await refreshReceiptQueue()) setTimeout(openNextQueuedReceipt, 400);
+}
+
+const purchaseTotalOf = (p) => p.parts.reduce((s, x) => s + (x.amount || 0), 0);
+
+// ---- Receipt images in Dropbox ----
+
+const DEFAULT_IMAGE_MIN = 1000;
+function receiptImageMin() {
+  const v = Store.setting("receiptImageMin");
+  return Number.isFinite(v) ? v : DEFAULT_IMAGE_MIN;
+}
+
+// /kvitteringer/2026-11/2026-11-30-kiwi-566.jpg
+function receiptImagePath(p, total) {
+  const slug = (p.store || "kjop").toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "o").replace(/å/g, "a")
+    .normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "kjop";
+  return `/kvitteringer/${p.date.slice(0, 7)}/${p.date}-${slug}-${total}.jpg`;
+}
+
+// Upload what is waiting. A failure leaves the image in the list for next time
+let uploading = false;
+async function uploadReceiptImages() {
+  if (uploading || !isConnected() || !navigator.onLine) return;
+  uploading = true;
+  try {
+    for (const u of await ReceiptUploads.all()) {
+      const path = await dropboxUploadFile(u.path, u.blob);
+      Store.setReceiptImage(u.receiptId, path);
+      await ReceiptUploads.remove(u.receiptId);
+      scheduleSync();
+    }
+  } catch (e) {
+    console.warn("receipt upload", e);
+  } finally {
+    uploading = false;
+  }
+}
+
+// An existing purchase with a stored image: fetch it when asked
+async function showStoredReceipt(p) {
+  p.status = "loading";
+  renderPurchaseDialog();
+  try {
+    const blob = await dropboxDownloadFile(p.image_path);
+    if (purchase !== p) return;
+    if (lastPhotoUrl) URL.revokeObjectURL(lastPhotoUrl);
+    p.photoUrl = lastPhotoUrl = URL.createObjectURL(blob);
+    p.status = "stored";
+    renderPurchaseDialog(); // the thumbnail opens the full image
+  } catch (e) {
+    if (purchase !== p) return;
+    p.status = "loaderror";
+    renderPurchaseDialog();
+  }
 }
 
 // The app opened from the share sheet (?kvittering=delt) or a home-screen
@@ -432,5 +505,16 @@ function initReceipts() {
   renderReceiptSettings();
   refreshReceiptQueue();
   setTimeout(handleReceiptLaunch, 0); // after the first render
+  window.addEventListener("online", uploadReceiptImages);
+  setTimeout(uploadReceiptImages, 3000);
+
+  const min = document.getElementById("receiptImageMin");
+  min.value = String(receiptImageMin());
+  min.addEventListener("change", () => {
+    const v = parseAmount(min.value);
+    if (Number.isNaN(v) || v === null || v < 0) { min.value = String(receiptImageMin()); return; }
+    Store.setSetting("receiptImageMin", v);
+    min.value = String(v);
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshReceiptQueue(); });
 }

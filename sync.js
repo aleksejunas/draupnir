@@ -194,6 +194,37 @@ async function uploadRemote(token, bytes, rev) {
   return true;
 }
 
+// Any other file in the app folder (receipt images). Dropbox-API-Arg is an
+// HTTP header, so non-ASCII characters must be escaped
+const dropboxArg = (arg) => JSON.stringify(arg).replace(/[\u007f-\uffff]/g,
+  (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+// Returns the path the file got (Dropbox renames it if the name is taken)
+async function dropboxUploadFile(path, blob) {
+  const token = await getAccessToken();
+  const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/octet-stream",
+      "Dropbox-API-Arg": dropboxArg({ path, mode: "add", autorename: true, mute: true }),
+    },
+    body: blob,
+  });
+  if (!res.ok) throw await apiError("opplasting", res);
+  return (await res.json()).path_display;
+}
+
+async function dropboxDownloadFile(path) {
+  const token = await getAccessToken();
+  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Dropbox-API-Arg": dropboxArg({ path }) },
+  });
+  if (!res.ok) throw await apiError("nedlasting", res);
+  return res.blob();
+}
+
 // ---- Sync ----
 
 async function sync() {

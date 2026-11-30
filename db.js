@@ -644,6 +644,13 @@ const Store = {
     this.changed();
   },
 
+  // The receipt image landed in Dropbox. Not an undo step: the image stays
+  setReceiptImage(receiptId, path) {
+    this.db.run("UPDATE purchases SET image_path = ?, updated_at = ? WHERE receipt_id = ? AND deleted = 0",
+      [path, this.stamp(), receiptId]);
+    this.changed();
+  },
+
   importRules() {
     return queryAll(this.db, "SELECT id, item_id FROM import_rules WHERE deleted = 0");
   },

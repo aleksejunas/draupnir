@@ -191,6 +191,11 @@
               <button type="submit" class="btn-primary">Lagre</button>
             </form>
             <p class="muted small"><span id="receiptKeyState"></span> <span id="receiptKeyResult" role="status"></span></p>
+            <div class="field receipt-min">
+              <label for="receiptImageMin">Lagre bildet av kvitteringen i Dropbox for kjøp fra (kr)</label>
+              <input type="text" inputmode="numeric" id="receiptImageMin" autocomplete="off" />
+            </div>
+            <p class="muted small">Bildene havner i mappen <em>kvitteringer</em> i appmappen i Dropbox, sortert per måned. Fint for garanti og reklamasjon.</p>
             <div class="footer-actions">
               <button type="button" class="btn-ghost" id="receiptKeyTest" hidden>Test nøkkelen</button>
               <button type="button" class="btn-ghost" id="receiptKeyRemove" hidden>Fjern nøkkelen</button>
