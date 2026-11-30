@@ -3,8 +3,8 @@
 
 const Vim = {
   enabled: localStorage.getItem("draupnir-vim") === "1",
-  selected: { overview: null, month: null, items: null }, // data-nav key per tab
-  selectedIndex: { overview: 0, month: 0, items: 0 },
+  selected: {}, // data-nav key per tab
+  selectedIndex: {}, // position per tab, for when the selected row is gone
   pending: "",
   pendingTimer: null,
 
@@ -49,7 +49,7 @@ const Vim = {
     if (!rows.length) return;
     let node = this.current();
     if (!node) {
-      node = rows[Math.min(this.selectedIndex[currentTab], rows.length - 1)];
+      node = rows[Math.min(this.selectedIndex[currentTab] ?? 0, rows.length - 1)];
       this.selected[currentTab] = node.dataset.nav;
     }
     this.selectedIndex[currentTab] = rows.indexOf(node);
