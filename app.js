@@ -721,9 +721,12 @@ function paydayFigures(account) {
   const arrived = balance ? paymentsBetween(incomes, from, addDays(today, 1)) : [];
   const billSum = bills.reduce((s, b) => s + b.amount, 0);
   // Purchases logged after the balance was entered have left the account too
-  const spent = balance ? purchasesSince(account.id, balance.date, balance.at).reduce((s, p) => s + p.amount, 0) : 0;
-  const left = balance ? balance.amount + arrived.reduce((s, b) => s + b.amount, 0) - billSum - spent : null;
-  return { today, next, until, balance, bills, arrived, billSum, spent, left, days: Math.max(1, daysBetween(today, until)) };
+  const since = balance ? purchasesSince(account.id, balance.date, balance.at) : [];
+  const spent = since.reduce((s, p) => s + p.amount, 0);
+  // Micro-saving: the bank moves a few kroner per card purchase as well
+  const micro = balance ? microSaveFor(account.id, since) : 0;
+  const left = balance ? balance.amount + arrived.reduce((s, b) => s + b.amount, 0) - billSum - spent - micro : null;
+  return { today, next, until, balance, bills, arrived, billSum, spent, micro, left, days: Math.max(1, daysBetween(today, until)) };
 }
 
 const paydayOpen = new Set(); // accounts whose bill list is unfolded
@@ -761,7 +764,7 @@ function renderPayday() {
         el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: kr(f.left) }),
         el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
     const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
-    const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}` }) : null;
+    const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}${f.micro ? ` · mikrospar −${kr(f.micro)}` : ""}` }) : null;
     return el("div", { class: "card payday-card" }, head, big,
       el("div", { class: "balance-row", "data-nav": `balance:${a.id}` },
         el("label", { for: input.id, text: `Saldo på ${a.name}` }), input,

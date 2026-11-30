@@ -203,6 +203,7 @@ async function openBankImport(file) {
   const rules = Store.importRules();
   const used = new Set();
   importRows = txs.map((tx) => {
+    if (typeof isMicroSaveTx === "function" && isMicroSaveTx(tx)) return { tx, micro: true, logged: null, itemId: "" };
     const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
     if (logged) used.add(logged.id);
     return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules) };
@@ -228,7 +229,8 @@ function renderBankImport() {
   };
   const matched = importRows.filter((r) => r.itemId);
   const logged = importRows.filter((r) => !r.itemId && r.logged);
-  const rest = importRows.filter((r) => !r.itemId && !r.logged);
+  const micro = importRows.filter((r) => !r.itemId && r.micro);
+  const rest = importRows.filter((r) => !r.itemId && !r.logged && !r.micro);
   const months = [...new Set(importRows.map((r) => r.tx.date.slice(0, 7)))].sort();
   document.getElementById("importIntro").textContent =
     `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
@@ -245,7 +247,10 @@ function renderBankImport() {
         const node = row(r);
         node.querySelector(".import-text").textContent = `${r.tx.text} – ført som ${r.logged.store || "kjøp"} ${Number(r.logged.date.slice(8))}.${Number(r.logged.date.slice(5, 7))}.`;
         return node;
-      })) : null].filter(Boolean));
+      })) : null,
+    micro.length ? el("details", { class: "import-rest import-logged" },
+      el("summary", { text: `${micro.length} mikrosparinger, ${kr(-micro.reduce((n, r) => n + r.tx.amount, 0))} (ignoreres)` }),
+      ...micro.map(row)) : null].filter(Boolean));
   updateImportSummary();
 }
 
