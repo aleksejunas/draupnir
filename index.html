@@ -176,6 +176,28 @@
           </div>
 
           <div class="card settings">
+            <h2>Lese kvitteringer</h2>
+            <p class="muted small">
+              Ta bilde av en kvittering med kameraknappen nederst til høyre, eller velg et skjermbilde av en digital kvittering.
+              Claude Haiku leser butikk, dato og varer, og deler kjøpet på postene dine. Du ser over før noe lagres.
+            </p>
+            <p class="muted small">
+              Det trengs en API-nøkkel fra <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.
+              En kvittering koster rundt 1 øre. Bildet sendes til Anthropic for å leses. Sett gjerne en utgiftsgrense i konsollen.
+              Nøkkelen lagres bare på denne enheten og synkes ikke.
+            </p>
+            <form class="row" id="receiptKeyForm">
+              <input type="password" id="receiptKey" placeholder="sk-ant-…" autocomplete="off" aria-label="API-nøkkel" />
+              <button type="submit" class="btn-primary">Lagre</button>
+            </form>
+            <p class="muted small"><span id="receiptKeyState"></span> <span id="receiptKeyResult" role="status"></span></p>
+            <div class="footer-actions">
+              <button type="button" class="btn-ghost" id="receiptKeyTest" hidden>Test nøkkelen</button>
+              <button type="button" class="btn-ghost" id="receiptKeyRemove" hidden>Fjern nøkkelen</button>
+            </div>
+          </div>
+
+          <div class="card settings">
             <h2>Importer fra banken</h2>
             <p class="muted small">
               Last ned kontoutskriften som CSV i nettbanken (SpareBank 1: velg kontoen, så <em>Eksporter</em> / <em>Last ned</em> → CSV)
@@ -399,9 +421,17 @@
     </dialog>
 
     <div class="fab-stack" id="fabStack">
-      <button type="button" class="fab fab-manual" id="fabManual" aria-label="Nytt kjøp" title="Nytt kjøp">
+      <button type="button" class="fab fab-small" id="fabGallery" aria-label="Kvittering fra bilder" title="Kvittering fra bilder eller skjermbilde">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></svg>
+      </button>
+      <button type="button" class="fab fab-small" id="fabManual" aria-label="Nytt kjøp uten kvittering" title="Nytt kjøp uten kvittering">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
+      <button type="button" class="fab" id="fabCamera" aria-label="Ta bilde av kvittering" title="Ta bilde av kvittering">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13.5" r="3.5" /></svg>
+      </button>
+      <input type="file" id="receiptCamera" accept="image/*" capture="environment" hidden />
+      <input type="file" id="receiptGallery" accept="image/*" hidden />
     </div>
 
     <dialog id="helpDialog" class="help-dialog">
@@ -460,6 +490,7 @@
     <script src="backup.js"></script>
     <script src="bankimport.js"></script>
     <script src="purchases.js"></script>
+    <script src="receipt.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {

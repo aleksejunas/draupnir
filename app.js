@@ -2102,6 +2102,7 @@ async function main() {
   initGoals();
   initBankImport();
   initPurchases();
+  initReceipts();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

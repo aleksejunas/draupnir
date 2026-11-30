@@ -70,7 +70,7 @@ function openPurchaseDialog(receiptId = null, defaults = {}) {
   }
   renderPurchaseDialog();
   if (!purchaseDialog.open) purchaseDialog.showModal();
-  if (!purchase.status) {
+  if (purchase.status !== "reading") {
     const amount = purchaseDialog.querySelector(".purchase-amount");
     if (amount && purchase.parts.length === 1 && !purchase.parts[0].amount) amount.focus();
   }
@@ -97,8 +97,6 @@ function renderPurchaseDialog() {
   fillOptions("storeList", [...new Set(Store.purchases({ after: addDays(isoDate(new Date()), -365) })
     .map((p) => p.store).filter(Boolean))].slice(0, 40));
 
-  if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
-
   const box = document.getElementById("pParts");
   if (!items.length) {
     box.replaceChildren(el("div", { class: "purchase-empty" },
@@ -112,6 +110,7 @@ function renderPurchaseDialog() {
           render();
         } })));
     document.getElementById("pSave").disabled = true;
+    if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
     return;
   }
   document.getElementById("pSave").disabled = false;
@@ -143,7 +142,7 @@ function renderPurchaseDialog() {
     el("summary", { text: `${part.lines.length} ${part.lines.length === 1 ? "vare" : "varer"}` }),
     ...part.lines.map((line) => el("div", { class: "purchase-line" },
       el("span", { class: "name", text: line.text }),
-      el("span", { class: "amt", text: kr(line.amount) }),
+      el("span", { class: "amt", text: lineKr(line.amount) }),
       purchase.parts.length > 1 || items.length > 1 ? moveLineSelect(part, line, items) : null))) : null;
 
   if (single) {
@@ -180,6 +179,7 @@ function renderPurchaseDialog() {
       linesList(part))));
   }
   updatePurchaseSum();
+  if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
 }
 
 // "Flere …" select after the chips, for items outside the top list
@@ -198,11 +198,13 @@ function moveLineSelect(part, line, items) {
       const to = e.target.value;
       if (to === part.item_id) return;
       part.lines = part.lines.filter((l) => l !== line);
-      part.amount = (part.amount || 0) - line.amount;
+      // Lines carry øre, parts whole kroner: move a rounded amount, so the sum stays the same
+      const before = part.amount || 0;
+      part.amount = Math.round(before - line.amount);
       let target = purchase.parts.find((p) => p.item_id === to);
       if (!target) { target = { item_id: to, amount: 0, lines: [] }; purchase.parts.push(target); }
       target.lines.push(line);
-      target.amount = (target.amount || 0) + line.amount;
+      target.amount = (target.amount || 0) + before - part.amount;
       purchase.parts = purchase.parts.filter((p) => p.lines.length || p.amount);
       learnLine(line.text, to);
       renderPurchaseDialog();
@@ -210,6 +212,10 @@ function moveLineSelect(part, line, items) {
   sel.value = part.item_id;
   return sel;
 }
+
+// Receipt lines have øre: "24,90 kr"
+const lineFormat = new Intl.NumberFormat("nb-NO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const lineKr = (n) => (Number.isInteger(n) ? kr(n) : `${lineFormat.format(n)} kr`);
 
 // Corrections are remembered when the purchase is saved
 let learnedLines = new Map(); // normalised line text -> item id

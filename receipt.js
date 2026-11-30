@@ -1,0 +1,371 @@
+// Receipts: a photo or a screenshot of a receipt is read by Claude Haiku 5.5
+// and turned into a purchase, split per budget item, in the purchase sheet.
+// The API key stays on this device (localStorage) and is never synced.
+
+const RECEIPT_MODEL = "claude-haiku-5-5";
+const API_KEY_STORAGE = "draupnir-anthropic-key";
+
+function receiptApiKey() {
+  try { return localStorage.getItem(API_KEY_STORAGE) || ""; } catch { return ""; }
+}
+function setReceiptApiKey(key) {
+  if (key) localStorage.setItem(API_KEY_STORAGE, key);
+  else localStorage.removeItem(API_KEY_STORAGE);
+}
+
+// The SDK is a single vendored ES module, loaded the first time it is needed
+let sdkPromise = null;
+function loadSdk() {
+  sdkPromise ||= import("./vendor/anthropic-sdk.mjs").then((m) => m.default)
+    .catch((e) => { sdkPromise = null; throw e; });
+  return sdkPromise;
+}
+async function receiptClient() {
+  const Anthropic = await loadSdk();
+  return { Anthropic, client: new Anthropic({ apiKey: receiptApiKey(), dangerouslyAllowBrowser: true, timeout: 60e3 }) };
+}
+
+// ---- Image preparation ----
+
+const IMAGE_WIDTH = 1100;
+const MAX_TILES = 4;
+
+const canvasJpeg = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+const blobBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(",")[1]);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
+
+// Scale to at most 1100 px wide. A tall screenshot (a digital receipt) is cut
+// into up to four overlapping tiles, so the text stays large enough to read.
+// Returns { full: Blob, tiles: [base64 JPEG] }
+async function prepareReceiptImage(file) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, IMAGE_WIDTH / bitmap.width);
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const draw = (sy, sh) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = Math.round(sh * scale);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; // transparent screenshots become white, not black
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bitmap, 0, sy, bitmap.width, sh, 0, 0, c.width, c.height);
+    return canvasJpeg(c);
+  };
+  const full = await draw(0, bitmap.height);
+  let tiles = [full];
+  if (h / w > 2.5) {
+    const count = Math.min(MAX_TILES, Math.ceil(h / (w * 1.8)));
+    const overlap = bitmap.height * 0.04;
+    const step = bitmap.height / count;
+    tiles = await Promise.all(Array.from({ length: count }, (_, i) => {
+      const sy = Math.max(0, i * step - overlap);
+      const end = Math.min(bitmap.height, (i + 1) * step + overlap);
+      return draw(sy, end - sy);
+    }));
+  }
+  bitmap.close?.();
+  return { full, tiles: await Promise.all(tiles.map(blobBase64)) };
+}
+
+// ---- Asking Claude ----
+
+// Items are named p1, p2 … in the request: short, and no ids leave the device
+function receiptSchema(keys) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["is_receipt", "store", "date", "total", "lines"],
+    properties: {
+      is_receipt: { type: "boolean" },
+      store: { type: "string" },
+      date: { type: "string" },
+      total: { type: "number" },
+      lines: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["text", "amount", "item"],
+          properties: {
+            text: { type: "string" },
+            amount: { type: "number" },
+            item: { type: "string", enum: [...keys, ""] },
+          },
+        },
+      },
+    },
+  };
+}
+
+function receiptPrompt(items, keyOf) {
+  const lines = items.map((it) => `${keyOf.get(it.id)}: ${it.name}${it.category ? ` (${it.category})` : ""}`);
+  const learned = Store.importRules().filter((r) => r.id.startsWith("vare:") && keyOf.has(r.item_id))
+    .slice(-40).map((r) => `"${r.id.slice(5)}" → ${keyOf.get(r.item_id)}`);
+  return [
+    "Du leser kvitteringer fra norske butikker for et husholdningsbudsjett.",
+    "Les kvitteringen i bildet (flere bilder er deler av samme lange kvittering, med litt overlapp – ikke tell en linje to ganger).",
+    "",
+    "Svar med:",
+    "- is_receipt: false hvis bildet ikke er en kvittering eller et kjøp, ellers true.",
+    "- store: kort navn på butikken, f.eks. «Kiwi», «Rema 1000», «Clas Ohlson». Tom streng hvis ukjent.",
+    "- date: kjøpsdatoen som ÅÅÅÅ-MM-DD, eller tom streng hvis den ikke står.",
+    "- total: totalbeløpet som ble betalt, i kroner.",
+    "- lines: én linje per vare med varenavnet slik det står og beløpet i kroner for linjen (antall × pris).",
+    "  Rabatter og tilbud er egne linjer med negativt beløp. Pant er en linje. Ta ikke med mva-oppsummering,",
+    "  betalingslinjer, vekslepenger eller bonus som ikke trekkes fra beløpet.",
+    "- item: hvilken budsjettpost varen hører til, eller tom streng hvis ingen passer.",
+    "",
+    "Budsjettposter:",
+    ...lines,
+    ...(learned.length ? ["", "Brukeren har tidligere valgt slik for disse varene:", ...learned] : []),
+  ].join("\n");
+}
+
+class ReceiptError extends Error {
+  constructor(message, retry = false) { super(message); this.retry = retry; }
+}
+
+async function readReceipt(tiles) {
+  const items = purchaseItemsRanked();
+  const keyOf = new Map(items.map((it, i) => [it.id, `p${i + 1}`]));
+  const idOf = new Map(items.map((it, i) => [`p${i + 1}`, it.id]));
+  const { Anthropic, client } = await receiptClient();
+  let response;
+  try {
+    response = await client.messages.create({
+      model: RECEIPT_MODEL,
+      max_tokens: 8000,
+      system: receiptPrompt(items, keyOf),
+      output_config: { effort: "low", format: { type: "json_schema", schema: receiptSchema([...idOf.keys()]) } },
+      messages: [{
+        role: "user",
+        content: [
+          ...tiles.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })),
+          { type: "text", text: "Les denne kvitteringen." },
+        ],
+      }],
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      throw new ReceiptError("API-nøkkelen ble avvist. Sjekk den under Poster → Lese kvitteringer.");
+    }
+    if (e instanceof Anthropic.RateLimitError) throw new ReceiptError("For mange forespørsler akkurat nå. Prøv igjen om litt.", true);
+    if (e instanceof Anthropic.APIConnectionError) throw new ReceiptError("Fikk ikke kontakt med Claude. Er du på nett?", true);
+    if (e instanceof Anthropic.BadRequestError) throw new ReceiptError(`Claude kunne ikke ta imot bildet (${e.message}).`);
+    if (e instanceof Anthropic.InternalServerError) throw new ReceiptError("Claude er travel akkurat nå. Prøv igjen om litt.", true);
+    if (e instanceof Anthropic.APIError) throw new ReceiptError(`Claude svarte med en feil (${e.status ?? "ukjent"}). Prøv igjen.`, true);
+    throw e;
+  }
+  if (response.stop_reason === "refusal") throw new ReceiptError("Claude ville ikke lese dette bildet. Før kjøpet for hånd.");
+  if (response.stop_reason === "max_tokens") throw new ReceiptError("Kvitteringen var for lang til å leses. Før kjøpet for hånd.");
+  const text = response.content.find((b) => b.type === "text")?.text;
+  let data;
+  try { data = JSON.parse(text); } catch { throw new ReceiptError("Svaret fra Claude kunne ikke leses. Prøv igjen.", true); }
+  if (!data.is_receipt) throw new ReceiptError("Fant ingen kvittering i bildet. Før kjøpet for hånd, eller prøv et nytt bilde.");
+  return { ...data, lines: (data.lines || []).map((l) => ({ ...l, item: idOf.get(l.item) || "" })) };
+}
+
+// ---- From the answer to the purchase sheet ----
+
+// Kroner with øre, for receipt lines
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// Turn Claude's answer into parts, one per item; the parts add up to the total
+function receiptParts(data) {
+  const items = purchaseItemsRanked();
+  const valid = new Set(items.map((it) => it.id));
+  const rules = new Map(Store.importRules().filter((r) => r.id.startsWith("vare:")).map((r) => [r.id.slice(5), r.item_id]));
+  const fallback = learnedStoreItem(data.store) || items[0].id;
+
+  const lines = data.lines.filter((l) => l.text && Number.isFinite(l.amount) && l.amount !== 0)
+    .map((l) => {
+      // What the user chose before beats what the model guessed
+      const learned = rules.get(lineKey(l.text));
+      const item = valid.has(learned) ? learned : valid.has(l.item) ? l.item : fallback;
+      return { text: l.text.trim(), amount: round2(l.amount), item };
+    });
+  const lineSum = round2(lines.reduce((s, l) => s + l.amount, 0));
+  const total = data.total > 0 ? round2(data.total) : lineSum;
+  let warning = "";
+  if (lines.length && Math.abs(total - lineSum) >= 1) {
+    const biggest = biggestItem(lines);
+    lines.push({ text: "Differanse (ikke lest)", amount: round2(total - lineSum), item: biggest });
+    warning = `Varene summerte til ${kr(lineSum)}, men totalen er ${kr(total)}. Differansen er lagt på ${Store.itemName(biggest)}. Sjekk gjerne.`;
+  }
+  if (!lines.length) lines.push({ text: data.store || "Kjøp", amount: total, item: fallback });
+
+  // A discount alone on an item must not leave it negative: merge it into the biggest
+  const byItem = new Map();
+  for (const l of lines) byItem.set(l.item, [...(byItem.get(l.item) || []), l]);
+  for (const [item, ls] of byItem) {
+    if (byItem.size > 1 && ls.reduce((s, l) => s + l.amount, 0) <= 0) {
+      byItem.delete(item);
+      const to = biggestItem([...byItem.values()].flat());
+      byItem.set(to, [...byItem.get(to), ...ls.map((l) => ({ ...l, item: to }))]);
+    }
+  }
+  const parts = [...byItem].map(([item_id, ls]) => ({ item_id, lines: ls.map(({ text, amount }) => ({ text, amount })),
+    amount: Math.round(ls.reduce((s, l) => s + l.amount, 0)) }))
+    .sort((a, b) => b.amount - a.amount);
+  // Whole kroner per part; the rounding difference goes on the biggest part
+  parts[0].amount += Math.round(total) - parts.reduce((s, p) => s + p.amount, 0);
+  return { parts, total: Math.round(total), warning };
+}
+
+function biggestItem(lines) {
+  const sums = new Map();
+  for (const l of lines) sums.set(l.item, (sums.get(l.item) || 0) + l.amount);
+  return [...sums].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+// A date on the receipt is used when it is plausible: not in the future, not
+// more than 60 days old
+function receiptDate(text) {
+  const today = isoDate(new Date());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text || "") || Number.isNaN(Date.parse(text))) return today;
+  return text > today || text < addDays(today, -60) ? today : text;
+}
+
+// ---- The flow ----
+
+let receiptRun = 0; // a newer photo cancels an older reading
+let lastPhotoUrl = null;
+
+async function startReceipt(file) {
+  if (!file) return;
+  const run = ++receiptRun;
+  if (lastPhotoUrl) URL.revokeObjectURL(lastPhotoUrl);
+  const photoUrl = lastPhotoUrl = URL.createObjectURL(file);
+  openPurchaseDialog(null, { purchase: { source: "receipt", photoUrl, status: receiptApiKey() ? "reading" : "nokey" } });
+  const current = purchase;
+  try {
+    const image = await prepareReceiptImage(file);
+    current.photoBlob = image.full;
+    if (!receiptApiKey()) return;
+    current.tiles = image.tiles;
+    await readIntoPurchase(current, run);
+  } catch (e) {
+    if (run !== receiptRun || purchase !== current) return;
+    current.status = "error";
+    current.error = e instanceof ReceiptError ? e.message : "Bildet kunne ikke leses. Før kjøpet for hånd.";
+    current.retry = e instanceof ReceiptError && e.retry && !!current.tiles;
+    if (!(e instanceof ReceiptError)) console.warn("receipt", e);
+    renderPurchaseDialog();
+  }
+}
+
+async function readIntoPurchase(current, run) {
+  current.status = "reading";
+  current.error = "";
+  if (purchase === current) renderPurchaseDialog();
+  const data = await readReceipt(current.tiles);
+  // The sheet was closed, or another photo was taken, while Claude read
+  if (run !== receiptRun || purchase !== current) return;
+  const { parts, total, warning } = receiptParts(data);
+  Object.assign(current, {
+    status: "done", parts, warning, touchedItem: true,
+    store: current.store || data.store || "",
+    date: receiptDate(data.date),
+    summary: [data.store, kr(total)].filter(Boolean).join(" · "),
+  });
+  renderPurchaseDialog();
+  document.getElementById("pSave").focus();
+}
+
+// Called by renderPurchaseDialog: the photo and how the reading goes
+function renderReceiptPhoto() {
+  const box = document.getElementById("pPhoto");
+  const p = purchase;
+  box.hidden = !p.photoUrl;
+  if (!p.photoUrl) { box.replaceChildren(); return; }
+  const reading = p.status === "reading";
+  const status = {
+    reading: el("span", { class: "receipt-status reading", text: "Leser kvitteringen …" }),
+    done: el("span", { class: "receipt-status done", text: `Lest: ${p.summary}` }),
+    error: el("span", { class: "receipt-status error", text: p.error }),
+    nokey: el("span", { class: "receipt-status", text: "Legg inn en API-nøkkel under Poster → Lese kvitteringer, så fylles kjøpet ut av seg selv. Før det inn for hånd så lenge." }),
+  }[p.status] || null;
+  box.replaceChildren(
+    el("a", { href: p.photoUrl, target: "_blank", rel: "noopener", class: "receipt-thumb", "aria-label": "Vis bildet" },
+      el("img", { src: p.photoUrl, alt: "Kvittering" })),
+    el("div", { class: "receipt-info" }, status,
+      p.status === "error" && p.retry ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Prøv igjen",
+        onclick: () => readIntoPurchase(p, receiptRun).catch((e) => {
+          if (purchase !== p) return;
+          p.status = "error";
+          p.error = e instanceof ReceiptError ? e.message : "Bildet kunne ikke leses. Før kjøpet for hånd.";
+          renderPurchaseDialog();
+        }) }) : null));
+  purchaseDialog.classList.toggle("reading", reading);
+  document.getElementById("pSave").disabled = reading;
+}
+
+// ---- Settings ----
+
+function renderReceiptSettings() {
+  const has = !!receiptApiKey();
+  document.getElementById("receiptKeyState").textContent = has
+    ? "En nøkkel er lagret på denne enheten." : "Ingen nøkkel på denne enheten.";
+  document.getElementById("receiptKeyRemove").hidden = !has;
+  document.getElementById("receiptKeyTest").hidden = !has;
+}
+
+async function testReceiptKey() {
+  const out = document.getElementById("receiptKeyResult");
+  out.textContent = "Tester …";
+  try {
+    const { Anthropic, client } = await receiptClient();
+    try {
+      await client.models.retrieve(RECEIPT_MODEL);
+      out.textContent = "Nøkkelen virker.";
+    } catch (e) {
+      out.textContent = e instanceof Anthropic.AuthenticationError ? "Nøkkelen ble avvist."
+        : e instanceof Anthropic.APIConnectionError ? "Fikk ikke kontakt. Er du på nett?"
+          : `Feil fra Claude (${e.status ?? e.message}).`;
+    }
+  } catch {
+    out.textContent = "Kunne ikke laste klienten. Er du på nett?";
+  }
+}
+
+function initReceipts() {
+  const camera = document.getElementById("receiptCamera");
+  const gallery = document.getElementById("receiptGallery");
+  document.getElementById("fabCamera").addEventListener("click", () => camera.click());
+  document.getElementById("fabGallery").addEventListener("click", () => gallery.click());
+  for (const input of [camera, gallery]) {
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      input.value = "";
+      startReceipt(file);
+    });
+  }
+  // A reading in progress is dropped with the sheet, and its photo freed
+  purchaseDialog.addEventListener("close", () => {
+    receiptRun++;
+    purchaseDialog.classList.remove("reading");
+  });
+
+  document.getElementById("receiptKeyForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("receiptKey");
+    const key = input.value.trim();
+    if (!key) return;
+    setReceiptApiKey(key);
+    input.value = "";
+    renderReceiptSettings();
+    testReceiptKey();
+  });
+  document.getElementById("receiptKeyTest").addEventListener("click", testReceiptKey);
+  document.getElementById("receiptKeyRemove").addEventListener("click", () => {
+    setReceiptApiKey("");
+    document.getElementById("receiptKeyResult").textContent = "Nøkkelen er fjernet.";
+    renderReceiptSettings();
+  });
+  renderReceiptSettings();
+}
