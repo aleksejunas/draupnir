@@ -205,7 +205,7 @@ function renderPurchaseDialog() {
           "aria-checked": String(it.id === part.item_id), text: it.name,
           onclick: () => { part.item_id = it.id; purchase.touchedItem = true; renderPurchaseDialog(); },
         })),
-        items.length > top.length || monthlyExpenseItems().length > items.length ? itemSelectAsMore(part, items, top) : null),
+        items.length > top.length ? itemSelectAsMore(part, items, top) : null),
       linesList(part)].filter(Boolean));
   } else {
     box.replaceChildren(...[foodNotice].filter(Boolean), ...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
@@ -233,14 +233,7 @@ function itemSelectAsMore(part, items, top) {
   const rest = items.filter((it) => !top.includes(it));
   const sel = el("select", { class: "chip-more", "aria-label": "Andre poster",
     onchange: (e) => { if (e.target.value) { part.item_id = e.target.value; purchase.touchedItem = true; renderPurchaseDialog(); } } },
-  el("option", { value: "", text: "Flere …" }), ...rest.map((it) => el("option", { value: it.id, text: it.name })),
-  // Bills and the like, for the odd case (e.g. a bill paid in a shop)
-  ...(() => {
-    const ids = new Set(items.map((it) => it.id));
-    const others = monthlyExpenseItems().filter((it) => !ids.has(it.id)).sort((a, b) => a.name.localeCompare(b.name, "nb"));
-    return others.length ? [el("optgroup", { label: "Regninger og andre poster" },
-      ...others.map((it) => el("option", { value: it.id, text: it.name })))] : [];
-  })());
+  el("option", { value: "", text: "Flere …" }), ...rest.map((it) => el("option", { value: it.id, text: it.name })));
   return sel;
 }
 
