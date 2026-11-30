@@ -1098,6 +1098,72 @@ function renderYear() {
 }
 let yearTableOpen = false;
 
+// ---- Subscription review ----
+// Items marked «review» are asked about twice a year: still in use? «Si opp»
+// sets the last month (end_ym); after that the item no longer counts.
+
+const REVIEW_DAYS = 182;
+
+function isSubscriptionCategory(category) {
+  return /abonnement/i.test(category || "");
+}
+function needsReview(it) {
+  if (!it.review || it.synthetic || isHiddenPrivate(it) || it.end_ym || it.kind !== "expense") return false;
+  return !it.reviewed_at || daysBetween(it.reviewed_at, isoDate(new Date())) >= REVIEW_DAYS;
+}
+function endedLabel(it) {
+  if (!it.end_ym) return "";
+  return it.end_ym < todayYm() ? `sagt opp, siste ${monthShort(it.end_ym)}` : `sagt opp – siste trekk ${monthShort(it.end_ym)}`;
+}
+
+// Cancel: the last month paid is this month if it's already drawn, else the previous one
+function cancelItem(it, lastYm) {
+  Store.saveItem({ ...Store.item(it.id), end_ym: lastYm });
+  showToast(`«${it.name}» sagt opp – teller ikke etter ${monthShort(lastYm)}`, () => undoSteps(1));
+  render();
+}
+function resumeItem(it) {
+  Store.saveItem({ ...Store.item(it.id), end_ym: null, reviewed_at: isoDate(new Date()) });
+  render();
+}
+function lastPaidMonth(it) {
+  const ym = todayYm();
+  const drawn = !it.due_day || new Date().getDate() >= dueDayIn(it, ym);
+  return drawn ? ym : shiftYm(ym, -1);
+}
+
+const reviewCancelling = new Set(); // items showing the "last month" choice
+function renderReview() {
+  const due = filteredItems().filter(needsReview).slice(0, 4);
+  const card = document.getElementById("reviewCard");
+  card.hidden = !due.length;
+  if (!due.length) return;
+  document.getElementById("reviewList").replaceChildren(...due.map((it) => {
+    const actions = reviewCancelling.has(it.id)
+      ? (() => {
+        const sel = el("select", { "aria-label": "Siste måned du betaler" },
+          ...[0, 1, 2].map((n) => {
+            const ym = shiftYm(lastPaidMonth(it), n);
+            return el("option", { value: ym, text: `Siste trekk ${monthShort(ym)}` });
+          }));
+        return [sel,
+          el("button", { type: "button", class: "btn-danger small-btn", text: "Si opp",
+            onclick: () => { reviewCancelling.delete(it.id); cancelItem(it, sel.value); } }),
+          el("button", { type: "button", class: "btn-ghost small-btn", text: "Avbryt",
+            onclick: () => { reviewCancelling.delete(it.id); render(); } })];
+      })()
+      : [el("button", { type: "button", class: "btn-primary small-btn", text: "Ja, beholder",
+          onclick: () => { Store.saveItem({ ...Store.item(it.id), reviewed_at: isoDate(new Date()) }); render(); } }),
+        el("button", { type: "button", class: "btn-ghost small-btn", text: "Si opp",
+          onclick: () => { reviewCancelling.add(it.id); render(); } })];
+    return el("div", { class: "review-row", "data-nav": `review:${it.id}`, "data-item": it.id },
+      el("div", { class: "row-text" },
+        el("div", { class: "row-name", text: it.name }),
+        el("div", { class: "row-meta", text: `${kr(amountAt(it, todayYm()))} ${freqLabel(it)} · ${kr(averageMonthly(it) * 12)} i året` })),
+      el("div", { class: "review-actions" }, ...actions));
+  }));
+}
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -1127,6 +1193,7 @@ function renderOverview() {
       started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
   );
 
+  renderReview();
   renderPayday();
   renderMissing(items, acts, started);
   renderCategoryBars(items, acts, started);
@@ -1412,15 +1479,17 @@ function renderItems() {
     parts.push(el("h2", { class: "section-title muted-title", text: "Tidligere" }));
     parts.push(el("div", { class: "card group-card archive-card", style: "--cat:var(--text-dim)" },
       el("div", { class: "group-head" },
-        el("h3", { text: "Tidligere engangsposter" }),
+        el("h3", { text: "Sagt opp og tidligere engangsposter" }),
         el("span", { class: "group-sum", text: `${archived.length}` })),
       ...archived.map(itemRow)));
   }
   box.replaceChildren(...parts);
 }
 
-// One-offs more than two months back clutter the list; they go to «Tidligere»
+// One-offs more than two months back and cancelled items clutter the list;
+// they go to «Tidligere»
 function isArchived(it) {
+  if (it.end_ym && it.end_ym < todayYm()) return true;
   return !!it.once_date && it.once_date.slice(0, 7) < shiftYm(todayYm(), -2);
 }
 
@@ -1430,7 +1499,7 @@ function itemRow(it) {
     : `${it.interval_days ? "≈ " : ""}${kr(averageMonthly(it))}/mnd`;
   const meta = it.synthetic
     ? `${it.members.length} private poster`
-    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it)].filter(Boolean).join(" · ");
+    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it), endedLabel(it)].filter(Boolean).join(" · ");
   return el("div", {
     class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
   }, el(it.synthetic ? "div" : "button", {
@@ -1452,6 +1521,7 @@ function itemRow(it) {
 const dialog = document.getElementById("itemDialog");
 let editingId = null;
 let dialogPerson = null;
+let reviewTouched = false;
 
 function defaultPerson() {
   return personFilter === "all" || personFilter === "shared" ? null : personFilter;
@@ -1526,6 +1596,7 @@ function updateDialogHints() {
   document.getElementById("fAmountLabel").textContent += interval ? " per utbetaling" : "";
   document.getElementById("dueMonthField").hidden = freq === 1;
   const income = kind === "income";
+  document.getElementById("reviewField").hidden = income;
   document.getElementById("accountLabel").textContent = income ? "Kommer inn på konto" : "Trekkes fra konto";
   document.getElementById("dueDayLabel").textContent = income ? "Utbetales" : "Trekkes";
   document.getElementById("dueMonthLabel").textContent = freq === 3
@@ -1563,6 +1634,10 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
   fillAccountSelect(v.kind, v.account_id || "");
+  document.getElementById("fReview").checked = item ? !!item.review : isSubscriptionCategory(v.category);
+  reviewTouched = false;
+  document.getElementById("endedNote").hidden = !item?.end_ym;
+  document.getElementById("endedText").textContent = item?.end_ym ? `Sagt opp: ${endedLabel(item)}.` : "";
   document.getElementById("fDueDay").value = v.due_day ? String(v.due_day) : "";
   document.getElementById("fDueMonth").value = String(v.due_month || new Date().getMonth() + 1);
   document.getElementById("deleteItemBtn").hidden = !item;
@@ -1591,6 +1666,16 @@ function initDialog() {
   for (const id of ["fCategory", "fAmount", "fFrequency", "fAnchor"]) {
     document.getElementById(id).addEventListener("input", updateDialogHints);
   }
+  // New subscriptions are reviewed by default, unless the box was changed by hand
+  document.getElementById("fReview").addEventListener("change", () => { reviewTouched = true; });
+  document.getElementById("fCategory").addEventListener("input", (e) => {
+    if (!editingId && !reviewTouched) document.getElementById("fReview").checked = isSubscriptionCategory(e.target.value);
+  });
+  document.getElementById("resumeBtn").addEventListener("click", () => {
+    const it = Store.item(editingId);
+    dialog.close();
+    if (it) resumeItem(it);
+  });
   document.getElementById("cancelItemBtn").addEventListener("click", () => dialog.close());
   document.getElementById("itemForm").addEventListener("submit", (e) => {
     const name = document.getElementById("fName").value.trim();
@@ -1624,6 +1709,7 @@ function initDialog() {
       person_id: dialogPerson,
       private: document.getElementById("fPrivate").checked,
       account_id: document.getElementById("fAccount").value || null,
+      review: document.getElementById("fReview").checked,
       due_day: Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
@@ -1675,6 +1761,13 @@ function openRowMenu(button, item) {
   rowMenu.replaceChildren(
     el("button", { type: "button", role: "menuitem", text: "Rediger",
       onclick: () => { closeRowMenu(); openItemDialog(Store.item(item.id)); } }),
+    item.kind === "expense" && !item.once_date ? el("button", { type: "button", role: "menuitem",
+      text: item.end_ym ? "Gjenoppta" : "Si opp",
+      onclick: () => {
+        closeRowMenu();
+        if (item.end_ym) resumeItem(item);
+        else cancelItem(item, lastPaidMonth(item));
+      } }) : null,
     el("button", { type: "button", role: "menuitem", class: "danger", text: "Slett",
       onclick: () => { closeRowMenu(); deleteItem(item); } }),
   );
@@ -1794,7 +1887,8 @@ const SEED_ITEMS = [
 
 function seed() {
   Store.batch("Eksempelposter", () => SEED_ITEMS.forEach(([kind, name, category, subcategory, type, frequency, amount, due_day, due_month], i) =>
-    Store.saveItem({ kind, name, category, subcategory, type, frequency, amount, due_day, due_month, sort: i })));
+    Store.saveItem({ kind, name, category, subcategory, type, frequency, amount, due_day, due_month, sort: i,
+      review: kind === "expense" && isSubscriptionCategory(category) })));
   render();
 }
 

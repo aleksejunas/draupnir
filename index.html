@@ -37,6 +37,11 @@
         <div class="person-filter" id="personFilter" hidden></div>
 
         <section class="view" id="view-overview">
+          <div class="card review-card" id="reviewCard" hidden>
+            <h2>Bruker du fortsatt …?</h2>
+            <p class="muted small">Abonnementer har lett for å bli liggende. Et lite spørsmål hvert halvår.</p>
+            <div id="reviewList"></div>
+          </div>
           <div id="paydayCards"></div>
           <div class="cards" id="summaryCards"></div>
           <div class="overview-grid">
@@ -218,6 +223,14 @@
         <div class="field" id="accountField" hidden>
           <label for="fAccount" id="accountLabel">Trekkes fra konto</label>
           <select id="fAccount"></select>
+        </div>
+        <label class="toggle" id="reviewField">
+          <input type="checkbox" id="fReview" />
+          <span>Spør meg hvert halvår om jeg fortsatt bruker denne</span>
+        </label>
+        <div class="ended-note" id="endedNote" hidden>
+          <span id="endedText"></span>
+          <button type="button" class="btn-ghost small-btn" id="resumeBtn">Gjenoppta</button>
         </div>
         <label class="toggle" id="privateField" hidden>
           <input type="checkbox" id="fPrivate" />

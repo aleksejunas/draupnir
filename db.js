@@ -118,6 +118,13 @@ function ensureSchema(db) {
   for (const [col, type] of Object.entries(added)) {
     if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
   }
+  // Existing subscriptions get the half-yearly review when the column arrives.
+  // Every copy of the file is migrated the same way, so sync stays consistent.
+  // (A meta flag, not the column: the column shipped a version before the review.)
+  if (!queryAll(db, "SELECT 1 FROM meta WHERE key = 'review_migrated'").length) {
+    db.exec(`UPDATE items SET review = 1 WHERE category LIKE '%abonnement%' AND kind = 'expense';
+             INSERT OR REPLACE INTO meta(key, value) VALUES ('review_migrated', '1')`);
+  }
 }
 
 function queryAll(db, sql, params = []) {

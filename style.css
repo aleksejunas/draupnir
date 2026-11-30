@@ -532,3 +532,13 @@ input[type="date"] {
 
 .pay-field.today { outline: 2px solid var(--violet); border-radius: 6px; }
 .pay-field.today span { color: var(--violet); font-weight: 700; }
+
+/* ---- Subscription review ---- */
+.review-card { margin-bottom: 14px; border-left: 6px solid var(--orange); }
+.review-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 6px;
+  border-radius: 6px; background: var(--surface-2); }
+.review-row .row-text { flex: 1; min-width: 150px; }
+.review-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ended-note { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px;
+  background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.ended-note span { flex: 1; }
