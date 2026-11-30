@@ -258,6 +258,7 @@ function savePurchase() {
   const names = parts.map((p) => Store.itemName(p.item_id));
   const label = `Kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`;
   const accountId = spendingAccounts().length > 1 ? purchase.accountId : null;
+  let points = 0;
   Store.batch(label, () => {
     Store.saveReceipt(purchase.receiptId, parts.map((p) => ({
       id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
@@ -267,6 +268,7 @@ function savePurchase() {
     const key = storeKey(purchase.store);
     if (key && parts.length === 1) Store.setImportRule(`butikk:${key}`, parts[0].item_id);
     for (const [k, itemId] of learnedLines) Store.setImportRule(`vare:${k}`, itemId);
+    if (!purchase.editing && typeof awardLogged === "function") points = awardLogged(purchase.receiptId, purchase.date);
   });
   learnedLines = new Map();
   const saved = purchase;
@@ -274,7 +276,7 @@ function savePurchase() {
   purchaseDialog.close();
   if (typeof afterPurchaseSaved === "function") afterPurchaseSaved(saved);
   render();
-  showToast(`Lagret: ${kr(total)} på ${[...new Set(names)].join(", ")}`, () => undoSteps(1));
+  showToast(`Lagret: ${kr(total)} på ${[...new Set(names)].join(", ")}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
 }
 
 function deletePurchaseFromDialog() {

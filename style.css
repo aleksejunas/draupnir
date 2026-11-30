@@ -750,7 +750,22 @@ input[type="date"] {
 .micro-record { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; }
 .micro-form .row { display: flex; gap: 10px; }
 .micro-form .field { flex: 1; }
+.points-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.points-stat { display: flex; flex-direction: column; align-items: center; padding: 10px 6px; border-radius: 10px; background: var(--surface-2); }
+.points-stat strong { font-size: 24px; line-height: 1.1; color: var(--violet); }
+.points-stat span { font-size: 12px; color: var(--text-dim); }
+.points-card p { margin: 0 0 8px; }
+.badges { margin-top: 8px; }
+.badges summary { cursor: pointer; font-size: 14px; font-weight: 650; padding: 4px 0; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+.badge { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); opacity: .6; font-size: 13px; }
+.badge.done { opacity: 1; box-shadow: inset 3px 0 0 var(--violet); }
+.badge-icon { font-size: 18px; color: var(--violet); }
+.badge-name { font-weight: 650; }
+.badge-hint { color: var(--text-dim); font-size: 12px; }
+.points-rules { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-dim); }
 .feature-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; }
 .feature-row input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
 .feature-name { display: block; font-weight: 650; }
 .feature-hint { display: block; }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 1000; }

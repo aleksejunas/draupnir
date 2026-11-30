@@ -83,11 +83,12 @@ function splitOnGoals(amount, goals) {
 function setAside(s, parts) {
   const total = parts.reduce((n, p) => n + p.amount, 0);
   const label = `Satt av ${kr(total)}`;
+  let points = 0;
   Store.batch(label, () => {
-    for (const p of parts) Store.depositGoal(p.goal, p.amount, label);
+    for (const p of parts) points += depositToGoal(p.goal, p.amount, label);
   });
   markSuggestion(s.account, s.f.balance.at, "done", total);
-  showToast(`${label} – husk å overføre i nettbanken`, () => {
+  showToast(`${label} – husk å overføre i nettbanken${pointsText(points)}`, () => {
     markSuggestion(s.account, s.f.balance.at, null);
     undoSteps(1);
   });
@@ -246,11 +247,12 @@ function renderMicro() {
         el("button", { type: "button", class: "btn-primary small-btn", text: "Før inn",
           onclick: () => {
             const label = `Mikrospar ${kr(unrecorded.amount)} på «${goal.name}»`;
+            let points = 0;
             Store.batch(label, () => {
-              Store.depositGoal(goal, unrecorded.amount, label);
+              points = depositToGoal(goal, unrecorded.amount, label);
               Store.setSetting("microsave", { ...m, recorded_through: today }, label);
             });
-            showToast(label, () => { undoSteps(1); });
+            showToast(label + pointsText(points), () => { undoSteps(1); });
             render();
           } }))
       : goal ? el("p", { class: "muted small", text: `Alt er ført på «${goal.name}».` }) : null,
@@ -308,6 +310,8 @@ function renderGoalDeposits(goal) {
 const FEATURES = [
   ["suggest", "Spareforslag", "Hva du trygt kan sette av, ut fra saldoen."],
   ["micro", "Mikrosparing", "Små beløp til sparing for hvert kortkjøp."],
+  ["points", "Poeng, rekker og merker", "Poeng for å føre, holde budsjettet og spare."],
+  ["celebrate", "Feiringer", "Konfetti når du når noe."],
 ];
 
 function featureOn(key) {
@@ -327,8 +331,203 @@ function renderFeatureSettings() {
     el("span", {}, el("span", { class: "feature-name", text: name }), el("span", { class: "muted small feature-hint", text: hint })))));
 }
 
+// ---- Points ----
+
+const POINTS = { logged: 2, loggedPerDay: 10, budget: 10, close: 25, deposit: 5, goal: 50 };
+
+function pointsToday(kind, ref = null) {
+  return Store.events({ kind, ref }).filter((e) => e.date === isoDate(new Date())).reduce((n, e) => n + e.points, 0);
+}
+
+// A purchase logged within two days of buying: 2 points, at most 10 a day.
+// Once per purchase (the id is fixed), so editing it again gives nothing.
+function awardLogged(receiptId, date) {
+  if (Store.event(`logged:${receiptId}`)) return 0;
+  const today = isoDate(new Date());
+  const fresh = daysBetween(date, today) <= 2 && date <= today;
+  const points = fresh ? Math.max(0, Math.min(POINTS.logged, POINTS.loggedPerDay - pointsToday("logged"))) : 0;
+  Store.addEvent({ id: `logged:${receiptId}`, kind: "logged", ref: receiptId, points });
+  return featureOn("points") ? points : 0;
+}
+
+// A deposit with its points (once a day per goal), and the goal-reached bonus
+function depositToGoal(goal, amount, label) {
+  let points = 0;
+  let reached = false;
+  Store.batch(label, () => {
+    const p = pointsToday("deposit", goal.id) > 0 || amount <= 0 ? 0 : POINTS.deposit;
+    Store.depositGoal(goal, amount, label, { points: p });
+    points += p;
+    if (goal.saved < goal.target && goal.saved + amount >= goal.target && Store.addEvent({ id: `goal:${goal.id}`, kind: "goal", ref: goal.id, points: POINTS.goal })) {
+      points += POINTS.goal;
+      reached = true;
+    }
+  });
+  if (reached) celebrate(`Sparemålet «${goal.name}» er nådd!`);
+  return featureOn("points") ? points : 0;
+}
+
+function pointsText(points) {
+  return points > 0 ? ` · +${points} poeng` : "";
+}
+
+// ---- Streak: weeks in a row with something done ----
+// Every fourth active week earns a pass (at most two). A pass covers an empty
+// week, so one busy week doesn't break the streak. This week counts once
+// something is done; until then it doesn't break anything.
+
+function weekOf(iso) {
+  return addDays(iso, -((new Date(`${iso}T12:00:00`).getDay() + 6) % 7));
+}
+
+function activityWeeks() {
+  const weeks = new Set();
+  for (const e of Store.events()) if (e.kind !== "claim") weeks.add(weekOf(e.date));
+  for (const p of Store.purchases()) weeks.add(weekOf(isoDate(new Date(p.updated_at))));
+  for (const r of queryAll(Store.db, "SELECT updated_at FROM actuals WHERE deleted = 0")) weeks.add(weekOf(isoDate(new Date(r.updated_at))));
+  return weeks;
+}
+
+function streak() {
+  const weeks = activityWeeks();
+  const now = weekOf(isoDate(new Date()));
+  if (!weeks.size) return { weeks: 0, passes: 0, best: 0 };
+  let w = [...weeks].sort()[0];
+  let run = 0; let active = 0; let passes = 0; let best = 0;
+  for (; w <= now; w = addDays(w, 7)) {
+    if (weeks.has(w)) {
+      run++; active++;
+      if (active % 4 === 0) passes = Math.min(2, passes + 1);
+    } else if (w === now) {
+      break; // this week isn't over
+    } else if (passes > 0) {
+      passes--;
+    } else {
+      run = 0; active = 0;
+    }
+    best = Math.max(best, run);
+  }
+  return { weeks: run, passes, best };
+}
+
+// ---- Badges (worked out, not stored) ----
+
+function badgeList() {
+  const purchases = new Set(Store.purchases().filter((p) => p.source !== "bank").map((p) => p.receipt_id)).size;
+  const receipts = new Set(Store.purchases().filter((p) => p.source === "receipt").map((p) => p.receipt_id)).size;
+  const s = streak();
+  const closes = Store.events({ kind: "close" }).map((e) => e.ref).sort();
+  let closeRun = 0; let bestCloseRun = 0;
+  closes.forEach((ym, i) => { closeRun = i && shiftYm(closes[i - 1], 1) === ym ? closeRun + 1 : 1; bestCloseRun = Math.max(bestCloseRun, closeRun); });
+  const saved = Store.events({ kind: "deposit" }).reduce((n, e) => n + e.amount, 0);
+  const budgetByItem = groupBy(Store.events({ kind: "budget" }), (e) => e.ref);
+  let budgetRun = 0;
+  for (const [, list] of budgetByItem) {
+    const yms = list.map((e) => e.id.split(":")[1]).sort();
+    let run = 0;
+    yms.forEach((ym, i) => { run = i && shiftYm(yms[i - 1], 1) === ym ? run + 1 : 1; budgetRun = Math.max(budgetRun, run); });
+  }
+  return [
+    ["receipt1", "Første kvittering", "Les en kvittering med kameraet", receipts >= 1],
+    ["logged10", "10 kjøp ført", `${Math.min(purchases, 10)} av 10`, purchases >= 10],
+    ["logged50", "50 kjøp ført", `${Math.min(purchases, 50)} av 50`, purchases >= 50],
+    ["logged100", "100 kjøp ført", `${Math.min(purchases, 100)} av 100`, purchases >= 100],
+    ["streak4", "4 uker på rad", `${Math.min(s.best, 4)} av 4 uker`, s.best >= 4],
+    ["streak12", "12 uker på rad", `${Math.min(s.best, 12)} av 12 uker`, s.best >= 12],
+    ["streak26", "Et halvt år på rad", `${Math.min(s.best, 26)} av 26 uker`, s.best >= 26],
+    ["close1", "Første månedsavslutning", "Avslutt en måned", closes.length >= 1],
+    ["close3", "3 avslutninger på rad", `${Math.min(bestCloseRun, 3)} av 3`, bestCloseRun >= 3],
+    ["goal1", "Første sparemål nådd", "Nå et sparemål", Store.events({ kind: "goal" }).length >= 1],
+    ["saved10k", "10 000 kr spart", `${kr(Math.min(saved, 10000))} av 10 000 kr`, saved >= 10000],
+    ["budget3", "Holdt budsjettet 3 mnd på rad", "Samme post tre måneder", budgetRun >= 3],
+  ].map(([id, name, hint, done]) => ({ id, name, hint, done }));
+}
+
+const BADGES_SEEN_KEY = "draupnir-badges-seen";
+
+// After every render: new badges get a celebration. The first time, what's
+// already earned is taken as seen.
+function checkMilestones() {
+  if (!featureOn("points")) return;
+  const earned = badgeList().filter((b) => b.done).map((b) => b.id);
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(BADGES_SEEN_KEY)); } catch { /* none */ }
+  const fresh = seen ? earned.filter((id) => !seen.includes(id)) : [];
+  if (!seen || fresh.length) {
+    try { localStorage.setItem(BADGES_SEEN_KEY, JSON.stringify(earned)); } catch { /* next time */ }
+  }
+  if (fresh.length) {
+    const names = badgeList().filter((b) => fresh.includes(b.id)).map((b) => b.name);
+    celebrate(`Nytt merke: ${names.join(", ")}`);
+  }
+}
+
+// ---- Celebration ----
+
+function celebrate(message) {
+  showToast(`🎉 ${message}`);
+  if (!featureOn("celebrate") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = el("canvas", { class: "confetti", "aria-hidden": "true" });
+  document.body.append(canvas);
+  const w = canvas.width = innerWidth;
+  const h = canvas.height = innerHeight;
+  const ctx = canvas.getContext("2d");
+  const colors = ["#e0306c", "#13a593", "#7a4fd9", "#e8641c", "#3d6ce0", "#e0a400"];
+  const bits = Array.from({ length: 90 }, () => ({
+    x: w / 2 + (Math.random() - 0.5) * 80, y: h * 0.6, vx: (Math.random() - 0.5) * 9, vy: -8 - Math.random() * 9,
+    r: Math.random() * Math.PI, c: colors[Math.floor(Math.random() * colors.length)],
+  }));
+  const start = performance.now();
+  const step = (t) => {
+    const age = t - start;
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalAlpha = Math.max(0, 1 - age / 1400);
+    for (const b of bits) {
+      b.x += b.vx; b.y += b.vy; b.vy += 0.35; b.r += 0.2;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-4, -2, 8, 4); ctx.restore();
+    }
+    if (age < 1400) requestAnimationFrame(step); else canvas.remove();
+  };
+  requestAnimationFrame(step);
+}
+
+// ---- Points card ----
+
+function renderPoints() {
+  const card = document.getElementById("pointsCard");
+  card.hidden = !featureOn("points");
+  if (card.hidden) return;
+  const s = streak();
+  const badges = badgeList();
+  const next = badges.find((b) => !b.done);
+  document.getElementById("pointsBox").replaceChildren(
+    el("div", { class: "points-stats" },
+      el("div", { class: "points-stat" }, el("strong", { text: String(Store.points()) }), el("span", { text: "poeng" })),
+      el("div", { class: "points-stat" }, el("strong", { text: `${s.weeks}` }), el("span", { text: s.weeks === 1 ? "uke på rad" : "uker på rad" })),
+      el("div", { class: "points-stat" }, el("strong", { text: `${s.passes}` }), el("span", { text: s.passes === 1 ? "frikort" : "frikort" }))),
+    el("p", { class: "muted small", text: s.weeks
+      ? `Før noe hver uke for å holde rekka. Et frikort dekker en uke uten føring${s.best > s.weeks ? ` · rekord ${s.best} uker` : ""}.`
+      : "Før et kjøp, en kvittering eller et beløp denne uka for å starte en rekke." }),
+    next ? el("p", { class: "small", text: `Neste merke: ${next.name} – ${next.hint}` }) : el("p", { class: "small", text: "Alle merkene er dine! 🏆" }),
+    el("details", { class: "badges" },
+      el("summary", { text: `Merker (${badges.filter((b) => b.done).length} av ${badges.length})` }),
+      el("div", { class: "badge-grid" }, ...badges.map((b) => el("div", { class: `badge${b.done ? " done" : ""}` },
+        el("span", { class: "badge-icon", text: b.done ? "★" : "☆" }),
+        el("span", { class: "badge-name", text: b.name }),
+        el("span", { class: "badge-hint", text: b.done ? "Oppnådd" : b.hint }))))),
+    el("details", { class: "badges" },
+      el("summary", { text: "Slik får du poeng" }),
+      el("ul", { class: "points-rules" },
+        el("li", { text: `Kjøp eller kvittering ført innen to dager: ${POINTS.logged} (maks ${POINTS.loggedPerDay} per dag)` }),
+        el("li", { text: `Post som holdt budsjettet en måned: ${POINTS.budget}` }),
+        el("li", { text: `Månedsavslutning: ${POINTS.close}` }),
+        el("li", { text: `Innskudd på et sparemål: ${POINTS.deposit} (én gang per mål per dag)` }),
+        el("li", { text: `Sparemål nådd: ${POINTS.goal}` }))));
+}
+
 
 function renderSpar() {
+  renderPoints();
   document.getElementById("suggestCard").hidden = !featureOn("suggest");
   if (featureOn("suggest")) renderSuggestions();
   document.getElementById("microCard").hidden = !featureOn("micro");

@@ -1027,8 +1027,8 @@ function renderGoals() {
         onclick: () => {
           const amount = parseAmount(prompt(`Hvor mye satte du inn på «${g.name}»?`, g.monthly ? String(g.monthly) : "") ?? "");
           if (amount === null || Number.isNaN(amount)) return;
-          Store.depositGoal(g, amount, `Satt inn ${kr(amount)} på «${g.name}»`);
-          showToast(`${kr(amount)} satt inn på «${g.name}»`, () => { undoSteps(1); });
+          const points = depositToGoal(g, amount, `Satt inn ${kr(amount)} på «${g.name}»`);
+          showToast(`${kr(amount)} satt inn på «${g.name}»${pointsText(points)}`, () => { undoSteps(1); });
           render();
         },
       }),
@@ -2216,6 +2216,7 @@ function render() {
   else if (currentTab === "spar") renderSpar();
   else renderItems();
   if (currentTab !== "overview") renderSoon(); // keeps the app icon badge current
+  checkMilestones();
   Vim.afterRender();
 }
 
