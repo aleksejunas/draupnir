@@ -995,6 +995,102 @@ function initGoals() {
   });
 }
 
+// ---- Year overview ----
+// Income and expenses per month as paired bars: entered amounts for months
+// that have started, the budget (lighter) for the rest. Teal/blue pass the
+// colour-blindness check in both themes; a legend and a table back them up.
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) node.setAttribute(k, v);
+  node.append(...children.filter(Boolean));
+  return node;
+}
+
+function yearFigures(year) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const ym = `${year}-${String(i + 1).padStart(2, "0")}`;
+    const t = totals(monthItems(ym), Store.actualsFor(ym), ym);
+    const started = monthStarted(ym);
+    return { ym, started, income: started ? t.incomeActual : t.incomeBudget, expense: started ? t.expenseActual : t.expenseBudget };
+  });
+}
+
+function renderYear() {
+  const year = viewYm.slice(0, 4);
+  const months = yearFigures(year);
+  const sum = (k) => months.reduce((s, m) => s + m[k], 0);
+  document.getElementById("yearTitle").textContent = `Året ${year}`;
+  const box = document.getElementById("yearChart");
+  const W = 600, H = 200, top = 10, bottom = 22, left = 4;
+  const max = Math.max(1, ...months.flatMap((m) => [m.income, m.expense]));
+  const slot = (W - left) / 12;
+  const bw = Math.min(16, (slot - 10) / 2);
+  const y = (v) => top + (H - top - bottom) * (1 - v / max);
+  const tip = el("div", { class: "chart-tip", hidden: true });
+  const show = (m, x) => {
+    tip.replaceChildren(
+      el("strong", { text: `${monthTitle(m.ym)}${m.started ? "" : " (budsjett)"}` }),
+      el("div", {}, el("span", { class: "sw sw-in" }), `Inntekt ${kr(m.income)}`),
+      el("div", {}, el("span", { class: "sw sw-out" }), `Utgifter ${kr(m.expense)}`),
+      el("div", { text: `Til overs ${kr(m.income - m.expense)}` }));
+    tip.hidden = false;
+    // Keep the box inside the card: hang it to the right of the column in the
+    // first half, to the left in the second
+    const pct = (x / W) * 100;
+    tip.style.left = pct < 50 ? `${pct}%` : "auto";
+    tip.style.right = pct < 50 ? "auto" : `${100 - pct}%`;
+  };
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "year-svg", role: "img",
+    "aria-label": `Inntekt og utgifter per måned i ${year}` },
+    svg("line", { x1: left, x2: W, y1: y(0), y2: y(0), class: "axis" }),
+    svg("line", { x1: left, x2: W, y1: y(max), y2: y(max), class: "grid" }),
+    svg("text", { x: W, y: y(max) - 3, class: "tick", "text-anchor": "end" }, document.createTextNode(kr(max))),
+    ...months.map((m, i) => {
+      const cx = left + slot * (i + 0.5);
+      // Bars with rounded tops anchored to the baseline, 2px apart
+      const bar = (v, x, cls) => {
+        const h = Math.max(0, y(0) - y(v));
+        const r = Math.min(4, h, bw / 2);
+        return svg("path", { class: cls, d: `M${x},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bw - 2 * r} q${r},0 ${r},${r} v${h - r} z` });
+      };
+      return svg("g", { class: `month-col${m.started ? "" : " planned"}${m.ym === todayYm() ? " now" : ""}${m.ym === viewYm ? " viewing" : ""}` },
+        svg("rect", { class: "hit", x: cx - slot / 2, y: 0, width: slot, height: H }),
+        bar(m.income, cx - bw - 1, "bar-in"),
+        bar(m.expense, cx + 1, "bar-out"),
+        svg("text", { x: cx, y: H - 6, class: "tick", "text-anchor": "middle" }, document.createTextNode(CSV_MONTHS[i])));
+    }));
+  chart.querySelectorAll(".month-col").forEach((g, i) => {
+    g.addEventListener("mouseenter", () => show(months[i], left + slot * (i + 0.5)));
+    g.addEventListener("mouseleave", () => { tip.hidden = true; });
+    g.addEventListener("click", () => { viewYm = months[i].ym; render(); });
+  });
+  const table = el("details", { class: "year-table", open: yearTableOpen || null,
+    ontoggle: (e) => { yearTableOpen = e.target.open; } },
+    el("summary", { "data-nav": "year:table", text: "Vis som tabell" }),
+    el("div", { class: "year-rows" },
+      el("div", { class: "year-row head" }, el("span", { text: "Måned" }), el("span", { text: "Inn" }), el("span", { text: "Ut" }), el("span", { text: "Til overs" })),
+      ...months.map((m) => el("button", { type: "button", class: `year-row${m.started ? "" : " planned"}`, "data-nav": `year:${m.ym}`,
+        onclick: () => { viewYm = m.ym; render(); } },
+        el("span", { text: `${MONTH_NAMES[Number(m.ym.slice(5)) - 1]}${m.started ? "" : "*"}` }),
+        el("span", { text: kr(m.income) }), el("span", { text: kr(m.expense) }),
+        el("span", { class: m.income - m.expense >= 0 ? "good-text" : "bad-text", text: kr(m.income - m.expense) }))),
+      el("p", { class: "muted small", text: "* budsjett – måneden har ikke startet" })));
+  box.replaceChildren(
+    el("div", { class: "due-summary" },
+      el("span", {}, "Inn ", el("strong", { text: kr(sum("income")) })),
+      el("span", {}, "Ut ", el("strong", { text: kr(sum("expense")) })),
+      el("span", {}, "Til overs ", el("strong", { class: sum("income") >= sum("expense") ? "good-text" : "bad-text", text: kr(sum("income") - sum("expense")) }))),
+    el("div", { class: "chart-legend" },
+      el("span", {}, el("span", { class: "sw sw-in" }), "Inntekt"),
+      el("span", {}, el("span", { class: "sw sw-out" }), "Utgifter"),
+      el("span", { class: "muted" }, el("span", { class: "sw sw-planned" }), "lysere = budsjett")),
+    el("div", { class: "chart-wrap" }, chart, tip),
+    table);
+}
+let yearTableOpen = false;
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -1030,6 +1126,7 @@ function renderOverview() {
   renderPeopleSummary(budgetItems(), acts, started);
   renderPriceChanges(items);
   renderGoals();
+  renderYear();
   renderSetAside();
   renderDuePlan(items, acts);
 }
