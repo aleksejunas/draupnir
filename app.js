@@ -1164,6 +1164,90 @@ function renderReview() {
   }));
 }
 
+// ---- Reminders ----
+// Shown when the app opens: bills in the next few days, income to enter
+// today, one-offs coming up, a balance that's getting old. The count also
+// goes on the app icon where the platform supports it.
+
+function relDay(iso, today) {
+  const n = daysBetween(today, iso);
+  return n === 0 ? "i dag" : n === 1 ? "i morgen" : n === -1 ? "i går" : shortDate(iso);
+}
+
+function reminders() {
+  const today = isoDate(new Date());
+  const items = filteredItems().filter((it) => !it.synthetic);
+  const out = [];
+  const acts = Store.actualsFor(todayYm());
+  // Income that came today and needs its amount entered
+  for (const p of paymentsBetween(items.filter((it) => it.kind === "income" && it.type === "variable"), addDays(today, -1), addDays(today, 1))) {
+    const entered = p.it.interval_days ? acts.payments.get(p.it.id)?.has(p.day) : acts.has(p.it.id);
+    if (!entered) out.push({ kind: "income", it: p.it, text: `${p.it.name} kommer ${relDay(p.date, today)} – før inn beløpet`, focus: true });
+  }
+  // Bills per day: one line each, or one line for the whole day when there are several
+  const bills = paymentsBetween(items.filter((it) => it.kind === "expense"), addDays(today, -1), addDays(today, 4));
+  for (const [date, list] of groupBy(bills, (p) => p.date)) {
+    const sum = list.reduce((s, p) => s + p.amount, 0);
+    const approx = list.some((p) => p.estimate) ? "≈ " : "";
+    if (list.length === 1) {
+      out.push({ kind: "bill", it: list[0].it, text: `${list[0].it.name} trekkes ${relDay(date, today)}`, amount: approx + kr(sum) });
+    } else {
+      const names = list.map((p) => p.it.name);
+      out.push({ kind: "bill", plan: true, text: `${list.length} regninger trekkes ${relDay(date, today)}`,
+        meta: names.length > 4 ? `${names.slice(0, 3).join(", ")} og ${names.length - 3} til` : `${names.slice(0, -1).join(", ")} og ${names.at(-1)}`,
+        amount: approx + kr(sum) });
+    }
+  }
+  for (const p of paymentsBetween(items.filter((it) => it.once_date), addDays(today, 3), addDays(today, 8))) {
+    out.push({ kind: "once", it: p.it, text: `${p.it.name} ${p.it.kind === "income" ? "kommer" : "trekkes"} ${relDay(p.date, today)}`, amount: kr(p.amount) });
+  }
+  for (const a of spendingAccounts().filter(accountVisible)) {
+    const b = Store.setting(`balance:${a.id}`);
+    if (b && daysBetween(b.date, today) > 3) {
+      out.push({ kind: "balance", text: `Saldoen på ${a.name} er ${daysBetween(b.date, today)} dager gammel`, account: a });
+    }
+  }
+  return out;
+}
+
+function renderSoon() {
+  const list = reminders();
+  const reviews = filteredItems().filter(needsReview).length;
+  updateBadge(list.filter((r) => r.kind !== "balance").length + reviews);
+  const card = document.getElementById("soonCard");
+  card.hidden = !list.length;
+  if (!list.length) return;
+  document.getElementById("soonList").replaceChildren(...list.map((r, i) => el("button", {
+    type: "button", class: `soon-row is-${r.kind}`, "data-nav": `soon:${i}`,
+    onclick: () => {
+      if (r.focus) {
+        const input = document.querySelector(`#missingList [data-focus-key^="missing:${CSS.escape(r.it.id)}"]`);
+        if (input) { input.scrollIntoView({ block: "center" }); input.focus(); return; }
+      }
+      if (r.account) {
+        const input = document.getElementById(`balance-${r.account.id || "default"}`);
+        input?.scrollIntoView({ block: "center" });
+        input?.focus();
+        input?.select();
+        return;
+      }
+      if (r.plan) {
+        document.querySelector(".due-card")?.scrollIntoView({ block: "start" });
+        return;
+      }
+      if (r.it) openItemDialog(Store.item(r.it.id));
+    },
+  },
+    el("span", { class: "soon-dot" }),
+    el("span", { class: "soon-text" }, r.text, r.meta ? el("span", { class: "soon-meta", text: r.meta }) : null),
+    r.amount ? el("span", { class: "soon-amount", text: r.amount }) : null)));
+}
+
+function updateBadge(count) {
+  if (!("setAppBadge" in navigator)) return;
+  (count ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {});
+}
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -1193,6 +1277,7 @@ function renderOverview() {
       started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
   );
 
+  renderSoon();
   renderReview();
   renderPayday();
   renderMissing(items, acts, started);
@@ -1916,6 +2001,7 @@ function render() {
   if (currentTab === "overview") renderOverview();
   else if (currentTab === "month") renderMonth();
   else renderItems();
+  if (currentTab !== "overview") renderSoon(); // keeps the app icon badge current
   Vim.afterRender();
 }
 

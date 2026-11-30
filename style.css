@@ -542,3 +542,15 @@ input[type="date"] {
 .ended-note { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px;
   background: color-mix(in srgb, var(--orange) 14%, transparent); }
 .ended-note span { flex: 1; }
+
+/* ---- Reminders ---- */
+.soon-card { margin-bottom: 14px; border-left: 6px solid var(--pink); }
+.soon-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; margin-bottom: 5px;
+  border-radius: 6px; background: var(--surface-2); color: var(--text); font-size: 14px; }
+.soon-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--blue); }
+.soon-row.is-income .soon-dot { background: var(--orange); }
+.soon-row.is-once .soon-dot { background: var(--violet); }
+.soon-row.is-balance .soon-dot { background: var(--text-dim); }
+.soon-text { flex: 1; }
+.soon-amount { font-weight: 700; }
+.soon-meta { display: block; font-size: 12px; color: var(--text-dim); }

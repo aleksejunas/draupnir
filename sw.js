@@ -1,4 +1,4 @@
-const CACHE_NAME = "draupnir-v24";
+const CACHE_NAME = "draupnir-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
