@@ -718,6 +718,12 @@ input[type="date"] {
 .spend-row.over .bar span { background: var(--bad); }
 .spend-sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
 .spend-row.over .spend-sub { color: var(--bad); font-weight: 650; }
+.spend-row .spend-month, .spend-row.over .spend-month { color: var(--text-dim); font-weight: 400; margin-top: 1px; }
+.spending-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.spending-head h2 { margin: 0; }
+.seg-small { margin: 0; padding: 2px; }
+.seg-small button { padding: 5px 12px; font-size: 13px; }
+.seg-small button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 @media (max-width: 600px) {
   .toast { left: 16px; transform: none; max-width: calc(100vw - 104px); }
 }

@@ -287,6 +287,12 @@ function deletePurchaseFromDialog() {
 }
 
 function initPurchases() {
+  document.getElementById("spendPeriodSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || (b.dataset.value === "week") === (spendingPeriod() === "week")) return;
+    Store.setSetting("weekly_budget", b.dataset.value === "week" ? true : null);
+    render();
+  });
   document.getElementById("fabManual").addEventListener("click", () => openPurchaseDialog());
   document.getElementById("pForm").addEventListener("submit", (e) => { e.preventDefault(); savePurchase(); });
   document.getElementById("pCancel").addEventListener("click", () => { purchase = null; learnedLines = new Map(); purchaseDialog.close(); });
@@ -345,6 +351,27 @@ function purchaseRowExtras(it, acts) {
 
 // ---- Overview: spending so far this month ----
 
+// This week's share of what's left of the month's budget: the budget left on
+// Monday is spread over the days from Monday to the end of the month. A week
+// that runs into the next month stops at the last day.
+function weekFigures(it, budget, ym) {
+  const today = isoDate(new Date());
+  const monthStart = `${ym}-01`;
+  const monthEnd = `${ym}-${String(daysInMonth(ym)).padStart(2, "0")}`;
+  const weekStart = addDays(today, -((new Date(`${today}T12:00:00`).getDay() + 6) % 7));
+  const from = weekStart < monthStart ? monthStart : weekStart;
+  const to = addDays(weekStart, 6) > monthEnd ? monthEnd : addDays(weekStart, 6);
+  const rows = Store.purchases({ ym, itemId: it.id });
+  const before = rows.filter((p) => p.date < from).reduce((s, p) => s + p.amount, 0);
+  const used = rows.filter((p) => p.date >= from).reduce((s, p) => s + p.amount, 0);
+  const share = Math.round((Math.max(0, budget - before) * (daysBetween(from, to) + 1)) / (daysBetween(from, monthEnd) + 1));
+  return { budget: share, used, left: share - used, daysLeft: daysBetween(today, to) + 1 };
+}
+
+function spendingPeriod() {
+  return Store.setting("weekly_budget") ? "week" : "month";
+}
+
 function renderSpending(acts) {
   const card = document.getElementById("spendingCard");
   const recent = new Set(Store.purchases({ after: addDays(isoDate(new Date()), -90) }).map((p) => p.item_id));
@@ -353,21 +380,33 @@ function renderSpending(acts) {
   card.hidden = !items.length;
   if (!items.length) return;
   const isNow = viewYm === todayYm();
+  const week = isNow && spendingPeriod() === "week";
+  const seg = document.getElementById("spendPeriodSeg");
+  seg.hidden = !isNow;
+  for (const b of seg.querySelectorAll("button")) {
+    const on = b.dataset.value === (week ? "week" : "month");
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  }
+  document.getElementById("spendingTitle").textContent = week ? "Forbruk denne uka" : "Forbruk denne måneden";
   const daysLeft = isNow ? daysInMonth(viewYm) - new Date().getDate() + 1 : 0;
   const rows = items.map((it) => {
-    const used = acts.purchases.get(it.id)?.sum || 0;
-    const budget = monthly(it, viewYm);
-    const left = budget - used;
-    const pct = budget ? Math.min(100, Math.round((used / budget) * 100)) : 100;
-    const sub = left >= 0
-      ? `igjen ${kr(left)}${isNow && daysLeft > 0 ? ` · ≈ ${kr(Math.floor(left / daysLeft))} per dag` : ""}`
-      : `${kr(-left)} over budsjett`;
-    return el("div", { class: `spend-row${left < 0 ? " over" : ""}`, "data-nav": `spend:${it.id}` },
+    const usedMonth = acts.purchases.get(it.id)?.sum || 0;
+    const budgetMonth = monthly(it, viewYm);
+    const f = week ? weekFigures(it, budgetMonth, viewYm)
+      : { budget: budgetMonth, used: usedMonth, left: budgetMonth - usedMonth, daysLeft };
+    const pct = f.budget ? Math.min(100, Math.round((f.used / f.budget) * 100)) : 100;
+    const perDay = isNow && f.daysLeft > 1 && f.left > 0 ? ` · ≈ ${kr(Math.floor(f.left / f.daysLeft))} per dag` : "";
+    const sub = f.left >= 0
+      ? `igjen ${kr(f.left)}${week ? " denne uka" : ""}${perDay}`
+      : `${kr(-f.left)} over ${week ? "ukas andel" : "budsjett"}`;
+    return el("div", { class: `spend-row${f.left < 0 ? " over" : ""}`, "data-nav": `spend:${it.id}` },
       el("div", { class: "spend-top" },
         el("span", { class: "name", text: it.name }),
-        el("span", { class: "amt", text: `${kr(used)} av ${kr(budget)}` })),
+        el("span", { class: "amt", text: `${kr(f.used)} av ${kr(f.budget)}` })),
       el("div", { class: "bar" }, el("span", { style: `width:${pct}%` })),
-      el("div", { class: "spend-sub", text: sub }));
+      el("div", { class: "spend-sub", text: sub }),
+      week ? el("div", { class: "spend-sub spend-month", text: `brukt ${kr(usedMonth)} av ${kr(budgetMonth)} i ${MONTH_NAMES[Number(viewYm.slice(5)) - 1]}` }) : null);
   });
   document.getElementById("spendingList").replaceChildren(...rows);
 }

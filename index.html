@@ -62,7 +62,13 @@
           <div id="paydayCards"></div>
           <div class="cards" id="summaryCards"></div>
           <div class="card spending-card" id="spendingCard" hidden>
-            <h2>Forbruk denne måneden</h2>
+            <div class="spending-head">
+              <h2 id="spendingTitle">Forbruk denne måneden</h2>
+              <div class="seg seg-small" id="spendPeriodSeg" role="radiogroup" aria-label="Vis per uke eller måned">
+                <button type="button" data-value="week" role="radio">Uke</button>
+                <button type="button" data-value="month" role="radio">Måned</button>
+              </div>
+            </div>
             <div id="spendingList"></div>
           </div>
           <div class="overview-grid">
