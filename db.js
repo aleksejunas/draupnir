@@ -72,6 +72,12 @@ CREATE TABLE IF NOT EXISTS goals(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS import_rules(
+  id TEXT PRIMARY KEY,           -- normalised bank text, see bankPattern()
+  item_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS settings(
   id TEXT PRIMARY KEY,           -- e.g. 'balance:<account id>'
   value TEXT,                    -- JSON
@@ -90,6 +96,7 @@ const SYNCED_TABLES = {
     "account_id", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
+  import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "sort", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
@@ -606,6 +613,17 @@ const Store = {
     const name = queryAll(this.db, "SELECT name FROM goals WHERE id = ?", [id])[0]?.name || "sparemål";
     this.remember(`Slettet sparemål «${name}»`, [["goals", id]]);
     this.db.run("UPDATE goals SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.changed();
+  },
+
+  importRules() {
+    return queryAll(this.db, "SELECT id, item_id FROM import_rules WHERE deleted = 0");
+  },
+
+  setImportRule(pattern, itemId) {
+    this.remember("Importregel", [["import_rules", pattern]]);
+    this.db.run("INSERT OR REPLACE INTO import_rules(id, item_id, updated_at, deleted) VALUES(?, ?, ?, 0)",
+      [pattern, itemId, this.stamp()]);
     this.changed();
   },
 

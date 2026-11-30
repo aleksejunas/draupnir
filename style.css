@@ -554,3 +554,17 @@ input[type="date"] {
 .soon-text { flex: 1; }
 .soon-amount { font-weight: 700; }
 .soon-meta { display: block; font-size: 12px; color: var(--text-dim); }
+
+/* ---- Bank import ---- */
+.import-dialog { width: min(760px, calc(100vw - 20px)); }
+.import-row { display: grid; grid-template-columns: 44px 1fr auto minmax(140px, 220px); gap: 8px; align-items: center;
+  padding: 6px 8px; margin-bottom: 4px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
+.import-row.is-in .import-amount { color: var(--good); }
+.import-date { color: var(--text-dim); }
+.import-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-amount { font-weight: 700; text-align: right; }
+.import-rest summary { cursor: pointer; margin: 10px 0 6px; font-size: 13px; color: var(--text-dim); }
+@media (max-width: 600px) {
+  .import-row { grid-template-columns: 40px 1fr auto; }
+  .import-row select { grid-column: 1 / -1; }
+}

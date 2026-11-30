@@ -1,0 +1,250 @@
+// Import of a bank statement (CSV export from SpareBank 1's online bank, but
+// the parser finds its columns by their headings, so similar files work too).
+// Transactions are matched to items (learned rules first, then item names in
+// the text) and become the month's actual amounts. Only the rules are stored,
+// never the transactions.
+
+// Bytes -> text: UTF-8, or Windows-1252 for older exports (æøå)
+function decodeBankFile(bytes) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^﻿/, "");
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+// CSV with ; , or tab, quoted fields and "" escapes
+function parseCsvRows(text) {
+  const firstLine = text.split(/\r?\n/, 1)[0];
+  const sep = [";", "\t", ","].map((s) => [s, firstLine.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((v) => v.trim() !== "")) rows.push(row);
+      row = [];
+    } else cell += c;
+  }
+  row.push(cell);
+  if (row.some((v) => v.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+// "1 234,56" / "-129,00" / "1234.56" -> number
+function parseBankAmount(text) {
+  let t = String(text || "").replace(/[\s ]|kr/gi, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+// "30.11.2026" / "2026-11-30" / "30.11.26" -> "2026-11-30"
+function parseBankDate(text) {
+  const t = String(text || "").trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/.exec(t);
+  if (!m) return null;
+  const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+  return `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+// Columns by heading. Exact names first ("Dato" before "Rentedato").
+function findColumns(header) {
+  const h = header.map((v) => v.trim().toLowerCase());
+  const find = (...patterns) => {
+    for (const p of patterns) {
+      const i = h.findIndex((v) => (typeof p === "string" ? v === p : p.test(v)));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  return {
+    date: find("dato", "bokført dato", "bokføringsdato", "transaksjonsdato", /dato/),
+    text: find("beskrivelse", "tekst", "forklaring", /beskriv|tekst|forklar|mottaker/),
+    in: find("inn", "inn på konto", /^inn/),
+    out: find("ut", "ut fra konto", /^ut/),
+    amount: find("beløp", "belop", "amount", /beløp|belop/),
+  };
+}
+
+// -> [{ date, text, amount }] with amount in whole kr, negative = money out
+function parseBankCsv(text) {
+  const rows = parseCsvRows(text);
+  const headerIndex = rows.findIndex((r) => {
+    const c = findColumns(r);
+    return c.date >= 0 && c.text >= 0 && (c.amount >= 0 || c.in >= 0 || c.out >= 0);
+  });
+  if (headerIndex < 0) {
+    throw new Error("Fant ikke kolonnene for dato, beskrivelse og beløp. Er dette en CSV-fil fra nettbanken?");
+  }
+  const col = findColumns(rows[headerIndex]);
+  const out = [];
+  for (const r of rows.slice(headerIndex + 1)) {
+    const date = parseBankDate(r[col.date]);
+    if (!date) continue;
+    let amount = null;
+    if (col.amount >= 0) amount = parseBankAmount(r[col.amount]);
+    if (amount === null) {
+      const inn = col.in >= 0 ? parseBankAmount(r[col.in]) : null;
+      const ut = col.out >= 0 ? parseBankAmount(r[col.out]) : null;
+      if (inn) amount = Math.abs(inn);
+      else if (ut) amount = -Math.abs(ut);
+    }
+    if (!amount) continue;
+    out.push({ date, text: (r[col.text] || "").trim(), amount: Math.round(amount) });
+  }
+  return out;
+}
+
+// The stable part of a transaction text, used as a learned rule:
+// "Varekjøp NETFLIX.COM 866-579 dato 03.11" -> "netflix.com"
+function bankPattern(text) {
+  return text.toLowerCase()
+    .replace(/\b(varekjøp|visa|vipps\*?|nettgiro|avtalegiro|efaktura|e-faktura|overføring|betaling|kortkjøp|reservert|til|fra)\b/g, " ")
+    .replace(/\bdato\s*[\d.]+/g, " ")
+    .replace(/[\d*#:/,-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .slice(0, 3)
+    .join(" ");
+}
+
+// Best item for a transaction: a learned rule, else an item name in the text
+function suggestItem(tx, items, rules) {
+  const kind = tx.amount > 0 ? "income" : "expense";
+  const candidates = items.filter((it) => it.kind === kind);
+  const pattern = bankPattern(tx.text);
+  const rule = rules.find((r) => pattern && r.id === pattern);
+  if (rule && candidates.some((it) => it.id === rule.item_id)) return rule.item_id;
+  const lower = tx.text.toLowerCase();
+  const byName = candidates
+    .filter((it) => it.name.length >= 3 && lower.includes(it.name.toLowerCase().replace(/\+$/, "")))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  return byName ? byName.id : "";
+}
+
+// Sum the chosen transactions per item and month (per payment day for
+// weekly/biweekly items) and store them as actual amounts in one undo step
+function applyBankImport(choices) {
+  const sums = new Map(); // key -> { item, ym, day, sum }
+  for (const { tx, itemId } of choices) {
+    if (!itemId) continue;
+    const item = Store.item(itemId);
+    if (!item) continue;
+    const ym = tx.date.slice(0, 7);
+    let day = null;
+    if (item.interval_days && item.anchor_date) {
+      // Nearest payment day in that month
+      const days = paymentDays(item, ym);
+      const d = Number(tx.date.slice(8));
+      day = days.length ? days.reduce((best, x) => (Math.abs(x - d) < Math.abs(best - d) ? x : best)) : null;
+    }
+    const key = `${itemId}|${ym}|${day}`;
+    if (!sums.has(key)) sums.set(key, { item, ym, day, sum: 0 });
+    sums.get(key).sum += item.kind === "expense" ? -tx.amount : tx.amount;
+  }
+  Store.batch(`Import fra banken (${choices.filter((c) => c.itemId).length} transaksjoner)`, () => {
+    for (const { item, ym, day, sum } of sums.values()) {
+      if (day) Store.setPayment(item.id, payDate(ym, day), sum);
+      else Store.setActual(item.id, ym, sum);
+    }
+    for (const { tx, itemId } of choices) {
+      const pattern = bankPattern(tx.text);
+      if (itemId && pattern) Store.setImportRule(pattern, itemId);
+    }
+  });
+  return sums.size;
+}
+
+// ---- UI ----
+
+let importRows = [];
+
+async function openBankImport(file) {
+  let txs;
+  try {
+    txs = parseBankCsv(decodeBankFile(new Uint8Array(await file.arrayBuffer())));
+  } catch (e) {
+    alert(e.message);
+    return;
+  }
+  if (!txs.length) {
+    alert("Fant ingen transaksjoner i filen.");
+    return;
+  }
+  const items = Store.items();
+  const rules = Store.importRules();
+  importRows = txs.map((tx) => ({ tx, itemId: suggestItem(tx, items, rules) }));
+  renderBankImport();
+  document.getElementById("importDialog").showModal();
+}
+
+function renderBankImport() {
+  const items = Store.items();
+  const options = (kind) => [el("option", { value: "", text: "Ignorer" }),
+    ...items.filter((it) => it.kind === kind).map((it) => el("option", { value: it.id, text: `${it.name} (${it.category || NO_CATEGORY})` }))];
+  const row = (r) => {
+    const sel = el("select", { "aria-label": `Post for ${r.tx.text}`,
+      onchange: (e) => { r.itemId = e.target.value; updateImportSummary(); } },
+    ...options(r.tx.amount > 0 ? "income" : "expense"));
+    sel.value = r.itemId;
+    return el("div", { class: `import-row${r.tx.amount > 0 ? " is-in" : ""}` },
+      el("span", { class: "import-date", text: `${Number(r.tx.date.slice(8))}.${Number(r.tx.date.slice(5, 7))}.` }),
+      el("span", { class: "import-text", text: r.tx.text }),
+      el("span", { class: "import-amount", text: kr(r.tx.amount) }),
+      sel);
+  };
+  const matched = importRows.filter((r) => r.itemId);
+  const rest = importRows.filter((r) => !r.itemId);
+  const months = [...new Set(importRows.map((r) => r.tx.date.slice(0, 7)))].sort();
+  document.getElementById("importIntro").textContent =
+    `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
+    "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
+  document.getElementById("importList").replaceChildren(
+    el("div", { class: "price-head" }, el("span", { text: "Foreslått" }), el("span", { text: String(matched.length) })),
+    ...(matched.length ? matched.map(row) : [el("p", { class: "muted small", text: "Ingen forslag ennå – appen lærer når du velger poster." })]),
+    rest.length ? el("details", { class: "import-rest" },
+      el("summary", { text: `${rest.length} andre transaksjoner (ignoreres hvis du ikke velger post)` }),
+      ...rest.map(row)) : null);
+  updateImportSummary();
+}
+
+function updateImportSummary() {
+  const n = importRows.filter((r) => r.itemId).length;
+  document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
+  document.getElementById("importApplyBtn").disabled = !n;
+}
+
+function initBankImport() {
+  const input = document.getElementById("bankFile");
+  document.getElementById("bankImportBtn").addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    if (input.files[0]) openBankImport(input.files[0]);
+    input.value = "";
+  });
+  document.getElementById("importCancelBtn").addEventListener("click", () => document.getElementById("importDialog").close());
+  document.getElementById("importApplyBtn").addEventListener("click", () => {
+    const n = applyBankImport(importRows);
+    document.getElementById("importDialog").close();
+    showToast(`Importert: ${n} beløp oppdatert`, () => undoSteps(1));
+    render();
+  });
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { parseBankCsv, parseCsvRows, parseBankAmount, parseBankDate, bankPattern, suggestItem, decodeBankFile };
+}

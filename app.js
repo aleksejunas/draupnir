@@ -2077,6 +2077,7 @@ async function main() {
   initDialog();
   initPriceEditor();
   initGoals();
+  initBankImport();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

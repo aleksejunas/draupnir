@@ -172,6 +172,17 @@
           </div>
 
           <div class="card settings">
+            <h2>Importer fra banken</h2>
+            <p class="muted small">
+              Last ned kontoutskriften som CSV i nettbanken (SpareBank 1: velg kontoen, så <em>Eksporter</em> / <em>Last ned</em> → CSV)
+              og velg filen her. Du ser gjennom og velger post for hver transaksjon før noe lagres. Appen husker valgene til neste gang.
+              Filen leses bare på denne enheten, og transaksjonene lagres ikke.
+            </p>
+            <button type="button" class="btn-ghost" id="bankImportBtn">Velg CSV-fil fra banken</button>
+            <input type="file" id="bankFile" accept=".csv,.txt,text/csv" hidden />
+          </div>
+
+          <div class="card settings">
             <h2>Data og synk</h2>
             <div class="footer-actions">
               <button type="button" class="btn-ghost" id="exportCsvBtn">Eksporter regneark (CSV)</button>
@@ -337,6 +348,17 @@
       </form>
     </dialog>
 
+    <dialog id="importDialog" class="import-dialog">
+      <h2>Importer fra banken</h2>
+      <p class="muted small" id="importIntro"></p>
+      <div id="importList"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" id="importCancelBtn">Avbryt</button>
+        <button type="button" class="btn-primary" id="importApplyBtn">Importer</button>
+      </div>
+    </dialog>
+
     <dialog id="helpDialog" class="help-dialog">
       <h2>Hurtigtaster</h2>
       <div class="help-grid">
@@ -391,6 +413,7 @@
     <script src="export.js"></script>
     <script src="vim.js"></script>
     <script src="backup.js"></script>
+    <script src="bankimport.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {

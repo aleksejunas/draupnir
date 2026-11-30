@@ -41,6 +41,7 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
 - **Engangsposter:** velg «Én gang» og en dato for ting som kommer bare én gang, for eksempel tannlegen, julegaver eller skatteoppgjøret. De teller bare i den måneden. Engangsposter som er mer enn to måneder gamle, flyttes ned til «Tidligere» under *Poster*.
 - **Gjennomgang av abonnementer:** poster i kategorien Abonnement (og andre du krysser av for) får hvert halvår spørsmålet «Bruker du fortsatt …?» på Oversikt. *Ja, beholder* skyver spørsmålet et halvår fram. *Si opp* lar deg velge siste trekk, og etter det teller posten ikke lenger. Du kan også si opp fra ⋯-menyen. Oppsagte poster havner under «Tidligere» og kan gjenopptas.
 - **Private poster:** under *Poster → Personer* velger du hvem enheten tilhører. En post som tilhører en person, kan merkes 🔒 privat. På andres enheter vises private poster bare som én samlet linje («Privat – Kari: 129 kr»), slik at husholdningsbudsjettet fortsatt går opp. Dette er diskresjon, ikke sikkerhet: databasefilen inneholder alt, og alle kan velge hvem enheten «tilhører».
+- **Import fra banken:** last ned kontoutskriften som CSV fra nettbanken (laget for SpareBank 1, men kolonnene finnes ut fra overskriftene, så lignende filer virker også) og velg den under *Poster → Importer fra banken*. Appen foreslår post for hver transaksjon, ut fra det du har valgt før eller ut fra navnet på posten. Du ser gjennom og retter før noe lagres. Summen per post og måned blir det faktiske beløpet. Filen leses bare på enheten, og selve transaksjonene lagres ikke, bare hvilken tekst som hører til hvilken post.
 - **Sikkerhetskopi:** se under.
 - **Eksport** til regneark (CSV med én kolonne per måned, kan åpnes i Google Sheets og Excel). Du kan også laste ned og importere selve databasefilen.
 - **Offline:** appen virker uten nett og synker når nettet er tilbake.
@@ -111,6 +112,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `vim.js` | tastatur |
 | `export.js` | CSV og databasefil |
 | `backup.js` | sikkerhetskopier og gjenoppretting |
+| `bankimport.js` | import av kontoutskrift (CSV) |
 | `sw.js` | offline |
 
 ### Kjøre lokalt
