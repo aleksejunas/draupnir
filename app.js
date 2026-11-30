@@ -829,7 +829,16 @@ function renderAccountSettings() {
   document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
     el("div", { class: "account-row", "data-nav": `account:${a.id}` },
       el("span", { class: "name", text: a.name }),
-      el("span", { class: "tag", text: [a.spending ? "brukskonto" : "regninger", a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
+      (() => {
+        // The type can be changed: an account added as the wrong kind would
+        // otherwise get its own «Igjen til neste utbetaling» card for good
+        const sel = el("select", { class: "account-type", "aria-label": `Type konto for ${a.name}`,
+          onchange: (e) => { Store.saveAccount({ ...a, spending: e.target.value === "1" }); render(); } },
+        el("option", { value: "1", text: "Brukskonto" }), el("option", { value: "0", text: "Regninger/sparing" }));
+        sel.value = a.spending ? "1" : "0";
+        return sel;
+      })(),
+      el("span", { class: "tag", text: a.person_id ? personName(a.person_id) : people.length ? "felles" : "" }),
       el("button", {
         type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
         onclick: () => { Store.deleteAccount(a.id); render(); },

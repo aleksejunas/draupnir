@@ -529,6 +529,9 @@ input[type="date"] {
 .account-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; background: var(--surface-2); }
 .account-row .name { flex: 1; font-weight: 600; }
 .account-row .tag { font-size: 12px; color: var(--text-dim); }
+.account-row .account-type { width: auto; flex: none; max-width: 150px; padding: 3px 6px; font-size: 13px; }
+.account-row > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-row > .tag:empty { display: none; }
 .account-row { flex-wrap: wrap; }
 .account-number-row { display: flex; align-items: center; gap: 4px; width: 100%; }
 .account-number-row .account-number-input { flex: 1; max-width: 220px; padding: 5px 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
