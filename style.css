@@ -288,7 +288,7 @@ label { font-size: 12px; color: var(--text-dim); }
 .settings-title { margin: 4px 0 14px; font-size: 22px; }
 @media (min-width: 860px) {
   #view-settings, .spar-grid { columns: 2; column-gap: 14px; }
-  #view-settings .settings-title { column-span: all; }
+  #view-settings .settings-head { column-span: all; }
   #view-settings .card, .spar-grid .card { break-inside: avoid; margin-top: 0; margin-bottom: 14px; }
 }
 .empty-state { margin-top: 14px; }
@@ -821,3 +821,12 @@ input[type="date"] {
 .treat-limit .buffer-row { margin-top: 8px; padding-top: 0; border-top: 0; }
 .purchase-notice { padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; border-left: 3px solid var(--orange); background: var(--surface-2); }
 .purchase-notice { font-size: 14px; font-weight: 650; }
+/* Folding cards in Oppsett */
+.settings-head { margin-bottom: 0; }
+.settings-head .settings-title { margin-bottom: 14px; }
+.settings-fold { display: flex; align-items: center; gap: 10px; width: 100%; background: none; color: inherit; padding: 2px 0; font: inherit; text-align: left; }
+.settings-fold .chevron { flex: none; width: 8px; height: 8px; margin: 0 4px 3px 2px; border-right: 2.5px solid var(--text-dim); border-bottom: 2.5px solid var(--text-dim); transform: rotate(45deg); transition: transform 0.15s; }
+.settings-fold[aria-expanded="false"] .chevron { transform: rotate(-45deg); margin-bottom: 0; }
+.card.settings.folded > :not(h2) { display: none; }
+.card.settings.folded > h2 { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .settings-fold .chevron { transition: none; } }

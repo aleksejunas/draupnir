@@ -2319,6 +2319,59 @@ function applyTheme(theme) {
   }
 }
 
+// ---- Folding the cards in Oppsett ----
+// Folded by default, they take a lot of room. Which are open is kept per
+// device ("*" = all). A card opens by itself when something in it is focused.
+
+const SETTINGS_OPEN_KEY = "draupnir-settings-open";
+let settingsOpen = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem(SETTINGS_OPEN_KEY)) || []); } catch { return new Set(); }
+})();
+
+function settingsCards() {
+  return [...document.querySelectorAll("#view-settings .card.settings")];
+}
+function settingsCardKey(card) {
+  return card.dataset.fold;
+}
+function setSettingsCardOpen(card, open, save = true) {
+  card.classList.toggle("folded", !open);
+  card.querySelector(".settings-fold").setAttribute("aria-expanded", String(open));
+  if (!save) return;
+  if (settingsOpen.has("*")) { settingsOpen = new Set(settingsCards().map(settingsCardKey)); }
+  if (open) settingsOpen.add(settingsCardKey(card)); else settingsOpen.delete(settingsCardKey(card));
+  try { localStorage.setItem(SETTINGS_OPEN_KEY, JSON.stringify([...settingsOpen])); } catch { /* this session only */ }
+  updateFoldSettingsBtn();
+}
+function updateFoldSettingsBtn() {
+  const allOpen = settingsCards().every((c) => !c.classList.contains("folded"));
+  document.getElementById("foldSettingsBtn").textContent = allOpen ? "Skjul alle" : "Vis alle";
+}
+// Opens the card holding `node` (e.g. before focusing a field in it)
+function openSettingsCardOf(node) {
+  const card = node?.closest?.(".card.settings");
+  if (card?.classList.contains("folded")) setSettingsCardOpen(card, true);
+}
+
+function initSettingsFold() {
+  for (const card of settingsCards()) {
+    const h2 = card.querySelector(":scope > h2");
+    const title = h2.textContent.trim();
+    card.dataset.fold = title;
+    const button = el("button", { type: "button", class: "settings-fold", "aria-expanded": "true",
+      onclick: () => setSettingsCardOpen(card, card.classList.contains("folded")) },
+    el("span", { class: "chevron", "aria-hidden": "true" }), el("span", { text: title }));
+    h2.replaceChildren(button);
+    setSettingsCardOpen(card, settingsOpen.has("*") || settingsOpen.has(title), false);
+  }
+  updateFoldSettingsBtn();
+  document.getElementById("foldSettingsBtn").addEventListener("click", () => {
+    const open = settingsCards().some((c) => c.classList.contains("folded"));
+    for (const card of settingsCards()) setSettingsCardOpen(card, open);
+  });
+  document.getElementById("view-settings").addEventListener("focusin", (e) => openSettingsCardOf(e.target));
+}
+
 function initTheme() {
   applyTheme(currentTheme());
   document.getElementById("themeSeg").addEventListener("click", (e) => {
@@ -2403,6 +2456,7 @@ async function main() {
   initPurchases();
   initReceipts();
   initTheme();
+  initSettingsFold();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

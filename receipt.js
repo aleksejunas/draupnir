@@ -402,6 +402,7 @@ function goToReceiptKey() {
   document.getElementById("pCancel").click();
   setTab("settings");
   const input = document.getElementById("receiptKey");
+  openSettingsCardOf(input);
   input.closest(".card")?.scrollIntoView({ block: "start" });
   input.focus();
 }
