@@ -766,6 +766,29 @@ const Store = {
     return row;
   },
 
+  rewards() {
+    return queryAll(this.db, "SELECT * FROM rewards WHERE deleted = 0 ORDER BY claimed_at IS NOT NULL, points, name COLLATE NOCASE");
+  },
+
+  saveReward(r, label) {
+    const id = r.id || crypto.randomUUID();
+    this.remember(label || (r.id ? `Endret premie «${r.name}»` : `Ny premie «${r.name}»`), [["rewards", id]]);
+    const row = { id, name: r.name.trim(), points: Math.max(0, Math.round(r.points || 0)), repeat: r.repeat ? 1 : 0,
+      claimed_at: r.claimed_at || null, sort: r.sort || 0, updated_at: this.stamp(), deleted: 0 };
+    const cols = SYNCED_TABLES.rewards;
+    this.db.run(`INSERT OR REPLACE INTO rewards(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
+      cols.map((c) => row[c]));
+    this.changed();
+    return id;
+  },
+
+  deleteReward(id) {
+    const name = queryAll(this.db, "SELECT name FROM rewards WHERE id = ?", [id])[0]?.name || "premie";
+    this.remember(`Slettet premie «${name}»`, [["rewards", id]]);
+    this.db.run("UPDATE rewards SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.changed();
+  },
+
   points() {
     return queryAll(this.db, "SELECT COALESCE(SUM(points), 0) AS p FROM events WHERE deleted = 0")[0].p;
   },

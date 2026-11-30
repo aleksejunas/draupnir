@@ -311,10 +311,12 @@ const FEATURES = [
   ["suggest", "Spareforslag", "Hva du trygt kan sette av, ut fra saldoen."],
   ["micro", "Mikrosparing", "Små beløp til sparing for hvert kortkjøp."],
   ["points", "Poeng, rekker og merker", "Poeng for å føre, holde budsjettet og spare."],
+  ["prizes", "Premier", "Egne belønninger du løser inn med poeng."],
   ["celebrate", "Feiringer", "Konfetti når du når noe."],
 ];
 
 function featureOn(key) {
+  if (key === "prizes" && !featureOn("points")) return false;
   return Store.setting("features")?.[key] !== false;
 }
 
@@ -525,6 +527,74 @@ function renderPoints() {
         el("li", { text: `Sparemål nådd: ${POINTS.goal}` }))));
 }
 
+// ---- Prizes ----
+
+const PRIZE_EXAMPLES = [["Kino", 150, true], ["Takeaway", 80, true], ["Ny bok", 200, true]];
+let prizeForm = null; // null, or the prize being edited ({} = new)
+
+function claimPrize(r) {
+  const label = `Tok ut «${r.name}»`;
+  Store.batch(label, () => {
+    Store.addEvent({ kind: "claim", ref: r.id, points: -r.points });
+    if (!r.repeat) Store.saveReward({ ...r, claimed_at: isoDate(new Date()) }, label);
+  });
+  render();
+  celebrate(`${r.name} – kos deg, du har fortjent det!`);
+  showToast(`🎉 ${r.name} – kos deg, du har fortjent det!`, () => undoSteps(1));
+}
+
+function renderPrizes() {
+  const card = document.getElementById("prizeCard");
+  card.hidden = !featureOn("prizes");
+  if (card.hidden) return;
+  const points = Store.points();
+  const prizes = Store.rewards();
+  const open = prizes.filter((r) => !r.claimed_at);
+  const claimed = prizes.filter((r) => r.claimed_at);
+  const rows = open.map((r) => el("div", { class: `prize-row${points >= r.points ? " ready" : ""}` },
+    el("button", { type: "button", class: "prize-main", onclick: () => { prizeForm = r; renderPrizes(); } },
+      el("span", { class: "prize-name", text: r.name }),
+      el("span", { class: "prize-meta", text: `${Math.min(points, r.points)} av ${r.points} p${r.repeat ? "" : " · engangs"}` })),
+    points >= r.points
+      ? el("button", { type: "button", class: "btn-primary small-btn", text: "Ta ut", onclick: () => claimPrize(r) })
+      : null,
+    el("div", { class: "goal-track" }, el("div", { style: `width:${Math.min(100, (points / (r.points || 1)) * 100)}%` }))));
+  const form = prizeForm ? prizeEditor(prizeForm) : null;
+  document.getElementById("prizeBox").replaceChildren(...[
+    ...(prizes.length ? rows : [el("p", { class: "muted small", text: "Hva har du lyst på? Legg inn egne premier med en pris i poeng." }),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Legg til forslag: kino, takeaway og ny bok",
+        onclick: () => { Store.batch("Premieforslag", () => PRIZE_EXAMPLES.forEach(([name, p, repeat], i) => Store.saveReward({ name, points: p, repeat, sort: i }))); render(); } })]),
+    form,
+    claimed.length ? el("details", { class: "badges" }, el("summary", { text: `Tatt ut (${claimed.length})` }),
+      ...claimed.map((r) => el("div", { class: "prize-claimed", text: `${r.name} · ${shortDate(r.claimed_at)}` }))) : null].filter(Boolean));
+}
+
+function prizeEditor(r) {
+  const name = el("input", { type: "text", id: "prizeName", value: r.name || "", placeholder: "F.eks. kino", autocomplete: "off" });
+  const pts = el("input", { type: "text", inputmode: "numeric", id: "prizePoints", value: r.points ? String(r.points) : "", placeholder: "150" });
+  const repeat = el("input", { type: "checkbox", id: "prizeRepeat", checked: r.id ? (r.repeat ? true : null) : true });
+  return el("form", { class: "micro-form prize-form", onsubmit: (e) => {
+    e.preventDefault();
+    const p = parseAmount(pts.value);
+    if (!name.value.trim()) { name.classList.add("invalid"); return; }
+    if (!(p > 0)) { pts.classList.add("invalid"); return; }
+    Store.saveReward({ ...r, name: name.value, points: p, repeat: repeat.checked });
+    prizeForm = null;
+    render();
+  } },
+  el("div", { class: "row" },
+    el("div", { class: "field" }, el("label", { for: "prizeName", text: "Premie" }), name),
+    el("div", { class: "field" }, el("label", { for: "prizePoints", text: "Poeng" }), pts)),
+  el("label", { class: "feature-row" }, repeat, el("span", { text: "Kan tas ut flere ganger" })),
+  el("div", { class: "suggest-actions" },
+    el("button", { type: "submit", class: "btn-primary small-btn", text: "Lagre" }),
+    el("button", { type: "button", class: "btn-ghost small-btn", text: "Avbryt", onclick: () => { prizeForm = null; renderPrizes(); } }),
+    r.id ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Slett",
+      onclick: () => { Store.deleteReward(r.id); prizeForm = null; showToast(`Slettet «${r.name}»`, () => undoSteps(1)); render(); } }) : null));
+}
+
+
+document.getElementById("addPrizeBtn").addEventListener("click", () => { prizeForm = {}; renderPrizes(); document.getElementById("prizeName")?.focus(); });
 
 function renderSpar() {
   renderPoints();
@@ -533,4 +603,5 @@ function renderSpar() {
   document.getElementById("microCard").hidden = !featureOn("micro");
   if (featureOn("micro")) renderMicro();
   renderGoals();
+  renderPrizes();
 }
