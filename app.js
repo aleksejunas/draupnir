@@ -642,6 +642,156 @@ function renderDuePlan(items, acts) {
   box.replaceChildren(...parts);
 }
 
+// ---- Accounts ----
+// Bills are often paid from their own accounts (car, insurance, a card account
+// for subscriptions) so that money isn't spent on food. Items without an
+// account belong to the spending account of their person.
+
+function spendingAccounts() {
+  const list = Store.accounts().filter((a) => a.spending);
+  return list.length ? list : [{ id: "", name: "Brukskonto", person_id: null, spending: 1, implicit: true }];
+}
+function accountOf(item) {
+  if (item.account_id && Store.accounts().some((a) => a.id === item.account_id)) return item.account_id;
+  const spending = spendingAccounts();
+  return (spending.find((a) => (a.person_id || null) === (item.person_id || null)) || spending[0]).id;
+}
+function accountVisible(a) {
+  if (personFilter === "all") return true;
+  if (personFilter === "shared") return !a.person_id;
+  return !a.person_id || a.person_id === personFilter;
+}
+
+function isoDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function addDays(iso, n) {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return isoDate(d);
+}
+function daysBetween(a, b) {
+  return Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 86400000);
+}
+// "man. 14. des."
+function shortDate(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  return `${WEEKDAYS[d.getDay()].slice(0, 3)}. ${d.getDate()}. ${MONTH_NAMES[d.getMonth()].slice(0, 3)}.`;
+}
+
+// Dated payments of the items with after < date < before, oldest first
+function paymentsBetween(items, after, before) {
+  const out = [];
+  for (let ym = after.slice(0, 7); ym <= before.slice(0, 7); ym = shiftYm(ym, 1)) {
+    const acts = Store.actualsFor(ym);
+    for (const it of items) {
+      for (const o of occurrencesInMonth(it, ym, acts)) {
+        const date = payDate(ym, o.day);
+        if (date > after && date < before) out.push({ it, date, ...o });
+      }
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.it.kind === "income" ? -1 : 1));
+}
+
+// What's left on a spending account until the next income lands on it:
+// balance + income since the balance was entered − bills until the payday
+function paydayFigures(account) {
+  const today = isoDate(new Date());
+  const items = Store.items().filter((it) => !isHiddenPrivate(it) && accountOf(it) === account.id);
+  const incomes = items.filter((it) => it.kind === "income");
+  const next = paymentsBetween(incomes, today, addDays(today, 62))[0] || null;
+  const until = next ? next.date : addDays(today, 31);
+  const balance = Store.setting(`balance:${account.id}`);
+  const from = balance && balance.date <= today ? balance.date : today;
+  const bills = paymentsBetween(items.filter((it) => it.kind === "expense"), from, until);
+  const arrived = balance ? paymentsBetween(incomes, from, addDays(today, 1)) : [];
+  const billSum = bills.reduce((s, b) => s + b.amount, 0);
+  const left = balance ? balance.amount + arrived.reduce((s, b) => s + b.amount, 0) - billSum : null;
+  return { today, next, until, balance, bills, arrived, billSum, left, days: Math.max(1, daysBetween(today, until)) };
+}
+
+const paydayOpen = new Set(); // accounts whose bill list is unfolded
+
+function renderPayday() {
+  const box = document.getElementById("paydayCards");
+  const accounts = spendingAccounts().filter(accountVisible);
+  const many = accounts.length > 1;
+  box.replaceChildren(...accounts.map((a) => {
+    const f = paydayFigures(a);
+    const key = `balance:${a.id}`;
+    const input = el("input", {
+      type: "text", inputmode: "numeric", class: "amount-input", id: `balance-${a.id || "default"}`,
+      value: f.balance ? String(f.balance.amount) : "", placeholder: "Saldo",
+      "data-focus-key": key, "aria-label": `Saldo på ${a.name}`,
+      onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+      onchange: (e) => {
+        const amount = parseAmount(e.target.value);
+        if (Number.isNaN(amount)) { e.target.classList.add("invalid"); return; }
+        Store.setSetting(key, amount === null ? null : { amount, date: isoDate(new Date()) }, `Saldo på ${a.name}`);
+        rerenderKeepingFocus();
+      },
+    });
+    const age = f.balance ? daysBetween(f.balance.date, f.today) : null;
+    const ageText = age === null ? "Skriv inn det som står på kontoen nå."
+      : age === 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går" : `Oppdatert for ${age} dager siden – trekk etter det er regnet med`;
+    const nextText = f.next
+      ? `neste utbetaling: ${f.next.it.name} ${shortDate(f.next.date)}`
+      : "ingen utbetaling registrert de neste to månedene";
+    const head = el("h2", {}, el("span", { text: "Igjen til neste utbetaling" }),
+      many ? el("span", { class: "account-name", text: a.name }) : null);
+    const big = f.left === null
+      ? el("div", { class: "payday-sub", text: `Regninger før det: ${kr(f.billSum)} · ${nextText}` })
+      : el("div", {},
+        el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: kr(f.left) }),
+        el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
+    const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
+    return el("div", { class: "card payday-card" }, head, big,
+      el("div", { class: "balance-row", "data-nav": `balance:${a.id}` },
+        el("label", { for: input.id, text: `Saldo på ${a.name}` }), input,
+        el("span", { class: "muted", text: ageText })),
+      rows.length ? el("details", { class: "payday-bills", open: paydayOpen.has(a.id) || null,
+        ontoggle: (e) => { if (e.target.open) paydayOpen.add(a.id); else paydayOpen.delete(a.id); } },
+        el("summary", { class: "price-head", "data-nav": `bills:${a.id}` },
+          el("span", { text: `${f.bills.length} regninger før neste utbetaling` }), el("strong", { text: `−${kr(f.billSum)}` })),
+        ...rows.map((p) => el("div", { class: `payday-bill${p.in ? " is-in" : ""}` },
+          el("span", { class: "due-day", text: `${Number(p.date.slice(8))}.` }),
+          el("span", { class: "name", text: p.in ? `${p.it.name} (kommet inn)` : p.it.name }),
+          el("span", { class: "amt", text: `${p.estimate ? "≈ " : ""}${p.in ? "+" : "−"}${kr(p.amount)}` }))))
+        : el("p", { class: "muted small", text: "Ingen regninger fra denne kontoen før neste utbetaling." }));
+  }));
+}
+
+function renderAccountSettings() {
+  const people = Store.people();
+  const personSel = document.getElementById("newAccountPerson");
+  const keep = personSel.value;
+  personSel.replaceChildren(el("option", { value: "", text: "Felles" }),
+    ...people.map((p) => el("option", { value: p.id, text: p.name })));
+  personSel.value = keep;
+  personSel.hidden = people.length === 0;
+  const accounts = Store.accounts();
+  document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
+    el("div", { class: "account-row", "data-nav": `account:${a.id}` },
+      el("span", { class: "name", text: a.name }),
+      el("span", { class: "tag", text: [a.spending ? "brukskonto" : "regninger", a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
+      el("button", {
+        type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
+        onclick: () => { Store.deleteAccount(a.id); render(); },
+      }))));
+}
+
+function fillAccountSelect(kind, value) {
+  const accounts = Store.accounts();
+  const sel = document.getElementById("fAccount");
+  document.getElementById("accountField").hidden = accounts.length === 0;
+  document.getElementById("accountLabel").textContent = kind === "income" ? "Kommer inn på konto" : "Trekkes fra konto";
+  sel.replaceChildren(el("option", { value: "", text: "Brukskontoen (standard)" }),
+    ...accounts.map((a) => el("option", { value: a.id, text: a.name })));
+  sel.value = accounts.some((a) => a.id === value) ? value : "";
+}
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -668,6 +818,7 @@ function renderOverview() {
       started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
   );
 
+  renderPayday();
   renderMissing(items, acts, started);
   renderCategoryBars(items, acts, started);
   renderPeopleSummary(budgetItems(), acts, started);
@@ -912,6 +1063,7 @@ function renderMonth() {
 
 function renderItems() {
   renderPeopleSettings();
+  renderAccountSettings();
   renderHistory();
   document.getElementById("emptyState").hidden = Store.items().length > 0;
   const all = filteredItems();
@@ -1058,6 +1210,7 @@ function updateDialogHints() {
   document.getElementById("fAmountLabel").textContent += interval ? " per utbetaling" : "";
   document.getElementById("dueMonthField").hidden = freq === 1;
   const income = kind === "income";
+  document.getElementById("accountLabel").textContent = income ? "Kommer inn på konto" : "Trekkes fra konto";
   document.getElementById("dueDayLabel").textContent = income ? "Utbetales" : "Trekkes";
   document.getElementById("dueMonthLabel").textContent = freq === 3
     ? (income ? "Første utbetaling i" : "Første trekk i")
@@ -1093,6 +1246,7 @@ function openItemDialog(item, defaults = {}) {
     : v.interval_days ? `d${v.interval_days}` : String(v.frequency || 1);
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
+  fillAccountSelect(v.kind, v.account_id || "");
   document.getElementById("fDueDay").value = v.due_day ? String(v.due_day) : "";
   document.getElementById("fDueMonth").value = String(v.due_month || new Date().getMonth() + 1);
   document.getElementById("deleteItemBtn").hidden = !item;
@@ -1153,6 +1307,7 @@ function initDialog() {
       sort: existing?.sort || 0,
       person_id: dialogPerson,
       private: document.getElementById("fPrivate").checked,
+      account_id: document.getElementById("fAccount").value || null,
       due_day: Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
@@ -1401,6 +1556,19 @@ async function main() {
     const name = input.value.trim();
     if (!name) return;
     Store.savePerson({ name, sort: Store.people().length });
+    input.value = "";
+    render();
+  });
+  document.getElementById("addAccountForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("newAccountName");
+    const name = input.value.trim();
+    if (!name) return;
+    Store.saveAccount({
+      name, sort: Store.accounts().length,
+      spending: document.getElementById("newAccountType").value === "1",
+      person_id: document.getElementById("newAccountPerson").value || null,
+    });
     input.value = "";
     render();
   });

@@ -449,3 +449,31 @@ input[type="date"] {
 .history-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-row button { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
 .history-more { margin-top: 8px; width: 100%; }
+
+/* ---- Accounts and left until payday ---- */
+.payday-card { margin-bottom: 14px; border-left: 6px solid var(--violet); }
+.payday-card h2 { display: flex; justify-content: space-between; gap: 10px; }
+.payday-card .account-name { font-weight: 600; color: var(--text-dim); text-transform: none; letter-spacing: 0; }
+.payday-big { font-size: 34px; font-weight: 800; line-height: 1.1; }
+.payday-big.good { color: var(--good); }
+.payday-big.bad { color: var(--bad); }
+.payday-sub { color: var(--text-dim); font-size: 14px; margin: 4px 0 12px; }
+.balance-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); flex-wrap: wrap; }
+.balance-row label { font-weight: 600; flex: 1; min-width: 140px; }
+.balance-row .amount-input { width: 130px; }
+.balance-row .muted { font-size: 12px; width: 100%; }
+.payday-bills { margin-top: 10px; }
+.payday-bill { display: flex; gap: 10px; align-items: baseline; padding: 5px 10px; border-radius: 6px; font-size: 14px; }
+.payday-bill .due-day { width: 34px; color: var(--text-dim); }
+.payday-bill .name { flex: 1; }
+.payday-bill.is-in .amt { color: var(--good); }
+.account-list { display: grid; gap: 6px; margin-bottom: 10px; }
+.account-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; background: var(--surface-2); }
+.account-row .name { flex: 1; font-weight: 600; }
+.account-row .tag { font-size: 12px; color: var(--text-dim); }
+.account-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.account-add input { flex: 1; min-width: 160px; }
+.payday-bills summary { cursor: pointer; list-style: none; margin: 0; padding: 6px 0; }
+.payday-bills summary::-webkit-details-marker { display: none; }
+.payday-bills summary span:first-child::before { content: "▸ "; }
+.payday-bills[open] summary span:first-child::before { content: "▾ "; }

@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS items(
   end_ym TEXT,                   -- 'YYYY-MM': last month (cancelled subscriptions etc.)
   review INTEGER NOT NULL DEFAULT 0,     -- 1 = ask now and then if it's still in use
   reviewed_at TEXT,              -- 'YYYY-MM-DD' of the last "yes, still using it"
+  account_id TEXT,               -- account it's drawn from / paid into; NULL = spending account
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -50,6 +51,21 @@ CREATE TABLE IF NOT EXISTS price_changes(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS accounts(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  person_id TEXT,                -- NULL = shared
+  spending INTEGER NOT NULL DEFAULT 0,   -- 1 = everyday account (food etc.), 0 = for bills
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS settings(
+  id TEXT PRIMARY KEY,           -- e.g. 'balance:<account id>'
+  value TEXT,                    -- JSON
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 `;
@@ -59,7 +75,9 @@ const SYNCED_TABLES = {
   items: ["id", "kind", "name", "category", "subcategory", "type",
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
-    "updated_at", "deleted"],
+    "account_id", "updated_at", "deleted"],
+  accounts: ["id", "name", "person_id", "spending", "sort", "updated_at", "deleted"],
+  settings: ["id", "value", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -82,6 +100,7 @@ function ensureSchema(db) {
     end_ym: "TEXT",
     review: "INTEGER NOT NULL DEFAULT 0",
     reviewed_at: "TEXT",
+    account_id: "TEXT",
   };
   for (const [col, type] of Object.entries(added)) {
     if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
@@ -389,6 +408,7 @@ const Store = {
       end_ym: item.end_ym || null,
       review: item.review ? 1 : 0,
       reviewed_at: item.reviewed_at || null,
+      account_id: item.account_id || null,
       updated_at: this.stamp(),
       deleted: 0,
     };
@@ -513,6 +533,48 @@ const Store = {
     const now = this.stamp();
     this.db.run("UPDATE people SET deleted = 1, updated_at = ? WHERE id = ?", [now, id]);
     this.db.run("UPDATE items SET person_id = NULL, updated_at = ? WHERE person_id = ?", [now, id]);
+    this.changed();
+  },
+
+  accounts() {
+    return queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0 ORDER BY spending DESC, sort, name COLLATE NOCASE");
+  },
+
+  saveAccount(account) {
+    const id = account.id || crypto.randomUUID();
+    this.remember(account.id ? `Endret konto ${account.name.trim()}` : `Ny konto ${account.name.trim()}`, [["accounts", id]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, sort, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, 0)`,
+      [id, account.name.trim(), account.person_id || null, account.spending ? 1 : 0, account.sort || 0, this.stamp()],
+    );
+    this.changed();
+    return id;
+  },
+
+  // Items on a deleted account go back to the spending account
+  deleteAccount(id) {
+    const used = queryAll(this.db, "SELECT id FROM items WHERE account_id = ?", [id]).map((r) => ["items", r.id]);
+    const name = queryAll(this.db, "SELECT name FROM accounts WHERE id = ?", [id])[0]?.name || "konto";
+    this.remember(`Fjernet konto ${name}`, [["accounts", id], ...used]);
+    const now = this.stamp();
+    this.db.run("UPDATE accounts SET deleted = 1, updated_at = ? WHERE id = ?", [now, id]);
+    this.db.run("UPDATE items SET account_id = NULL, updated_at = ? WHERE account_id = ?", [now, id]);
+    this.changed();
+  },
+
+  // Small synced values stored as JSON (null when unset)
+  setting(id) {
+    const row = queryAll(this.db, "SELECT value FROM settings WHERE id = ? AND deleted = 0", [id])[0];
+    return row ? JSON.parse(row.value) : null;
+  },
+
+  setSetting(id, value, label) {
+    if (label) this.remember(label, [["settings", id]]);
+    this.db.run(
+      "INSERT OR REPLACE INTO settings(id, value, updated_at, deleted) VALUES(?, ?, ?, ?)",
+      [id, JSON.stringify(value), this.stamp(), value === null ? 1 : 0],
+    );
     this.changed();
   },
 

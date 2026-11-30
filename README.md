@@ -24,6 +24,8 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
 - **Poster** for inntekter og utgifter, med kategori og underkategori (for eksempel Abonnement › Strømmetjenester › Netflix). Nye kategorier lager du ved å skrive dem inn.
 - **Fast eller variabelt beløp**, og betaling hver måned, hvert kvartal eller hvert år. Kvartal og år regnes om til et beløp per måned.
 - **Personer:** registrer hvem som har inntektene og betaler utgiftene, og filtrer på dem. Poster uten person regnes som felles.
+- **Igjen til neste utbetaling:** øverst på Oversikt. Du skriver inn saldoen på brukskontoen, og appen trekker fra regningene som går før neste inntekt kommer. Da ser du hva du har igjen til mat og forbruk, og omtrent hvor mye det blir per dag. Er saldoen noen dager gammel, regnes trekk og innbetalinger etter det med.
+- **Kontoer:** har dere egne kontoer til regninger (bil, forsikring, bolig, strøm, et kort til abonnementer), legger du dem inn under *Poster → Kontoer* og velger konto på postene. Regninger på andre kontoer trekkes ikke fra brukskontoen. Har hver av dere sin egen brukskonto, får hver sitt kort, og kortene følger personfilteret.
 - **Oversikt** per måned med:
   - hva som blir til overs,
   - **Mangler beløp** (oransje) for variable poster som strøm og mobil,

@@ -37,6 +37,7 @@
         <div class="person-filter" id="personFilter" hidden></div>
 
         <section class="view" id="view-overview">
+          <div id="paydayCards"></div>
           <div class="cards" id="summaryCards"></div>
           <div class="overview-grid">
             <div class="card missing-card" id="missingCard">
@@ -93,6 +94,25 @@
             </div>
             <form class="row" id="addPersonForm">
               <input type="text" id="newPersonName" placeholder="Navn, f.eks. Kari" autocomplete="off" />
+              <button type="submit" class="btn-primary">Legg til</button>
+            </form>
+          </div>
+
+          <div class="card settings">
+            <h2>Kontoer</h2>
+            <p class="muted small">
+              Har dere egne kontoer til regninger (bil, forsikring, bolig, strøm, et kort til abonnementer),
+              legger du dem inn her og velger konto på postene. Brukskontoen er der pengene til mat og forbruk står.
+              Poster uten konto hører til brukskontoen.
+            </p>
+            <div class="account-list" id="accountList"></div>
+            <form class="account-add" id="addAccountForm">
+              <input type="text" id="newAccountName" placeholder="Navn, f.eks. Bilkonto" autocomplete="off" aria-label="Kontonavn" />
+              <select id="newAccountType" aria-label="Type konto">
+                <option value="0">Regningskonto</option>
+                <option value="1">Brukskonto</option>
+              </select>
+              <select id="newAccountPerson" aria-label="Hvem sin konto"></select>
               <button type="submit" class="btn-primary">Legg til</button>
             </form>
           </div>
@@ -179,6 +199,10 @@
         <div class="field" id="personField">
           <label>Hvem</label>
           <div class="chips" id="personChips"></div>
+        </div>
+        <div class="field" id="accountField" hidden>
+          <label for="fAccount" id="accountLabel">Trekkes fra konto</label>
+          <select id="fAccount"></select>
         </div>
         <label class="toggle" id="privateField" hidden>
           <input type="checkbox" id="fPrivate" />
