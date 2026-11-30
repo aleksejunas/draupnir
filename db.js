@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS accounts(
   name TEXT NOT NULL,
   person_id TEXT,                -- NULL = shared
   spending INTEGER NOT NULL DEFAULT 0,   -- 1 = everyday account (food etc.), 0 = for bills
+  number TEXT,                   -- account number, 11 digits, optional
   sort INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
@@ -142,7 +143,7 @@ const SYNCED_TABLES = {
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
     "account_id", "pay_method", "card_id", "updated_at", "deleted"],
-  accounts: ["id", "name", "person_id", "spending", "sort", "updated_at", "deleted"],
+  accounts: ["id", "name", "person_id", "spending", "number", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
@@ -161,6 +162,8 @@ function ensureSchema(db) {
   // Columns added after the first version: add them to older files
   const actualCols = queryAll(db, "PRAGMA table_info(actuals)").map((c) => c.name);
   if (!actualCols.includes("pay_date")) db.exec("ALTER TABLE actuals ADD COLUMN pay_date TEXT");
+  const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
+  if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
   const itemCols = queryAll(db, "PRAGMA table_info(items)").map((c) => c.name);
   const added = {
     person_id: "TEXT",
@@ -645,9 +648,9 @@ const Store = {
     const id = account.id || crypto.randomUUID();
     this.remember(account.id ? `Endret konto ${account.name.trim()}` : `Ny konto ${account.name.trim()}`, [["accounts", id]]);
     this.db.run(
-      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, sort, updated_at, deleted)
-       VALUES(?, ?, ?, ?, ?, ?, 0)`,
-      [id, account.name.trim(), account.person_id || null, account.spending ? 1 : 0, account.sort || 0, this.stamp()],
+      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, number, sort, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, 0)`,
+      [id, account.name.trim(), account.person_id || null, account.spending ? 1 : 0, account.number || null, account.sort || 0, this.stamp()],
     );
     this.changed();
     return id;

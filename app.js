@@ -782,6 +782,41 @@ function renderPayday() {
   }));
 }
 
+// ---- Account numbers ----
+// Norwegian account numbers: 11 digits, the last a MOD11 check digit.
+
+function accountDigits(text) {
+  return String(text || "").replace(/\D/g, "");
+}
+function validAccountNumber(digits) {
+  if (!/^\d{11}$/.test(digits)) return false;
+  const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const sum = weights.reduce((s, w, i) => s + w * Number(digits[i]), 0);
+  const check = (11 - (sum % 11)) % 11;
+  return check !== 10 && check === Number(digits[10]);
+}
+function formatAccountNumber(digits) {
+  return digits && digits.length === 11 ? `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6)}` : digits || "";
+}
+// Reads an input; returns the digits, "" for empty, or null (and marks it) when wrong
+function readAccountNumber(input) {
+  const digits = accountDigits(input.value);
+  const ok = !digits || validAccountNumber(digits);
+  input.classList.toggle("invalid", !ok);
+  input.title = ok ? "" : "Kontonummeret stemmer ikke – sjekk sifrene (11 siffer)";
+  return ok ? digits : null;
+}
+function copyAccountNumber(a) {
+  navigator.clipboard?.writeText(a.number).then(
+    () => showToast(`Kopierte ${formatAccountNumber(a.number)} (${a.name})`),
+    () => showToast(formatAccountNumber(a.number)));
+}
+function accountNumberChip(a) {
+  return a.number ? el("button", { type: "button", class: "account-number", title: "Kopier kontonummeret",
+    "aria-label": `Kopier kontonummeret til ${a.name}`, text: formatAccountNumber(a.number),
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); copyAccountNumber(a); } }) : null;
+}
+
 function renderAccountSettings() {
   const people = Store.people();
   const personSel = document.getElementById("newAccountPerson");
@@ -798,7 +833,19 @@ function renderAccountSettings() {
       el("button", {
         type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
         onclick: () => { Store.deleteAccount(a.id); render(); },
-      }))));
+      }),
+      el("div", { class: "account-number-row" },
+        el("input", { type: "text", inputmode: "numeric", class: "account-number-input", value: formatAccountNumber(a.number),
+          placeholder: "Kontonummer", autocomplete: "off", "aria-label": `Kontonummer for ${a.name}`,
+          onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+          onchange: (e) => {
+            const digits = readAccountNumber(e.target);
+            if (digits === null || digits === (a.number || "")) return;
+            Store.saveAccount({ ...a, number: digits });
+            render();
+          } }),
+        a.number ? el("button", { type: "button", class: "icon-btn", "aria-label": `Kopier kontonummeret til ${a.name}`, title: "Kopier", text: "⧉",
+          onclick: () => copyAccountNumber(a) }) : null))));
   renderCardSettings(accounts);
 }
 
@@ -960,7 +1007,8 @@ function renderSetAside() {
     ...groups.map((g) => el("details", { class: "setaside-group", open: setAsideOpen.has(g.a.id) || null,
       ontoggle: (e) => { if (e.target.open) setAsideOpen.add(g.a.id); else setAsideOpen.delete(g.a.id); } },
       el("summary", { class: "setaside-head", "data-nav": `setaside:${g.a.id}` },
-        el("span", { class: "name", text: g.spending ? "Store regninger (egen sparekonto)" : g.a.name }),
+        el("span", { class: "name" }, g.spending ? "Store regninger (egen sparekonto)" : g.a.name,
+          g.spending ? null : accountNumberChip(g.a)),
         el("span", { class: "figures" },
           el("strong", { text: `${kr(g.perMonth)}/mnd` }),
           g.saved ? el("span", { class: "muted", text: `bør stå ${kr(g.saved)}` }) : null)),
@@ -2316,12 +2364,16 @@ async function main() {
     const input = document.getElementById("newAccountName");
     const name = input.value.trim();
     if (!name) return;
+    const numberInput = document.getElementById("newAccountNumber");
+    const number = readAccountNumber(numberInput);
+    if (number === null) { numberInput.focus(); return; }
     Store.saveAccount({
-      name, sort: Store.accounts().length,
+      name, sort: Store.accounts().length, number,
       spending: document.getElementById("newAccountType").value === "1",
       person_id: document.getElementById("newAccountPerson").value || null,
     });
     input.value = "";
+    numberInput.value = "";
     render();
   });
   document.getElementById("foldAllBtn").addEventListener("click", () => {
