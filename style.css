@@ -529,3 +529,6 @@ input[type="date"] {
 .year-row span:first-child { text-align: left; }
 .year-row.head { font-weight: 700; color: var(--text-dim); }
 .year-row.planned { color: var(--text-dim); }
+
+.pay-field.today { outline: 2px solid var(--violet); border-radius: 6px; }
+.pay-field.today span { color: var(--violet); font-weight: 700; }

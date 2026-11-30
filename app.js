@@ -238,6 +238,13 @@ function dayHasCome(ym, day) {
   const now = todayYm();
   return ym < now || (ym === now && day <= new Date().getDate());
 }
+// "i dag, mandag 30. nov." / "mandag 16. nov."
+function payDayLabel(ym, day) {
+  const date = payDate(ym, day);
+  const today = isoDate(new Date());
+  const rel = date === today ? "i dag, " : date === addDays(today, -1) ? "i går, " : "";
+  return `${rel}${weekdayOf(ym, day)} ${day}. ${MONTH_NAMES[Number(ym.slice(5)) - 1].slice(0, 3)}.`;
+}
 function weekdayOf(ym, day) {
   return WEEKDAYS[new Date(`${payDate(ym, day)}T12:00:00`).getDay()];
 }
@@ -1149,8 +1156,11 @@ function renderMissing(items, acts, started) {
   for (const it of items) {
     if (it.type !== "variable") continue;
     if (it.interval_days && it.anchor_date) {
+      // Newest first, so today's payment is the first field. Payments before
+      // the chosen date are from before the item was tracked: not missing.
       const entered = acts.payments.get(it.id);
-      for (const day of paymentDays(it, viewYm)) {
+      for (const day of paymentDays(it, viewYm).reverse()) {
+        if (payDate(viewYm, day) < it.anchor_date) continue;
         if (dayHasCome(viewYm, day) && !entered?.has(day)) missing.push({ it, day });
       }
     } else if (!acts.has(it.id)) {
@@ -1183,7 +1193,7 @@ function renderMissing(items, acts, started) {
       el("span", { class: "dot", style: `background:${categoryColor(it.category || NO_CATEGORY)}` }),
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: it.name }),
-        el("div", { class: "row-meta", text: day ? `utbetaling ${weekdayOf(viewYm, day)} ${day}.` : where })),
+        el("div", { class: "row-meta", text: day ? `utbetaling ${payDayLabel(viewYm, day)}` : where })),
       personTag(it),
       input);
   }));
@@ -1318,8 +1328,9 @@ function renderMonth() {
       el("div", { class: "pay-fields" }, ...days.map((day) => {
         const has = entered?.has(day);
         const due = dayHasCome(viewYm, day);
-        return el("label", { class: `pay-field${it.type === "variable" && due && !has ? " missing" : ""}${due ? "" : " future"}` },
-          el("span", { text: `${weekdayOf(viewYm, day).slice(0, 3)} ${day}.` }),
+        const isToday = payDate(viewYm, day) === isoDate(new Date());
+        return el("label", { class: `pay-field${it.type === "variable" && due && !has ? " missing" : ""}${due ? "" : " future"}${isToday ? " today" : ""}` },
+          el("span", { text: isToday ? `i dag ${day}.` : `${weekdayOf(viewYm, day).slice(0, 3)} ${day}.` }),
           el("input", {
             type: "text", inputmode: "numeric", class: "amount-input",
             value: has && entered.get(day) !== null ? String(entered.get(day)) : "",
@@ -1511,7 +1522,7 @@ function updateDialogHints() {
   document.getElementById("anchorField").hidden = !interval && !once;
   document.getElementById("anchorLabel").textContent = once
     ? (kind === "income" ? "Utbetales" : "Trekkes")
-    : "En dato du fikk eller får utbetalt";
+    : "Første utbetaling du vil føre";
   document.getElementById("fAmountLabel").textContent += interval ? " per utbetaling" : "";
   document.getElementById("dueMonthField").hidden = freq === 1;
   const income = kind === "income";
