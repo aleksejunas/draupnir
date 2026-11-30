@@ -1642,6 +1642,29 @@ function renderMonth() {
 
 // ---- Items ----
 
+// Categories folded together in Poster, per device: "expense:Abonnement"
+const COLLAPSED_KEY = "draupnir-collapsed";
+const collapsedGroups = new Set((() => {
+  try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY)) || []; } catch { return []; }
+})());
+function setCollapsed(keys, collapsed) {
+  for (const k of keys) collapsed ? collapsedGroups.add(k) : collapsedGroups.delete(k);
+  try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsedGroups])); } catch { /* not kept */ }
+  renderItems();
+}
+
+// The category name and sum: a button that folds the card
+function groupToggle(key, title, sum, count) {
+  const collapsed = collapsedGroups.has(key);
+  return el("button", {
+    type: "button", class: "group-toggle", "aria-expanded": String(!collapsed), "data-nav": `group:${key}`,
+    onclick: () => setCollapsed([key], !collapsed),
+  },
+  el("span", { class: "chevron", "aria-hidden": "true", text: "▾" }),
+  el("h3", { text: title }),
+  el("span", { class: "group-sum", text: collapsed ? `${count} ${count === 1 ? "post" : "poster"} · ${sum}` : sum }));
+}
+
 function renderItems() {
   renderPeopleSettings();
   renderAccountSettings();
@@ -1655,19 +1678,26 @@ function renderItems() {
   for (const [kind, title] of [["income", "Inntekter"], ["expense", "Utgifter"]]) {
     const list = items.filter((it) => it.kind === kind);
     if (!list.length) continue;
-    parts.push(el("h2", { class: `section-title${kind === "income" ? " income" : ""}`, text: title }));
-    for (const [cat, catItems] of groupBy(list, (it) => it.category || NO_CATEGORY)) {
+    const groups = [...groupBy(list, (it) => it.category || NO_CATEGORY)];
+    const keys = groups.map(([cat]) => `${kind}:${cat}`);
+    const allCollapsed = keys.every((k) => collapsedGroups.has(k));
+    parts.push(el("div", { class: "section-head" },
+      el("h2", { class: `section-title${kind === "income" ? " income" : ""}`, text: title }),
+      groups.length > 1 ? el("button", { type: "button", class: "btn-ghost small-btn fold-all",
+        text: allCollapsed ? "Vis alle" : "Skjul alle", onclick: () => setCollapsed(keys, !allCollapsed) }) : null));
+    for (const [cat, catItems] of groups) {
       const color = kind === "income" ? "var(--teal)" : categoryColor(cat);
       const budget = catItems.reduce((s, it) => s + averageMonthly(it), 0);
-      parts.push(el("div", { class: "card group-card", style: `--cat:${color}` },
+      const key = `${kind}:${cat}`;
+      const collapsed = collapsedGroups.has(key);
+      parts.push(el("div", { class: `card group-card${collapsed ? " collapsed" : ""}`, style: `--cat:${color}` },
         el("div", { class: "group-head" },
-          el("h3", { text: cat }),
-          el("span", { class: "group-sum", text: `${kr(budget)}/mnd` }),
+          groupToggle(key, cat, `${kr(budget)}/mnd`, catItems.length),
           catItems.every((it) => it.synthetic) ? null : el("button", {
             type: "button", class: "add-in-group", "aria-label": `Ny post i ${cat}`, text: "+",
             onclick: () => openItemDialog(null, { kind, category: cat === NO_CATEGORY ? "" : cat, person_id: defaultPerson() }),
           })),
-        ...[...groupBy(catItems, (it) => it.subcategory)].map(([sub, rows]) => [
+        ...(collapsed ? [] : [...groupBy(catItems, (it) => it.subcategory)]).map(([sub, rows]) => [
           sub ? el("div", { class: "sub-head", text: sub }) : null,
           ...rows.map(itemRow),
         ])));
@@ -1675,11 +1705,11 @@ function renderItems() {
   }
   if (archived.length) {
     parts.push(el("h2", { class: "section-title muted-title", text: "Tidligere" }));
-    parts.push(el("div", { class: "card group-card archive-card", style: "--cat:var(--text-dim)" },
+    const collapsed = collapsedGroups.has("archive");
+    parts.push(el("div", { class: `card group-card archive-card${collapsed ? " collapsed" : ""}`, style: "--cat:var(--text-dim)" },
       el("div", { class: "group-head" },
-        el("h3", { text: "Sagt opp og tidligere engangsposter" }),
-        el("span", { class: "group-sum", text: `${archived.length}` })),
-      ...archived.map(itemRow)));
+        groupToggle("archive", "Sagt opp og tidligere engangsposter", `${archived.length}`, archived.length)),
+      ...(collapsed ? [] : archived.map(itemRow))));
   }
   box.replaceChildren(...parts);
 }

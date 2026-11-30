@@ -232,6 +232,18 @@ label { font-size: 12px; color: var(--text-dim); }
 .group-card { border-left: 6px solid var(--cat); padding-top: 12px; }
 .group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .group-head h3 { flex: 1; color: var(--cat); }
+.group-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  background: none; padding: 4px 0; text-align: left; color: inherit;
+}
+.group-toggle h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-toggle .chevron { color: var(--cat); font-size: 20px; line-height: 1; width: 16px; text-align: center; transition: transform 0.15s; }
+.group-toggle[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+.group-card.collapsed .group-head { margin-bottom: 0; }
+.section-head { display: flex; align-items: center; gap: 8px; column-span: all; }
+.section-head .section-title { flex: 1; }
+.fold-all { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .group-toggle .chevron { transition: none; } }
 .group-sum { font-size: 13px; color: var(--text-dim); font-weight: 600; }
 .add-in-group { background: color-mix(in srgb, var(--cat) var(--tint), transparent); color: var(--cat); font-weight: 800; padding: 2px 10px; font-size: 18px; }
 .sub-head { font-size: 12px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; margin: 12px 0 6px; }
