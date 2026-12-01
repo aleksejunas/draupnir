@@ -162,7 +162,8 @@ function suggestItem(tx, items, rules) {
 // weekly/biweekly items) and store them as actual amounts in one undo step
 // `opts.accountId`: the account the statement is from. Purchases are logged
 // on it, `opts.moves` (item ids) get it as their account, and a missing
-// account number (`opts.number`) is saved on it.
+// account number (`opts.number`) is saved on it. `opts.balance` is the balance
+// after the last transaction, saved as the account's balance on that date.
 function applyBankImport(choices, opts = {}) {
   const sums = new Map(); // key -> { item, ym, day, sum }
   const asPurchases = []; // transactions on items that are tracked purchase by purchase
@@ -205,6 +206,15 @@ function applyBankImport(choices, opts = {}) {
       Store.saveReceipt(id, [{ id, date: tx.date, store: tx.text.slice(0, 60), item_id: item.id,
         amount: -tx.amount, source: "bank", account_id: opts.accountId || null }], "Kjøp fra banken");
     }
+    if (account && Number.isFinite(opts.balance)) {
+      const date = choices.map((c) => c.tx.date).sort().at(-1);
+      const old = Store.setting(`balance:${account.id}`);
+      // Never replace a newer balance typed in by hand
+      if (date && !(old && old.date > date)) {
+        // `at` after the purchases above: those on the last day are in the balance
+        Store.setSetting(`balance:${account.id}`, { amount: Math.round(opts.balance), date, at: Store.stamp() }, `Saldo på ${account.name}`);
+      }
+    }
     for (const { tx, itemId } of choices) {
       const pattern = bankPattern(tx.text);
       if (itemId && pattern) Store.setImportRule(pattern, itemId);
@@ -216,7 +226,7 @@ function applyBankImport(choices, opts = {}) {
 // ---- UI ----
 
 let importRows = [];
-let importAccount = { number: "", id: "" }; // the account the statement is from
+let importAccount = { number: "", id: "", balance: "" }; // the account the statement is from
 const importMoves = new Map(); // item id -> ticked: bills to move to that account
 
 async function openBankImport(file) {
@@ -236,7 +246,7 @@ async function openBankImport(file) {
   const used = new Set();
   const number = statementAccountNumber(txs);
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
-  importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "" };
+  importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "", balance: "" };
   importMoves.clear();
   if (typeof microJustSet !== "undefined") microJustSet = false;
   importRows = txs.map((tx) => {
@@ -309,8 +319,15 @@ function importAccountPicker() {
   ...accounts.map((a) => el("option", { value: a.id, text: `${a.name}${a.number ? ` (${formatAccountNumber(a.number)})` : ""}` })));
   sel.value = importAccount.id;
   const numberFree = importAccount.number && !accounts.some((a) => a.number === importAccount.number);
+  const last = importRows.map((r) => r.tx.date).sort().at(-1);
+  const balance = known && known.type === "spending" && last ? el("label", { class: "import-balance" },
+    el("span", { text: `Saldo etter siste transaksjon (${Number(last.slice(8))}.${Number(last.slice(5, 7))}.)` }),
+    el("input", { type: "text", inputmode: "numeric", class: "amount-input", id: "importBalance", placeholder: "valgfritt",
+      value: importAccount.balance, "aria-label": "Saldo etter siste transaksjon",
+      oninput: (e) => { importAccount.balance = e.target.value; updateImportSummary(); } })) : null;
   return el("div", { class: "import-account" },
     el("label", {}, el("span", { text: "Kontoutskrift for " }), sel),
+    balance,
     known && known.number === importAccount.number ? el("span", { class: "muted small", text: "Kjent igjen på kontonummeret." })
       : numberFree ? el("span", { class: "muted small", text: known
         ? `Kontonummeret ${formatAccountNumber(importAccount.number)} lagres på ${known.name}.`
@@ -354,7 +371,8 @@ function updateImportSummary() {
   renderImportMoves();
   const n = importRows.filter((r) => r.itemId).length;
   document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
-  document.getElementById("importApplyBtn").disabled = !n;
+  const balance = importAccount.id && String(importAccount.balance || "").trim();
+  document.getElementById("importApplyBtn").disabled = !n && !balance;
 }
 
 function initBankImport() {
@@ -367,9 +385,12 @@ function initBankImport() {
   document.getElementById("importCancelBtn").addEventListener("click", () => document.getElementById("importDialog").close());
   document.getElementById("importApplyBtn").addEventListener("click", () => {
     const moves = importMoveSuggestions().map((it) => it.id).filter((id) => importMoves.get(id));
-    const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves });
+    const balance = parseAmount(importAccount.balance);
+    const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves,
+      balance: balance === null || Number.isNaN(balance) ? undefined : balance });
     document.getElementById("importDialog").close();
-    showToast(`Importert: ${n} beløp oppdatert`, () => undoSteps(1));
+    const saved = Number.isFinite(balance) && importAccount.id;
+    showToast(`Importert: ${n} beløp oppdatert${saved ? " · saldo lagret" : ""}`, () => undoSteps(1));
     render();
   });
 }

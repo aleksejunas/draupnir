@@ -785,6 +785,14 @@ function paydayFigures(account) {
   return { today, next, until, balance, bills, arrived, billSum, spent, micro, left, days: Math.max(1, daysBetween(today, until)) };
 }
 
+// A balance a few days old still gives a useful figure: the bills, income and
+// purchases since are counted. It is marked as an estimate («≈»).
+const BALANCE_ROUGH_DAYS = 14;
+function paydayAmountText(f) {
+  const age = f.balance ? daysBetween(f.balance.date, f.today) : 0;
+  return age > BALANCE_FRESH_DAYS ? `≈ ${kr(f.left)}` : kr(f.left);
+}
+
 const paydayOpen = new Set(); // accounts whose bill list is unfolded
 
 // What belongs to one spending account: the figure, its balance field and
@@ -806,7 +814,9 @@ function paydayContent(a, f, compact = false) {
   });
   const age = f.balance ? daysBetween(f.balance.date, f.today) : null;
   const ageText = age === null ? "Skriv inn det som står på kontoen nå."
-    : age === 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går" : `Oppdatert for ${age} dager siden – trekk etter det er regnet med`;
+    : age === 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går"
+      : age > BALANCE_ROUGH_DAYS ? `Over to uker gammel (${shortDate(f.balance.date)}) – anslaget blir usikkert, oppdater saldoen`
+        : `Oppdatert for ${age} dager siden – anslått med trekk og kjøp etter det`;
   const nextText = f.next
     ? `neste utbetaling: ${f.next.it.name} ${shortDate(f.next.date)}`
     : "ingen utbetaling registrert de neste to månedene";
@@ -814,7 +824,7 @@ function paydayContent(a, f, compact = false) {
     ? el("div", { class: "payday-sub", text: `Regninger før det: ${kr(f.billSum)} · ${nextText}` })
     : el("div", {},
       // In the shared card the row's summary already shows the figure
-      compact ? null : el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: kr(f.left) }),
+      compact ? null : el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: paydayAmountText(f) }),
       el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
   const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
   const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}${f.micro ? ` · mikrospar −${kr(f.micro)}` : ""}` }) : null;
@@ -859,7 +869,7 @@ function renderPayday() {
   el("summary", { "data-nav": `payday:${a.id}` },
     el("span", { class: "name", text: a.name }),
     el("span", { class: "muted small", text: f.next ? `til ${shortDate(f.next.date)}` : "" }),
-    el("strong", { class: f.left === null ? "muted" : f.left >= 0 ? "good" : "bad", text: f.left === null ? "skriv inn saldo" : kr(f.left) })),
+    el("strong", { class: f.left === null ? "muted" : f.left >= 0 ? "good" : "bad", text: f.left === null ? "skriv inn saldo" : paydayAmountText(f) })),
   ...paydayContent(a, f, true).filter(Boolean));
   const idleOpen = idle.some(({ a }) => paydayAccountsOpen.has(a.id)) || paydayAccountsOpen.has("idle");
   box.replaceChildren(el("div", { class: "card payday-card" }, head,
@@ -1488,7 +1498,7 @@ function reminders() {
   }
   for (const a of spendingAccounts().filter(accountVisible)) {
     const b = Store.setting(`balance:${a.id}`);
-    if (b && daysBetween(b.date, today) > 3) {
+    if (b && daysBetween(b.date, today) > BALANCE_FRESH_DAYS) {
       out.push({ kind: "balance", text: `Saldoen på ${a.name} er ${daysBetween(b.date, today)} dager gammel`, account: a });
     }
   }
