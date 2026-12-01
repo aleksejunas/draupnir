@@ -632,6 +632,9 @@ input[type="date"] {
 
 /* ---- Bank import ---- */
 .import-dialog { width: min(760px, calc(100vw - 20px)); }
+.import-account { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0 0 8px; }
+.import-account label { display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0; }
+.import-account select { min-width: 0; max-width: 100%; }
 .import-row { display: grid; grid-template-columns: 44px 1fr auto minmax(140px, 220px); gap: 8px; align-items: center;
   padding: 6px 8px; margin-bottom: 4px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
 .import-row.is-in .import-amount { color: var(--good); }

@@ -77,10 +77,15 @@ function findColumns(header) {
     in: find("inn", "inn på konto", /^inn/),
     out: find("ut", "ut fra konto", /^ut/),
     amount: find("beløp", "belop", "amount", /beløp|belop/),
+    from: find("fra konto", "fra kontonummer", /^fra ?konto/),
+    to: find("til konto", "til kontonummer", /^til ?konto/),
   };
 }
 
-// -> [{ date, text, amount }] with amount in whole kr, negative = money out
+const digitsOf = (t) => String(t || "").replace(/\D/g, "");
+
+// -> [{ date, text, amount, from, to }] with amount in whole kr, negative =
+// money out; from/to are account numbers when the file has those columns
 function parseBankCsv(text) {
   const rows = parseCsvRows(text);
   const headerIndex = rows.findIndex((r) => {
@@ -104,9 +109,25 @@ function parseBankCsv(text) {
       else if (ut) amount = -Math.abs(ut);
     }
     if (!amount) continue;
-    out.push({ date, text: (r[col.text] || "").trim(), amount: Math.round(amount) });
+    out.push({ date, text: (r[col.text] || "").trim(), amount: Math.round(amount),
+      from: col.from >= 0 ? digitsOf(r[col.from]) : "", to: col.to >= 0 ? digitsOf(r[col.to]) : "" });
   }
   return out;
+}
+
+// The account a statement is from: the number on most of its rows
+function statementAccountNumber(txs) {
+  const counts = new Map();
+  for (const t of txs) {
+    for (const n of new Set([t.from, t.to])) if (n && n.length === 11) counts.set(n, (counts.get(n) || 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+}
+
+// A transfer to or from another of our own accounts: not income, not a bill
+function isOwnTransfer(tx, ownNumbers, statementNumber) {
+  const other = tx.amount > 0 ? tx.from : tx.to;
+  return !!other && other !== statementNumber && ownNumbers.has(other);
 }
 
 // The stable part of a transaction text, used as a learned rule:
@@ -139,7 +160,10 @@ function suggestItem(tx, items, rules) {
 
 // Sum the chosen transactions per item and month (per payment day for
 // weekly/biweekly items) and store them as actual amounts in one undo step
-function applyBankImport(choices) {
+// `opts.accountId`: the account the statement is from. Purchases are logged
+// on it, `opts.moves` (item ids) get it as their account, and a missing
+// account number (`opts.number`) is saved on it.
+function applyBankImport(choices, opts = {}) {
   const sums = new Map(); // key -> { item, ym, day, sum }
   const asPurchases = []; // transactions on items that are tracked purchase by purchase
   for (const { tx, itemId } of choices) {
@@ -165,6 +189,12 @@ function applyBankImport(choices) {
     sums.get(key).sum += item.kind === "expense" ? -tx.amount : tx.amount;
   }
   Store.batch(`Import fra banken (${choices.filter((c) => c.itemId).length} transaksjoner)`, () => {
+    const account = opts.accountId && Store.accounts().find((a) => a.id === opts.accountId);
+    if (account && opts.number && !account.number) Store.saveAccount({ ...account, number: opts.number });
+    for (const id of opts.moves || []) {
+      const item = Store.item(id);
+      if (item && account) Store.saveItem({ ...item, account_id: account.id });
+    }
     for (const { item, ym, day, sum } of sums.values()) {
       if (day) Store.setPayment(item.id, payDate(ym, day), sum);
       else Store.setActual(item.id, ym, sum);
@@ -173,7 +203,7 @@ function applyBankImport(choices) {
       // Same id on a second import of the same file, so nothing is counted twice
       const id = `bank:${tx.date}:${tx.amount}:${bankPattern(tx.text)}`;
       Store.saveReceipt(id, [{ id, date: tx.date, store: tx.text.slice(0, 60), item_id: item.id,
-        amount: -tx.amount, source: "bank" }], "Kjøp fra banken");
+        amount: -tx.amount, source: "bank", account_id: opts.accountId || null }], "Kjøp fra banken");
     }
     for (const { tx, itemId } of choices) {
       const pattern = bankPattern(tx.text);
@@ -186,6 +216,8 @@ function applyBankImport(choices) {
 // ---- UI ----
 
 let importRows = [];
+let importAccount = { number: "", id: "" }; // the account the statement is from
+const importMoves = new Map(); // item id -> ticked: bills to move to that account
 
 async function openBankImport(file) {
   let txs;
@@ -202,9 +234,14 @@ async function openBankImport(file) {
   const items = Store.items();
   const rules = Store.importRules();
   const used = new Set();
+  const number = statementAccountNumber(txs);
+  const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
+  importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "" };
+  importMoves.clear();
   if (typeof microJustSet !== "undefined") microJustSet = false;
   importRows = txs.map((tx) => {
     if (typeof isMicroSaveTx === "function" && isMicroSaveTx(tx)) return { tx, micro: true, logged: null, itemId: "" };
+    if (isOwnTransfer(tx, own, number)) return { tx, internal: true, logged: null, itemId: "" };
     const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
     if (logged) used.add(logged.id);
     return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules) };
@@ -231,12 +268,15 @@ function renderBankImport() {
   const matched = importRows.filter((r) => r.itemId);
   const logged = importRows.filter((r) => !r.itemId && r.logged);
   const micro = importRows.filter((r) => !r.itemId && r.micro);
-  const rest = importRows.filter((r) => !r.itemId && !r.logged && !r.micro);
+  const internal = importRows.filter((r) => !r.itemId && r.internal);
+  const rest = importRows.filter((r) => !r.itemId && !r.logged && !r.micro && !r.internal);
   const months = [...new Set(importRows.map((r) => r.tx.date.slice(0, 7)))].sort();
   document.getElementById("importIntro").textContent =
     `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
     "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
   document.getElementById("importList").replaceChildren(...[
+    importAccountPicker(),
+    el("div", { id: "importMoves" }),
     micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
     el("div", { class: "price-head" }, el("span", { text: "Foreslått" }), el("span", { text: String(matched.length) })),
     ...(matched.length ? matched.map(row) : [el("p", { class: "muted small", text: "Ingen forslag ennå – appen lærer når du velger poster." })]),
@@ -252,11 +292,66 @@ function renderBankImport() {
       })) : null,
     micro.length ? el("details", { class: "import-rest import-logged" },
       el("summary", { text: `${micro.length} mikrosparinger, ${kr(-micro.reduce((n, r) => n + r.tx.amount, 0))} (ignoreres)` }),
-      ...micro.map(row)) : null].filter(Boolean));
+      ...micro.map(row)) : null,
+    internal.length ? el("details", { class: "import-rest import-logged" },
+      el("summary", { text: `${internal.length} overføringer mellom egne kontoer (ignoreres)` }),
+      ...internal.map(row)) : null].filter(Boolean));
   updateImportSummary();
 }
 
+function importAccountPicker() {
+  const accounts = Store.accounts();
+  if (!accounts.length) return null;
+  const known = importAccount.id && accounts.find((a) => a.id === importAccount.id);
+  const sel = el("select", { id: "importAccountSel", "aria-label": "Kontoen utskriften er fra",
+    onchange: (e) => { importAccount.id = e.target.value; renderBankImport(); } },
+  el("option", { value: "", text: "Vet ikke" }),
+  ...accounts.map((a) => el("option", { value: a.id, text: `${a.name}${a.number ? ` (${formatAccountNumber(a.number)})` : ""}` })));
+  sel.value = importAccount.id;
+  const numberFree = importAccount.number && !accounts.some((a) => a.number === importAccount.number);
+  return el("div", { class: "import-account" },
+    el("label", {}, el("span", { text: "Kontoutskrift for " }), sel),
+    known && known.number === importAccount.number ? el("span", { class: "muted small", text: "Kjent igjen på kontonummeret." })
+      : numberFree ? el("span", { class: "muted small", text: known
+        ? `Kontonummeret ${formatAccountNumber(importAccount.number)} lagres på ${known.name}.`
+        : `Kontonummeret i filen er ${formatAccountNumber(importAccount.number)}. Velg kontoen, så kjennes den igjen neste gang.` })
+        : null);
+}
+
+// Bills paid from the statement's account but kept on another one in the app
+function importMoveSuggestions() {
+  if (!importAccount.id || typeof featureOn !== "function" || !featureOn("autosuggest")) return [];
+  const seen = new Set();
+  const out = [];
+  for (const r of importRows) {
+    const item = r.itemId && Store.item(r.itemId);
+    if (!item || seen.has(item.id) || item.kind !== "expense" || item.card_id) continue;
+    seen.add(item.id);
+    if (itemMode(item) === "spending") continue;
+    if (accountOf(item) !== importAccount.id) out.push(item);
+  }
+  return out;
+}
+
+function renderImportMoves() {
+  const box = document.getElementById("importMoves");
+  if (!box) return;
+  const list = importMoveSuggestions();
+  const target = Store.accounts().find((a) => a.id === importAccount.id);
+  if (!list.length || !target) { box.replaceChildren(); return; }
+  box.replaceChildren(el("div", { class: "type-suggest" },
+    el("p", { class: "small", text: `Disse trekkes fra ${target.name} i utskriften, men står på en annen konto i appen. Flytte dem?` }),
+    ...list.map((it) => {
+      if (!importMoves.has(it.id)) importMoves.set(it.id, true);
+      return el("label", { class: "type-suggest-row" },
+        el("input", { type: "checkbox", checked: importMoves.get(it.id) || null, onchange: (e) => importMoves.set(it.id, e.target.checked) }),
+        el("span", { class: "name", text: it.name }),
+        el("span", { class: "muted", text: `står på ${accountNameOf(accountOf(it))}` }));
+    })));
+}
+
 function updateImportSummary() {
+  renderImportMoves();
   const n = importRows.filter((r) => r.itemId).length;
   document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
   document.getElementById("importApplyBtn").disabled = !n;
@@ -271,7 +366,8 @@ function initBankImport() {
   });
   document.getElementById("importCancelBtn").addEventListener("click", () => document.getElementById("importDialog").close());
   document.getElementById("importApplyBtn").addEventListener("click", () => {
-    const n = applyBankImport(importRows);
+    const moves = importMoveSuggestions().map((it) => it.id).filter((id) => importMoves.get(id));
+    const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves });
     document.getElementById("importDialog").close();
     showToast(`Importert: ${n} beløp oppdatert`, () => undoSteps(1));
     render();
@@ -279,5 +375,6 @@ function initBankImport() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { parseBankCsv, parseCsvRows, parseBankAmount, parseBankDate, bankPattern, suggestItem, decodeBankFile };
+  module.exports = { parseBankCsv, parseCsvRows, parseBankAmount, parseBankDate, bankPattern, suggestItem, decodeBankFile,
+    statementAccountNumber, isOwnTransfer };
 }
