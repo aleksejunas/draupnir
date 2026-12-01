@@ -320,6 +320,10 @@ dialog[data-kind="expense"] { border-top: 6px solid var(--pink); }
 #kindSeg button.active[data-value="expense"] { background: var(--pink); color: #fff; }
 #kindSeg button.active[data-value="income"] { background: var(--teal); color: #fff; }
 #typeSeg button.active[data-value="fixed"] { background: var(--blue); color: #fff; }
+#modeSeg { margin-bottom: 4px; }
+#modeSeg button.active[data-value="bill"] { background: var(--teal); color: #fff; }
+#modeSeg button.active[data-value="spending"] { background: var(--pink); color: #fff; }
+#modeField { margin-bottom: 12px; }
 #typeSeg button.active[data-value="variable"] { background: var(--yellow); color: #1c1a20; }
 #paySeg button.active { background: var(--violet); color: #fff; }
 #themeSeg button.active { background: var(--surface); color: var(--text); }

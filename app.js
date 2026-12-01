@@ -1893,12 +1893,21 @@ function fillOptions(listId, values) {
 
 function updateDialogHints() {
   const kind = segValue("kindSeg");
-  const type = segValue("typeSeg");
+  // Spending: a monthly budget filled by purchases; no amount type, frequency or due date
+  const spending = kind === "expense" && segValue("modeSeg") === "spending";
+  const type = spending ? "variable" : segValue("typeSeg");
+  document.getElementById("modeField").hidden = kind !== "expense";
+  document.getElementById("modeHint").textContent = kind !== "expense" ? ""
+    : spending ? "Budsjett for mat, husholdning og lignende. Fylles av kjøp og kvitteringer, og står i kjøpsarket."
+      : "Ett beløp i måneden, fast eller varierende. En kvittering for den fører beløpet.";
+  document.getElementById("typeSeg").hidden = spending;
+  document.getElementById("frequencyField").hidden = spending;
+  if (spending) document.getElementById("fFrequency").value = "1";
   fillOptions("categoryOptions", Store.categories(kind));
   fillOptions("subcategoryOptions", Store.subcategories(document.getElementById("fCategory").value.trim()));
   const changes = editingId ? Store.priceChangesFor(editingId) : [];
   document.getElementById("fAmountLabel").textContent = changes.length
-    ? (kind === "income" ? "Startbeløp" : "Startpris") : type === "variable" ? "Anslått beløp" : "Beløp";
+    ? (kind === "income" ? "Startbeløp" : "Startpris") : spending ? "Budsjett per måned" : type === "variable" ? "Anslått beløp" : "Beløp";
   const amount = parseAmount(document.getElementById("fAmount").value);
   const { frequency: freq, interval_days: interval } = readFrequency();
   const anchor = document.getElementById("fAnchor").value;
@@ -1922,7 +1931,7 @@ function updateDialogHints() {
     if (next) hints.push(`${kr(next.amount)} fra ${monthShort(next.from_ym)}`);
   }
   document.getElementById("perMonthHint").textContent = hints.join(" · ");
-  document.getElementById("dueRow").hidden = !!interval || once;
+  document.getElementById("dueRow").hidden = !!interval || once || spending;
   document.getElementById("anchorField").hidden = !interval && !once;
   document.getElementById("anchorLabel").textContent = once
     ? (kind === "income" ? "Utbetales" : "Trekkes")
@@ -1968,6 +1977,7 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
   fillPayFrom(v.kind || "expense", v);
+  setSeg("modeSeg", (v.kind || "expense") === "expense" ? (item ? itemMode(item) : v.mode || "bill") : "bill");
   setSeg("paySeg", v.pay_method === "kort" ? "" : v.pay_method || "");
   fillBankOptions();
   document.getElementById("fReview").checked = item ? !!item.review : isSubscriptionCategory(v.category);
@@ -1992,7 +2002,7 @@ function initDialog() {
     el("option", { value: "31", text: "Siste dag i måneden" }));
   document.getElementById("fDueMonth").replaceChildren(
     ...MONTH_NAMES.map((m, i) => el("option", { value: String(i + 1), text: m })));
-  for (const seg of ["kindSeg", "typeSeg"]) {
+  for (const seg of ["kindSeg", "typeSeg", "modeSeg"]) {
     document.getElementById(seg).addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
@@ -2078,7 +2088,8 @@ function initDialog() {
       name,
       category: document.getElementById("fCategory").value,
       subcategory: document.getElementById("fSubcategory").value,
-      type: segValue("typeSeg"),
+      type: kind === "expense" && segValue("modeSeg") === "spending" ? "variable" : segValue("typeSeg"),
+      mode: kind === "expense" ? segValue("modeSeg") : null,
       frequency: freq.frequency,
       interval_days: freq.interval_days,
       anchor_date: freq.interval_days ? date : null,
@@ -2091,7 +2102,7 @@ function initDialog() {
       pay_method: pay,
       card_id: cardId,
       review: document.getElementById("fReview").checked,
-      due_day: Number(document.getElementById("fDueDay").value) || null,
+      due_day: kind === "expense" && segValue("modeSeg") === "spending" ? null : Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
     if (card) {

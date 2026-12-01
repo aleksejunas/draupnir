@@ -8,13 +8,10 @@ function monthlyExpenseItems() {
     && (it.frequency || 1) === 1 && !isHiddenPrivate(it) && !isArchived(it));
 }
 
-// Items a purchase in a shop counts towards: everyday spending such as food,
-// not bills. A bill has a due date, is paid by direct debit or eFaktura, or is
-// a subscription. A receipt for a bill or subscription can still go on its
-// item (Claude picks it); it shows as a chip on that purchase only.
+// Items purchases go on: those set to «Føres som: Forbruk» (food, household …).
+// A receipt for a bill registers the bill's amount instead (see savePurchase).
 function purchaseItems() {
-  return monthlyExpenseItems().filter((it) => isFoodItem(it) || (it.type === "variable" && !it.due_day
-    && it.pay_method !== "autotrekk" && it.pay_method !== "efaktura" && !isSubscriptionCategory(it.category)));
+  return monthlyExpenseItems().filter((it) => itemMode(it) === "spending");
 }
 
 // Food first (the usual purchase), then most used in the last 90 days, then variable items, then by name
@@ -52,8 +49,6 @@ const SUGGESTED_PURCHASE_ITEMS = [
   ["Annet forbruk", "Forbruk", 1500],
 ];
 
-// Food is what most purchases are: is there an item for it?
-const isFoodItem = (it) => /\bmat\b|dagligvar/i.test(`${it.name} ${it.category}`);
 
 // Food is the most common purchase, so there is always an item for it: made
 // the first time a purchase is opened without one, with 4 000 kr a month per
@@ -61,7 +56,7 @@ const isFoodItem = (it) => /\bmat\b|dagligvar/i.test(`${it.name} ${it.category}`
 function ensureFoodItem() {
   if (Store.items().some((it) => it.kind === "expense" && isFoodItem(it) && !isArchived(it) && !isHiddenPrivate(it))) return null;
   const amount = 4000 * Math.max(1, Store.people().length);
-  Store.saveItem({ kind: "expense", name: "Mat og dagligvarer", category: "Mat", subcategory: "", type: "variable", frequency: 1, amount, sort: 100 });
+  Store.saveItem({ kind: "expense", name: "Mat og dagligvarer", category: "Mat", subcategory: "", type: "variable", mode: "spending", frequency: 1, amount, sort: 100 });
   render();
   return { amount };
 }
@@ -79,9 +74,11 @@ function createSuggestedItem(s) {
   // A subscription or bill: this amount each month. Everyday spending: a
   // first budget from this purchase (rounded up), to be adjusted under Poster.
   const id = Store.saveItem({ kind: "expense", name: s.name, category, subcategory: "", type: bill ? "fixed" : "variable",
+    mode: bill ? "bill" : "spending",
     frequency: 1, amount: bill ? amount : Math.max(100, Math.ceil(amount / 100) * 100),
     review: isSubscriptionCategory(category) ? 1 : 0,
-    ...(bill && cardId ? { pay_method: "kort", card_id: cardId } : {}) });
+    // Paid with a card: the card's account comes along, as everywhere
+    ...(bill && cardId ? { pay_method: "kort", card_id: cardId, account_id: Store.cards().find((c) => c.id === cardId)?.account_id || null } : {}) });
   purchase.parts.forEach((p) => { if (same(p)) p.item_id = id; });
   renderPurchaseDialog();
   render();
@@ -380,19 +377,31 @@ function savePurchase() {
   }
   if (parts.some((p) => !p.item_id)) return;
   const total = parts.reduce((s, p) => s + p.amount, 0);
-  const names = parts.map((p) => Store.itemName(p.item_id));
   const label = `Kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`;
   const cardId = payWithCard(purchase.payWith);
   // One spending account and no card: the item's own account (null), as before
   const accountId = spendingAccounts().length > 1 || cardId ? purchase.accountId : null;
   try { localStorage.setItem(PAY_WITH_KEY, purchase.payWith); } catch { /* next time */ }
+  // Spending items get purchases; a bill (e.g. a subscription's receipt) gets
+  // its amount for the month instead, like typing it in
+  const isBill = (p) => itemMode(Store.item(p.item_id) || {}) === "bill";
+  const spend = parts.filter((p) => !isBill(p));
+  const bills = parts.filter(isBill);
   let points = 0;
   Store.batch(label, () => {
-    Store.saveReceipt(purchase.receiptId, parts.map((p) => ({
-      id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
-      lines: p.lines?.length ? p.lines : null, source: purchase.source, image_path: purchase.image_path,
-      account_id: accountId, card_id: cardId,
-    })), label);
+    if (spend.length) {
+      Store.saveReceipt(purchase.receiptId, spend.map((p) => ({
+        id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
+        lines: p.lines?.length ? p.lines : null, source: purchase.source, image_path: purchase.image_path,
+        account_id: accountId, card_id: cardId,
+      })), label);
+    } else if (purchase.editing) {
+      Store.deleteReceipt(purchase.receiptId, label);
+    }
+    const ym = purchase.date.slice(0, 7);
+    for (const [itemId, ps] of groupBy(bills, (p) => p.item_id)) {
+      Store.setActual(itemId, ym, ps.reduce((n, p) => n + p.amount, 0));
+    }
     const key = storeKey(purchase.store);
     // A receipt is placed line by line, so its store says little about the item
     if (key && parts.length === 1 && purchase.source !== "receipt") Store.setImportRule(`butikk:${key}`, parts[0].item_id);
@@ -410,7 +419,10 @@ function savePurchase() {
   purchaseDialog.close();
   if (typeof afterPurchaseSaved === "function") afterPurchaseSaved(saved);
   render();
-  showToast(`Lagret: ${kr(total)} på ${[...new Set(names)].join(", ")}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
+  const nameList = (ps) => [...new Set(ps.map((p) => Store.itemName(p.item_id)))].join(", ");
+  const what = [spend.length ? `på ${nameList(spend)}` : "", bills.length ? `som ${MONTH_NAMES[Number(saved.date.slice(5, 7)) - 1]}-beløpet for ${nameList(bills)}` : ""]
+    .filter(Boolean).join(" og ");
+  showToast(`Lagret: ${kr(total)} ${what}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
 }
 
 function deletePurchaseFromDialog() {

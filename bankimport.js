@@ -147,9 +147,9 @@ function applyBankImport(choices) {
     const item = Store.item(itemId);
     if (!item) continue;
     const ym = tx.date.slice(0, 7);
-    // Items with purchases that month sum their purchases, so the bank
-    // transaction becomes one more purchase instead of replacing the sum
-    if (item.kind === "expense" && Store.purchases({ ym, itemId }).length) {
+    // Spending items are the sum of their purchases, so the transaction
+    // becomes one more purchase; a bill gets the month's amount
+    if (item.kind === "expense" && itemMode(item) === "spending" && !item.interval_days) {
       asPurchases.push({ tx, item });
       continue;
     }

@@ -396,6 +396,14 @@
           <input type="checkbox" id="fPrivate" />
           <span id="privateLabel"></span>
         </label>
+        <div class="field" id="modeField">
+          <label>Føres som</label>
+          <div class="seg" id="modeSeg">
+            <button type="button" data-value="bill">Regning</button>
+            <button type="button" data-value="spending">Forbruk</button>
+          </div>
+          <span class="muted small" id="modeHint"></span>
+        </div>
         <div class="seg" id="typeSeg">
           <button type="button" data-value="fixed" class="active">Fast beløp</button>
           <button type="button" data-value="variable">Varierer</button>
@@ -405,7 +413,7 @@
             <label for="fAmount" id="fAmountLabel">Beløp</label>
             <input type="text" id="fAmount" inputmode="numeric" placeholder="0" autocomplete="off" />
           </div>
-          <div class="field">
+          <div class="field" id="frequencyField">
             <label for="fFrequency">Betales</label>
             <select id="fFrequency">
               <option value="1">Hver måned</option>

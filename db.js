@@ -146,7 +146,7 @@ const SYNCED_TABLES = {
   items: ["id", "kind", "name", "category", "subcategory", "type",
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
-    "account_id", "pay_method", "card_id", "updated_at", "deleted"],
+    "account_id", "pay_method", "card_id", "mode", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "number", "type", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "last4", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
@@ -190,6 +190,7 @@ function ensureSchema(db) {
     account_id: "TEXT",
     pay_method: "TEXT",
     card_id: "TEXT",
+    mode: "TEXT",
   };
   for (const [col, type] of Object.entries(added)) {
     if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
@@ -197,10 +198,36 @@ function ensureSchema(db) {
   // Existing subscriptions get the half-yearly review when the column arrives.
   // Every copy of the file is migrated the same way, so sync stays consistent.
   // (A meta flag, not the column: the column shipped a version before the review.)
+  // «Føres som» used to be guessed from other fields: store the guess once,
+  // so it can be seen and changed. Same on every copy, like the review flag.
+  if (!queryAll(db, "SELECT 1 FROM meta WHERE key = 'mode_migrated'").length) {
+    for (const it of queryAll(db, "SELECT * FROM items WHERE kind = 'expense' AND mode IS NULL")) {
+      db.run("UPDATE items SET mode = ? WHERE id = ?", [guessItemMode(it), it.id]);
+    }
+    db.exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('mode_migrated', '1')");
+  }
   if (!queryAll(db, "SELECT 1 FROM meta WHERE key = 'review_migrated'").length) {
     db.exec(`UPDATE items SET review = 1 WHERE category LIKE '%abonnement%' AND kind = 'expense';
              INSERT OR REPLACE INTO meta(key, value) VALUES ('review_migrated', '1')`);
   }
+}
+
+// Food is the most common purchase
+function isFoodItem(it) {
+  return /\bmat\b|dagligvar/i.test(`${it.name} ${it.category}`);
+}
+
+// «Føres som» for an expense: a bill (one amount a month, maybe with a due
+// date) or spending (filled by purchases and receipts). Items stored before
+// the field existed get it from what they look like.
+function guessItemMode(it) {
+  if (isFoodItem(it)) return "spending";
+  const bill = it.type !== "variable" || it.due_day || it.interval_days || it.once_date || (it.frequency || 1) !== 1
+    || it.pay_method === "autotrekk" || it.pay_method === "efaktura" || /abonnement/i.test(it.category || "");
+  return bill ? "bill" : "spending";
+}
+function itemMode(it) {
+  return it.kind !== "expense" ? null : it.mode || guessItemMode(it);
 }
 
 // Today as 'YYYY-MM-DD' in local time
@@ -514,6 +541,7 @@ const Store = {
       account_id: item.account_id || null,
       pay_method: item.kind === "expense" ? item.pay_method || null : null,
       card_id: item.kind === "expense" && item.pay_method === "kort" ? item.card_id || null : null,
+      mode: item.kind === "expense" ? itemMode(item) : null,
       updated_at: this.stamp(),
       deleted: 0,
     };
@@ -551,15 +579,17 @@ const Store = {
         map.set(r.item_id, r.amount);
       }
     }
-    // Items with purchases this month: their sum is the actual amount
+    // Spending items: the sum of the month's purchases is the actual amount.
+    // A bill's entered amount wins; purchases on it (older receipts) count only without one.
     map.purchases = new Map(); // item_id -> { sum, count }
+    const modes = new Map(queryAll(this.db, "SELECT * FROM items").map((it) => [it.id, itemMode(it)]));
     for (const r of queryAll(
       this.db,
       "SELECT item_id, SUM(amount) AS sum, COUNT(*) AS count FROM purchases WHERE ym = ? AND deleted = 0 GROUP BY item_id",
       [ym],
     )) {
       map.purchases.set(r.item_id, { sum: r.sum, count: r.count });
-      map.set(r.item_id, r.sum);
+      if (modes.get(r.item_id) !== "bill" || !map.has(r.item_id)) map.set(r.item_id, r.sum);
     }
     return map;
   },
