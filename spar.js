@@ -391,6 +391,7 @@ const FEATURES = [
   ["monthclose", "Månedsavslutning", "En kort sjekkliste i starten av måneden."],
   ["findmoney", "Finn penger", "Abonnementer, prisøkninger og poster over budsjett."],
   ["treats", "Kos og småkjøp", "Hva som går til godteri, snacks, brus og lignende, fra kvitteringene."],
+  ["paydaylist", "Sjekkliste på lønningsdagen", "Overføringene til regningskontoer og sparemål når lønna er kommet."],
   ["autosuggest", "Forslag fra navn og bankimport", "Kontotype ut fra navnet, og mer fra bankimporten. Ingenting endres før du sier ja."],
   ["treatlimit", "Grense for kos", "En grense per måned for kos og småkjøp, med poeng når du holder deg under."],
 ];

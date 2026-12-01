@@ -871,6 +871,11 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .card.foldable.folded > :not(h2) { display: none; }
 .card.foldable.folded > h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .card.foldable > h2::before { transition: none; } }
+.payday-list-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 15px; }
+.payday-list-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payday-list-row .amt { flex: none; font-variant-numeric: tabular-nums; }
+.payday-list-row.done .name, .payday-list-row.done .amt { color: var(--text-dim); text-decoration: line-through; }
+.payday-list-row .account-number { flex: none; }
 .type-suggest { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--surface-2, transparent); }
 .type-suggest > p { margin: 0 0 6px; }
 .type-suggest-row { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; }

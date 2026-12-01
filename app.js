@@ -869,7 +869,56 @@ const paydayAccountsOpen = new Set(); // spending accounts unfolded in the share
 
 // One card. With several spending accounts: the total on top and each
 // account as a row that unfolds to its balance and bills.
+// ---- Payday checklist ----
+// On the day the income lands (and five days after) the transfers to make
+// come up as a list to tick off: the bill accounts, the big bills and the
+// savings goals. Ticks are synced, per payday.
+
+function paydayTransfers() {
+  const list = setAsideGroups().filter((g) => g.perMonth > 0).map((g) => ({
+    key: `acc:${g.a.id}`, name: g.spending ? "Store regninger (egen sparekonto)" : g.a.name,
+    account: g.spending ? null : g.a, amount: g.perMonth }));
+  for (const g of Store.goals().filter(goalVisible)) {
+    if (!(g.monthly > 0) || g.saved >= g.target) continue;
+    const a = g.account_id && Store.accounts().find((x) => x.id === g.account_id);
+    list.push({ key: `goal:${g.id}`, name: `Sparemål: ${g.name}`, account: a || null, amount: g.monthly, goal: g });
+  }
+  return list;
+}
+
+function currentPayday() {
+  const today = isoDate(new Date());
+  const incomes = Store.items().filter((it) => it.kind === "income" && !isHiddenPrivate(it));
+  return paymentsBetween(incomes, addDays(today, -6), addDays(today, 1)).at(-1) || null;
+}
+
+function renderPaydayChecklist() {
+  const box = document.getElementById("paydayChecklist");
+  if (!box) return;
+  const pay = typeof featureOn === "function" && featureOn("paydaylist") ? currentPayday() : null;
+  const transfers = pay ? paydayTransfers() : [];
+  const key = pay && `paydaylist:${pay.date}`;
+  const state = (key && Store.setting(key)) || { done: [], dismissed: false };
+  const left = transfers.filter((t) => !state.done.includes(t.key));
+  if (!pay || !transfers.length || state.dismissed || !left.length) { box.replaceChildren(); return; }
+  const save = (next, label) => { Store.setSetting(key, next, label); render(); };
+  const total = left.reduce((s, t) => s + t.amount, 0);
+  box.replaceChildren(el("div", { class: "card payday-list" },
+    el("h2", {}, el("span", { text: `${pay.it.name} er kommet – overfør ${kr(total)}` })),
+    el("p", { class: "muted small", text: "Huk av etter hvert som du overfører i nettbanken. Trykk på kontonummeret for å kopiere det." }),
+    ...transfers.map((t) => el("label", { class: `payday-list-row${state.done.includes(t.key) ? " done" : ""}`, "data-nav": `paydaylist:${t.key}` },
+      el("input", { type: "checkbox", checked: state.done.includes(t.key) || null,
+        onchange: (e) => save({ ...state, done: e.target.checked ? [...state.done, t.key] : state.done.filter((k) => k !== t.key) },
+          `${e.target.checked ? "Overført" : "Ikke overført"}: ${t.name}`) }),
+      el("span", { class: "name", text: t.name }),
+      t.account ? accountNumberChip(t.account) : null,
+      el("strong", { class: "amt", text: kr(t.amount) }))),
+    el("div", { class: "type-suggest-actions" },
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke nå", onclick: () => save({ ...state, dismissed: true }, "Skjulte overføringslisten") }))));
+}
+
 function renderPayday() {
+  renderPaydayChecklist();
   const box = document.getElementById("paydayCards");
   const accounts = spendingAccounts().filter(accountVisible);
   if (!accounts.length) { box.replaceChildren(); return; }
@@ -1141,8 +1190,9 @@ function setAsideFor(it, today = new Date()) {
   return { perMonth, saved, target: amountAt(it, shiftYm(last, f)), next: shiftYm(last, f) };
 }
 
-function renderSetAside() {
-  const box = document.getElementById("setAside");
+// What should go to each bill account every month (and the big bills on a
+// spending account, to put aside), for the accounts in the person filter
+function setAsideGroups() {
   const items = Store.items().filter((it) => !isHiddenPrivate(it) && it.kind === "expense" && activeIn(it, todayYm())
     || (it.once_date && it.once_date.slice(0, 7) > todayYm() && it.kind === "expense" && !isHiddenPrivate(it)));
   const accounts = Store.accounts();
@@ -1163,6 +1213,12 @@ function renderSetAside() {
       perMonth: rows.reduce((s, r) => s + r.perMonth, 0),
       saved: rows.reduce((s, r) => s + (r.saved || 0), 0) });
   }
+  return groups;
+}
+
+function renderSetAside() {
+  const box = document.getElementById("setAside");
+  const groups = setAsideGroups();
   document.getElementById("setAsideCard").hidden = !groups.length;
   if (!groups.length) return;
   const total = groups.reduce((s, g) => s + g.perMonth, 0);
