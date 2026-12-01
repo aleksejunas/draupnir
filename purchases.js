@@ -50,15 +50,32 @@ const SUGGESTED_PURCHASE_ITEMS = [
 ];
 
 
-// Food is the most common purchase, so there is always an item for it: made
-// the first time a purchase is opened without one, with 4 000 kr a month per
-// person (change it under Poster). Returns { amount } when it was made.
-function ensureFoodItem() {
-  if (Store.items().some((it) => it.kind === "expense" && isFoodItem(it) && !isArchived(it) && !isHiddenPrivate(it))) return null;
-  const amount = 4000 * Math.max(1, Store.people().length);
-  Store.saveItem({ kind: "expense", name: "Mat og dagligvarer", category: "Mat", subcategory: "", type: "variable", mode: "spending", frequency: 1, amount, sort: 100 });
+// Food is the most common purchase. Without a food item the sheet offers
+// one (4 000 kr a month per person, changed under Poster), but never adds
+// it to the budget by itself.
+const foodBudget = () => 4000 * Math.max(1, Store.people().length);
+const hasFoodItem = () => Store.items().some((it) => it.kind === "expense" && isFoodItem(it) && !isArchived(it) && !isHiddenPrivate(it));
+
+function createFoodItem() {
+  const id = Store.saveItem({ kind: "expense", name: "Mat og dagligvarer", category: "Mat", subcategory: "", type: "variable",
+    mode: "spending", frequency: 1, amount: foodBudget(), sort: 100 });
+  // Parts without an item that are food go on it; so does a manual purchase
+  // whose item wasn't picked by hand
+  for (const p of purchase.parts) {
+    if (!p.item_id && (!p.suggest || isFoodItem({ name: p.suggest.name, category: p.suggest.category }))) p.item_id = id;
+  }
+  if (purchase.source !== "receipt" && !purchase.touchedItem && purchase.parts.length === 1) purchase.parts[0].item_id = id;
+  purchase.touchedItem = true;
+  renderPurchaseDialog();
   render();
-  return { amount };
+}
+
+function missingFoodNotice() {
+  if (hasFoodItem() || purchase.editing) return null;
+  return el("div", { class: "purchase-notice" },
+    el("p", { text: "Du har ingen post for mat og dagligvarer, det vanligste å føre kjøp på." }),
+    el("button", { type: "button", class: "btn-primary small-btn", text: `Opprett «Mat og dagligvarer» (${kr(foodBudget())}/mnd)`, onclick: createFoodItem }),
+    el("p", { class: "muted small", text: "Beløpet er et anslag og kan endres under Poster." }));
 }
 
 // Create the item Claude suggested and put the unassigned parts on it. A
@@ -75,7 +92,7 @@ function createSuggestedItem(s) {
   // first budget from this purchase (rounded up), to be adjusted under Poster.
   const id = Store.saveItem({ kind: "expense", name: s.name, category, subcategory: "", type: bill ? "fixed" : "variable",
     mode: bill ? "bill" : "spending",
-    frequency: 1, amount: bill ? amount : Math.max(100, Math.ceil(amount / 100) * 100),
+    frequency: 1, amount: bill ? amount : isFoodItem({ name: s.name, category }) ? foodBudget() : Math.max(100, Math.ceil(amount / 100) * 100),
     review: isSubscriptionCategory(category) ? 1 : 0,
     // Paid with a card: the card's account comes along, as everywhere
     ...(bill && cardId ? { pay_method: "kort", card_id: cardId, account_id: Store.cards().find((c) => c.id === cardId)?.account_id || null } : {}) });
@@ -142,12 +159,11 @@ function openPurchaseDialog(receiptId = null, defaults = {}) {
       source: rows[0].source, image_path: rows[0].image_path, touchedItem: true, editing: true,
     };
   } else {
-    const newFood = ensureFoodItem();
     const first = defaults.itemId || purchaseItemsRanked()[0]?.id || "";
     purchase = {
       receiptId: crypto.randomUUID(), date: isoDate(new Date()), store: "", accountId: defaultPurchaseAccount(), payWith: defaultPayWith(),
       parts: [{ item_id: first, amount: null, lines: [] }], source: "manual", image_path: null,
-      touchedItem: !!defaults.itemId, editing: false, newFood, ...defaults.purchase,
+      touchedItem: !!defaults.itemId, editing: false, ...defaults.purchase,
     };
   }
   renderPurchaseDialog();
@@ -192,8 +208,8 @@ function renderPurchaseDialog() {
 
   const box = document.getElementById("pParts");
   if (!items.length) {
-    box.replaceChildren(el("div", { class: "purchase-empty" },
-      el("p", { text: "Kjøp føres på en post med budsjett, f.eks. «Mat og dagligvarer». Du har ingen slike ennå." })));
+    box.replaceChildren(missingFoodNotice() || el("div", { class: "purchase-empty" },
+      el("p", { text: "Kjøp føres på poster for forbruk (mat, husholdning …). Du har ingen ennå: velg «Føres som: Forbruk» på en post under Poster." })));
     document.getElementById("pSave").disabled = true;
     if (typeof renderReceiptPhoto === "function") renderReceiptPhoto();
     return;
@@ -202,16 +218,15 @@ function renderPurchaseDialog() {
   document.getElementById("pSave").disabled = purchase.parts.some((p) => !p.item_id);
   // Lines without an item: one button per suggested new item
   const open = purchase.parts.filter((p) => !p.item_id);
-  const suggestions = [...new Map(open.filter((p) => p.suggest).map((p) => [p.suggest.name.toLowerCase(), p.suggest])).values()];
+  const suggestions = [...new Map(open.filter((p) => p.suggest && !(isFoodItem(p.suggest) && !hasFoodItem()))
+    .map((p) => [p.suggest.name.toLowerCase(), p.suggest])).values()];
   const newItemNotice = open.length
     ? el("div", { class: "purchase-notice" },
       el("p", { text: `${open.flatMap((p) => p.lines?.length ? p.lines.map((l) => l.text) : [purchase.store || "Kjøpet"]).slice(0, 3).join(", ")}${open.reduce((n, p) => n + (p.lines?.length || 1), 0) > 3 ? " …" : ""}: ingen post passer${purchase.receiptKind === "abonnement" ? " for dette abonnementet" : ""}. ${suggestions.length ? "Lag en ny, eller velg en post." : "Velg en post."}` }),
       ...suggestions.map((s) => el("button", { type: "button", class: "btn-primary small-btn",
         text: `Opprett «${s.name}»${s.category ? ` (${s.category})` : ""}`, onclick: () => createSuggestedItem(s) })))
     : null;
-  const foodNotice = newItemNotice ? null : purchase.newFood
-    ? el("p", { class: "purchase-notice", text: `Ny post: Mat og dagligvarer, ${kr(purchase.newFood.amount)} i måneden. Endre beløpet under Poster.` })
-    : unusableFoodNotice(items);
+  const foodNotice = missingFoodNotice() || unusableFoodNotice(items);
 
   const amountInput = (part, cls, label) => el("input", {
     type: "text", inputmode: "decimal", class: cls, autocomplete: "off", "aria-label": label,
