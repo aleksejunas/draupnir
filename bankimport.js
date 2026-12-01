@@ -279,6 +279,97 @@ function applyBankImport(choices, opts = {}) {
   return sums.size + asPurchases.length;
 }
 
+// ---- Claude: items for the transactions no rule knows ----
+
+const IMPORT_AI_BATCH = 150;
+
+// Text only (date, text, amount), never account numbers. Returns
+// Map(row -> { itemId, suggest }) for the rows given
+async function suggestImportItemsAi(rows) {
+  const items = Store.items().filter((it) => !it.members && !isHiddenPrivate(it));
+  const keyOf = new Map(items.map((it, i) => [it.id, `p${i + 1}`]));
+  const idOf = new Map(items.map((it, i) => [`p${i + 1}`, it.id]));
+  const list = items.map((it) => `${keyOf.get(it.id)}: ${it.name}${it.category ? ` (${it.category})` : ""} – ${it.kind === "income" ? "inntekt" : itemMode(it) === "bill" ? "regning/abonnement" : "forbruk"}`);
+  const system = [
+    "Du får transaksjoner fra en norsk kontoutskrift, nummerert, og budsjettpostene til en husholdning.",
+    "Velg posten hver transaksjon hører til ut fra hva den er: butikk, firma eller tjeneste. Negative beløp er utgifter og kan bare få utgiftsposter (forbruk eller regning/abonnement). Positive beløp er inntekter og kan bare få inntektsposter.",
+    "Matbutikker (Rema, Kiwi, Coop, Meny, Bunnpris, Joker, Spar, Oda) er mat. Bensinstasjoner er drivstoff/bil hvis en slik post finnes. Strømmetjenester og apper er abonnement.",
+    "Velg bare en post når du er rimelig sikker. Ellers: item er tom streng, og foreslå en ny post i new_item (kort norsk navn og kategori), eller la new_item.name være tom hvis det er en overføring, Vipps til en person eller noe uklart.",
+    "", "Poster:", ...list,
+  ].join("\n");
+  const schema = { type: "object", additionalProperties: false, required: ["rows"], properties: { rows: { type: "array", items: {
+    type: "object", additionalProperties: false, required: ["n", "item", "new_item"],
+    properties: { n: { type: "integer" }, item: { type: "string", enum: [...idOf.keys(), ""] },
+      new_item: { type: "object", additionalProperties: false, required: ["name", "category"],
+        properties: { name: { type: "string" }, category: { type: "string" } } } } } } } };
+  const { Anthropic, client } = await receiptClient();
+  const out = new Map();
+  for (let start = 0; start < rows.length; start += IMPORT_AI_BATCH) {
+    const batch = rows.slice(start, start + IMPORT_AI_BATCH);
+    let response;
+    try {
+      response = await client.messages.create({
+        model: RECEIPT_MODEL, max_tokens: 8000, system,
+        output_config: { effort: "low", format: { type: "json_schema", schema } },
+        messages: [{ role: "user", content: batch.map((r, i) => `${i + 1}. ${r.tx.date} · ${r.tx.text} · ${r.tx.amount} kr`).join("\n") }],
+      });
+    } catch (e) {
+      throw asReceiptError(e, Anthropic);
+    }
+    if (response.stop_reason === "refusal") throw new ReceiptError("Claude ville ikke foreslå poster.");
+    if (response.stop_reason === "max_tokens") throw new ReceiptError("Svaret ble for langt. Prøv igjen.", true);
+    let data;
+    try { data = JSON.parse(response.content.find((b) => b.type === "text")?.text); } catch { throw new ReceiptError("Svaret fra Claude kunne ikke leses. Prøv igjen.", true); }
+    for (const x of data.rows || []) {
+      const r = Number.isInteger(x.n) && batch[x.n - 1];
+      if (!r) continue;
+      const item = idOf.has(x.item) && Store.item(idOf.get(x.item));
+      // The kind has to match the sign, whatever the model said
+      const itemId = item && item.kind === (r.tx.amount > 0 ? "income" : "expense") ? item.id : "";
+      const suggest = !itemId && x.new_item?.name?.trim() ? { name: x.new_item.name.trim(), category: (x.new_item.category || "").trim() } : null;
+      out.set(r, { itemId, suggest });
+    }
+  }
+  return out;
+}
+
+let importAiState = { status: "", error: "", count: 0 }; // "", "reading", "done", "error"
+
+async function runImportAi() {
+  const rows = importRows.filter((r) => !r.itemId && !r.logged && !r.micro && !r.internal);
+  if (!rows.length) return;
+  importAiState = { status: "reading", error: "", count: 0 };
+  renderBankImport();
+  try {
+    const found = await suggestImportItemsAi(rows);
+    let count = 0;
+    for (const [r, x] of found) {
+      if (r.itemId) continue; // chosen by hand meanwhile
+      if (x.itemId) { r.itemId = x.itemId; r.ai = true; count++; } else if (x.suggest) r.suggest = x.suggest;
+    }
+    importAiState = { status: "done", error: "", count };
+  } catch (e) {
+    importAiState = { status: "error", error: e instanceof ReceiptError ? e.message : "Fikk ikke kontakt med Claude. Prøv igjen.", count: 0 };
+    if (!(e instanceof ReceiptError)) console.warn("import ai", e);
+  }
+  if (document.getElementById("importDialog").open) renderBankImport();
+}
+
+function importAiBox(rest) {
+  if (typeof receiptApiKey !== "function") return null;
+  const s = importAiState;
+  if (!rest.length && s.status !== "done") return null;
+  if (!receiptApiKey()) {
+    return el("p", { class: "muted small", text: "Med en API-nøkkel (Oppsett → Lese kvitteringer) kan Claude foreslå poster for transaksjonene appen ikke kjenner." });
+  }
+  return el("div", { class: "import-ai" },
+    s.status === "reading" ? el("span", { class: "receipt-status reading", text: `Claude ser på ${rest.length} transaksjoner …` })
+      : s.status === "done" ? null : el("button", { type: "button", class: "btn-ghost small-btn", disabled: !rest.length || null,
+        text: `✨ La Claude foreslå poster for ${rest.length} ${rest.length === 1 ? "transaksjon" : "transaksjoner"}`, onclick: runImportAi }),
+    s.status === "done" ? el("span", { class: "muted small", text: s.count ? `${s.count} fikk forslag – se over før du importerer.` : "Claude fant ingen poster som passet." }) : null,
+    s.status === "error" ? el("span", { class: "receipt-status error", text: s.error }) : null);
+}
+
 // ---- UI ----
 
 let importRows = [];
@@ -306,6 +397,7 @@ async function openBankImport(file) {
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
   importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "", balance: "" };
   importMoves.clear();
+  importAiState = { status: "", error: "", count: 0 };
   importPriceTicks.clear();
   importRecurringAdded.clear();
   if (typeof microJustSet !== "undefined") microJustSet = false;
@@ -326,14 +418,26 @@ function renderBankImport() {
     ...items.filter((it) => it.kind === kind).map((it) => el("option", { value: it.id, text: `${it.name} (${it.category || NO_CATEGORY})` }))];
   const row = (r) => {
     const sel = el("select", { "aria-label": `Post for ${r.tx.text}`,
-      onchange: (e) => { r.itemId = e.target.value; updateImportSummary(); } },
+      onchange: (e) => { r.itemId = e.target.value; r.ai = false; updateImportSummary(); } },
     ...options(r.tx.amount > 0 ? "income" : "expense"));
     sel.value = r.itemId;
-    return el("div", { class: `import-row${r.tx.amount > 0 ? " is-in" : ""}` },
+    // Claude's idea for a new item, made with one tap (all rows with it get it)
+    const suggest = !r.itemId && r.suggest ? el("div", { class: "import-suggest muted small" },
+      `Forslag: ${r.suggest.name}${r.suggest.category ? ` (${r.suggest.category})` : ""} `,
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Opprett",
+        onclick: () => {
+          const kind = r.tx.amount > 0 ? "income" : "expense";
+          const same = importRows.filter((x) => !x.itemId && x.suggest?.name === r.suggest.name && (x.tx.amount > 0) === (kind === "income"));
+          const id = Store.saveItem({ kind, name: r.suggest.name, category: r.suggest.category, type: "variable", frequency: 1,
+            amount: Math.round(Math.abs(r.tx.amount)) });
+          for (const x of same) { x.itemId = id; x.ai = true; }
+          renderBankImport();
+        } })) : null;
+    return el("div", { class: `import-row${r.tx.amount > 0 ? " is-in" : ""}${r.ai ? " is-ai" : ""}` },
       el("span", { class: "import-date", text: `${Number(r.tx.date.slice(8))}.${Number(r.tx.date.slice(5, 7))}.` }),
-      el("span", { class: "import-text", text: r.tx.text }),
+      el("span", { class: "import-text", text: `${r.ai ? "✨ " : ""}${r.tx.text}` }),
       el("span", { class: "import-amount", text: kr(r.tx.amount) }),
-      sel);
+      sel, suggest);
   };
   const matched = importRows.filter((r) => r.itemId);
   const logged = importRows.filter((r) => !r.itemId && r.logged);
@@ -354,6 +458,7 @@ function renderBankImport() {
     micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
     el("div", { class: "price-head" }, el("span", { text: "Foreslått" }), el("span", { text: String(matched.length) })),
     ...(matched.length ? matched.map(row) : [el("p", { class: "muted small", text: "Ingen forslag ennå – appen lærer når du velger poster." })]),
+    importAiBox(rest),
     rest.length ? el("details", { class: "import-rest" },
       el("summary", { text: `${rest.length} andre transaksjoner (ignoreres hvis du ikke velger post)` }),
       ...rest.map(row)) : null,
