@@ -348,6 +348,7 @@ function renderBankImport() {
     importAccountPicker(),
     el("div", { id: "importMoves" }),
     el("div", { id: "importPrices" }),
+    el("div", { id: "importMissing" }),
     importRecurringBox("income"),
     importRecurringBox("expense"),
     micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
@@ -456,6 +457,37 @@ function renderImportPrices() {
     })));
 }
 
+// Bills on the statement's account that should have been drawn in the
+// period of the file, but no row is chosen for them (±5 days)
+function importMissingBills() {
+  if (!importAccount.id || typeof featureOn !== "function" || !featureOn("autosuggest")) return [];
+  const dates = importRows.map((r) => r.tx.date).sort();
+  if (!dates.length) return [];
+  const first = dates[0];
+  const last = addDays(dates.at(-1), -2); // the bank may be a day or two behind
+  const bills = Store.items().filter((it) => it.kind === "expense" && !isHiddenPrivate(it)
+    && itemMode(it) === "bill" && accountOf(it) === importAccount.id);
+  const out = [];
+  for (const p of paymentsBetween(bills, addDays(first, -1), addDays(last, 1))) {
+    const found = importRows.some((r) => r.itemId === p.it.id && Math.abs(daysBetween(r.tx.date, p.date)) <= 5);
+    if (!found) out.push(p);
+  }
+  return out;
+}
+
+function renderImportMissing() {
+  const box = document.getElementById("importMissing");
+  if (!box) return;
+  const list = importMissingBills();
+  const target = Store.accounts().find((a) => a.id === importAccount.id);
+  if (!list.length || !target) { box.replaceChildren(); return; }
+  box.replaceChildren(el("div", { class: "type-suggest import-missing" },
+    el("p", { class: "small", text: `Ikke funnet i utskriften fra ${target.name}. Er eFakturaen glemt, avtalen stoppet, eller trekkes den fra en annen konto?` }),
+    ...list.map((p) => el("div", { class: "type-suggest-row" },
+      el("span", { class: "name", text: p.it.name }),
+      el("span", { class: "muted", text: `${shortDate(p.date)} · ${kr(p.amount)}` })))));
+}
+
 function renderImportMoves() {
   const box = document.getElementById("importMoves");
   if (!box) return;
@@ -518,6 +550,7 @@ function importRecurringBox(kind) {
 function updateImportSummary() {
   renderImportMoves();
   renderImportPrices();
+  renderImportMissing();
   const n = importRows.filter((r) => r.itemId).length;
   document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
   const balance = importAccount.id && String(importAccount.balance || "").trim();
