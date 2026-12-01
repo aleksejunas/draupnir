@@ -860,6 +860,11 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .card.foldable.folded > :not(h2) { display: none; }
 .card.foldable.folded > h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .card.foldable > h2::before { transition: none; } }
+.type-suggest { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--surface-2, transparent); }
+.type-suggest > p { margin: 0 0 6px; }
+.type-suggest-row { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; }
+.type-suggest-row .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-suggest-actions { display: flex; gap: 8px; margin-top: 6px; }
 .payday-idle { border-top: 1px solid var(--border); padding: 8px 0 0; }
 .payday-idle > summary { cursor: pointer; color: var(--text-dim); font-size: 14px; font-weight: 600; padding: 2px 0 6px; }
 .payday-idle > p { margin: 4px 0 8px; }

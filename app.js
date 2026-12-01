@@ -664,6 +664,58 @@ function spendingAccounts() {
   return list.length ? list : [{ id: "", name: "Brukskonto", person_id: null, spending: 1, type: "spending", implicit: true }];
 }
 const ACCOUNT_TYPES = { spending: "Brukskonto", bills: "Regningskonto", savings: "Sparekonto" };
+
+// Banks let you name accounts after what they are for: «SMÅSPARING»,
+// «FORSIKRING». The name tells the type often enough to suggest it.
+const ACCOUNT_TYPE_WORDS = [
+  ["savings", /spar|buffer|aksje|fond|bsu|ferie|reserve|invest|pensjon|krypto/i],
+  ["bills", /regning|forsikring|telefon|mobil|strøm|bolig|husleie|lån|faste|abonnement|bil|forbruk ?fast/i],
+];
+function guessAccountType(name) {
+  return ACCOUNT_TYPE_WORDS.find(([, re]) => re.test(name || ""))?.[0] || null;
+}
+// Spending accounts whose name says otherwise, unless dismissed
+function accountTypeSuggestions() {
+  if (!featureOn("autosuggest")) return [];
+  const dismissed = new Set(Store.setting("account_type_dismissed") || []);
+  return Store.accounts()
+    .filter((a) => a.type === "spending" && !dismissed.has(a.id))
+    .map((a) => ({ a, type: guessAccountType(a.name) }))
+    .filter((s) => s.type && s.type !== "spending");
+}
+function accountTypeSuggestBox() {
+  const list = accountTypeSuggestions();
+  if (!list.length) return null;
+  const rows = list.map(({ a, type }) => {
+    const box = el("input", { type: "checkbox", checked: true, "data-account": a.id, "data-type": type });
+    return el("label", { class: "type-suggest-row" }, box,
+      el("span", { class: "name", text: a.name }), el("span", { class: "muted", text: `→ ${ACCOUNT_TYPES[type]}` }));
+  });
+  const apply = () => {
+    const chosen = rows.map((r) => r.querySelector("input")).filter((i) => i.checked);
+    const skipped = rows.map((r) => r.querySelector("input")).filter((i) => !i.checked).map((i) => i.dataset.account);
+    Store.batch("Kontotyper fra navnet", () => {
+      for (const i of chosen) {
+        const a = Store.accounts().find((x) => x.id === i.dataset.account);
+        if (a) Store.saveAccount({ ...a, type: i.dataset.type });
+      }
+      // Unticked: keep them as spending accounts and stop asking
+      if (skipped.length) Store.setSetting("account_type_dismissed", [...(Store.setting("account_type_dismissed") || []), ...skipped], "Kontotyper fra navnet");
+    });
+    render();
+    if (chosen.length) showToast(`${chosen.length} ${chosen.length === 1 ? "konto fikk" : "kontoer fikk"} ny type`, () => undoSteps(1));
+  };
+  const dismiss = () => {
+    Store.setSetting("account_type_dismissed", [...(Store.setting("account_type_dismissed") || []), ...list.map((s) => s.a.id)], "Skjulte forslag til kontotyper");
+    render();
+  };
+  return el("div", { class: "type-suggest" },
+    el("p", { class: "small", text: "Ut fra navnet ser dette ut som spare- eller regningskontoer. Da hører de ikke hjemme her:" }),
+    ...rows,
+    el("div", { class: "type-suggest-actions" },
+      el("button", { type: "button", class: "btn-primary small-btn", text: "Bruk", onclick: apply }),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke nå", onclick: dismiss })));
+}
 function savingsAccounts() {
   return Store.accounts().filter((a) => a.type === "savings");
 }
@@ -812,7 +864,8 @@ function renderPayday() {
   const idleOpen = idle.some(({ a }) => paydayAccountsOpen.has(a.id)) || paydayAccountsOpen.has("idle");
   box.replaceChildren(el("div", { class: "card payday-card" }, head,
     known.length ? el("div", { class: `payday-big ${total >= 0 ? "good" : "bad"}`, text: kr(total) }) : null,
-    el("div", { class: "payday-sub", text: [`${used.length || accounts.length} brukskontoer i bruk`, known.length < used.length ? `saldo mangler på ${used.length - known.length}` : ""].filter(Boolean).join(" · ") }),
+    el("div", { class: "payday-sub", text: [used.length ? `${used.length} brukskontoer i bruk` : `${accounts.length} brukskontoer`, known.length < used.length ? `saldo mangler på ${used.length - known.length}` : ""].filter(Boolean).join(" · ") }),
+    accountTypeSuggestBox(),
     ...used.map(row),
     idle.length ? el("details", { class: "payday-idle", open: idleOpen || null,
       ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add("idle"); else paydayAccountsOpen.delete("idle"); } },
@@ -868,6 +921,7 @@ function renderAccountSettings() {
   personSel.value = keep;
   personSel.hidden = people.length === 0;
   const accounts = Store.accounts();
+  document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox()].filter(Boolean));
   document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
     el("div", { class: "account-row", "data-nav": `account:${a.id}` },
       el("span", { class: "name", text: a.name }),
@@ -2538,6 +2592,12 @@ async function main() {
     input.value = "";
     render();
   });
+  const newAccountType = document.getElementById("newAccountType");
+  newAccountType.addEventListener("change", () => { newAccountType.dataset.touched = "1"; });
+  document.getElementById("newAccountName").addEventListener("input", (e) => {
+    if (newAccountType.dataset.touched || !featureOn("autosuggest")) return;
+    newAccountType.value = guessAccountType(e.target.value) || "bills";
+  });
   document.getElementById("addAccountForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("newAccountName");
@@ -2553,6 +2613,7 @@ async function main() {
     });
     input.value = "";
     numberInput.value = "";
+    delete newAccountType.dataset.touched;
     render();
   });
   document.getElementById("foldAllBtn").addEventListener("click", () => {
