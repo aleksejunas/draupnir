@@ -346,7 +346,7 @@ function renderBankImport() {
 }
 
 function importAccountPicker() {
-  const accounts = Store.accounts();
+  const accounts = shownAccounts(importAccount.id);
   if (!accounts.length) return null;
   const known = importAccount.id && accounts.find((a) => a.id === importAccount.id);
   const sel = el("select", { id: "importAccountSel", "aria-label": "Kontoen utskriften er fra",

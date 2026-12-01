@@ -660,7 +660,7 @@ function renderDuePlan(items, acts) {
 // account belong to the spending account of their person.
 
 function spendingAccounts() {
-  const list = Store.accounts().filter((a) => a.type === "spending");
+  const list = Store.accounts().filter((a) => a.type === "spending" && !a.hidden);
   return list.length ? list : [{ id: "", name: "Brukskonto", person_id: null, spending: 1, type: "spending", implicit: true }];
 }
 const ACCOUNT_TYPES = { spending: "Brukskonto", bills: "Regningskonto", savings: "Sparekonto" };
@@ -679,7 +679,7 @@ function accountTypeSuggestions() {
   if (!featureOn("autosuggest")) return [];
   const dismissed = new Set(Store.setting("account_type_dismissed") || []);
   return Store.accounts()
-    .filter((a) => a.type === "spending" && !dismissed.has(a.id))
+    .filter((a) => a.type === "spending" && !a.hidden && !dismissed.has(a.id))
     .map((a) => ({ a, type: guessAccountType(a.name) }))
     .filter((s) => s.type && s.type !== "spending");
 }
@@ -716,6 +716,27 @@ function accountTypeSuggestBox() {
       el("button", { type: "button", class: "btn-primary small-btn", text: "Bruk", onclick: apply }),
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke nå", onclick: dismiss })));
 }
+// Accounts for the pickers: hidden ones left out, except the one chosen now
+function shownAccounts(keepId) {
+  return Store.accounts().filter((a) => !a.hidden || a.id === keepId);
+}
+// Anything in the app that points at the account (purchases: the last 90 days)
+function accountInUse(a) {
+  if (Store.items().some((it) => it.account_id === a.id)) return true;
+  if (Store.cards().some((c) => c.account_id === a.id)) return true;
+  if (Store.goals().some((g) => g.account_id === a.id)) return true;
+  if (Store.setting(`balance:${a.id}`)) return true;
+  if (Store.setting("microsave")?.to_account_id === a.id) return true;
+  return Store.purchases({ after: addDays(isoDate(new Date()), -90) }).some((p) => p.account_id === a.id);
+}
+function hideAccounts(list) {
+  Store.batch(list.length === 1 ? `Skjulte ${list[0].name}` : `Skjulte ${list.length} kontoer`, () => {
+    for (const a of list) Store.saveAccount({ ...a, hidden: 1 });
+  });
+  render();
+  showToast(list.length === 1 ? `Skjulte ${list[0].name}` : `Skjulte ${list.length} kontoer – vises igjen under Oppsett → Kontoer`, () => undoSteps(1));
+}
+
 function savingsAccounts() {
   return Store.accounts().filter((a) => a.type === "savings");
 }
@@ -884,6 +905,13 @@ function renderPayday() {
     el("p", { class: "muted small" }, "Er noen av dem sparekontoer eller regningskontoer? Gi dem riktig type, så forsvinner de herfra. ",
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Oppsett → Kontoer",
         onclick: () => { setTab("settings"); const c = document.getElementById("accountList"); openSettingsCardOf(c); c.scrollIntoView({ block: "start" }); } })),
+    (() => {
+      const unused = idle.map(({ a }) => a).filter((a) => !a.implicit && !accountInUse(a));
+      return unused.length ? el("p", { class: "muted small" },
+        `${unused.length === idle.length ? "Ingen av dem er" : `${unused.length} av dem er ikke`} brukt til noe i appen. `,
+        el("button", { type: "button", class: "btn-ghost small-btn", text: unused.length === 1 ? "Skjul den" : `Skjul ${unused.length}`,
+          onclick: () => hideAccounts(unused) })) : null;
+    })(),
     ...idle.map(row)) : null));
 }
 
@@ -933,7 +961,7 @@ function renderAccountSettings() {
   const accounts = Store.accounts();
   document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox()].filter(Boolean));
   document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
-    el("div", { class: "account-row", "data-nav": `account:${a.id}` },
+    el("div", { class: `account-row${a.hidden ? " is-hidden" : ""}`, "data-nav": `account:${a.id}` },
       el("span", { class: "name", text: a.name }),
       (() => {
         // The type can be changed: an account added as the wrong kind would
@@ -944,7 +972,7 @@ function renderAccountSettings() {
         sel.value = a.type;
         return sel;
       })(),
-      el("span", { class: "tag", text: a.person_id ? personName(a.person_id) : people.length ? "felles" : "" }),
+      el("span", { class: "tag", text: [a.hidden ? "skjult" : "", a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
       el("button", {
         type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
         onclick: () => { Store.deleteAccount(a.id); render(); },
@@ -960,7 +988,13 @@ function renderAccountSettings() {
             render();
           } }),
         a.number ? el("button", { type: "button", class: "icon-btn", "aria-label": `Kopier kontonummeret til ${a.name}`, title: "Kopier", text: "⧉",
-          onclick: () => copyAccountNumber(a) }) : null))));
+          onclick: () => copyAccountNumber(a) }) : null,
+        el("button", { type: "button", class: "btn-ghost small-btn account-hide", "aria-label": `${a.hidden ? "Vis" : "Skjul"} ${a.name}`,
+          title: a.hidden ? "Vis kontoen i oversikten og valglistene igjen" : "Skjul kontoen fra oversikten og valglistene",
+          text: a.hidden ? "Vis" : "Skjul",
+          onclick: () => {
+            if (a.hidden) { Store.saveAccount({ ...a, hidden: 0 }); render(); } else hideAccounts([a]);
+          } })))));
   renderCardSettings(accounts);
 }
 
@@ -1039,7 +1073,7 @@ function payValue() {
 // "card:<id>", "acc:<id>" (acc: alone = the spending account) or "new".
 // A card brings its account; autotrekk/eFaktura is just information.
 function fillPayFrom(kind, item) {
-  const accounts = Store.accounts();
+  const accounts = shownAccounts(item?.account_id);
   const cards = kind === "expense" ? Store.cards() : [];
   const sel = document.getElementById("fPayFrom");
   const accountOpts = accounts.length

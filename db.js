@@ -147,7 +147,7 @@ const SYNCED_TABLES = {
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
     "account_id", "pay_method", "card_id", "mode", "updated_at", "deleted"],
-  accounts: ["id", "name", "person_id", "spending", "number", "type", "sort", "updated_at", "deleted"],
+  accounts: ["id", "name", "person_id", "spending", "number", "type", "hidden", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "last4", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
@@ -171,6 +171,8 @@ function ensureSchema(db) {
   const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
   if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
   if (!accountCols.includes("type")) db.exec("ALTER TABLE accounts ADD COLUMN type TEXT");
+  // Hidden: kept, but left out of «Igjen til neste utbetaling» and the pickers
+  if (!accountCols.includes("hidden")) db.exec("ALTER TABLE accounts ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0");
   const cardCols = queryAll(db, "PRAGMA table_info(cards)").map((c) => c.name);
   if (!cardCols.includes("last4")) db.exec("ALTER TABLE cards ADD COLUMN last4 TEXT");
   const goalCols = queryAll(db, "PRAGMA table_info(goals)").map((c) => c.name);
@@ -695,10 +697,10 @@ const Store = {
     const type = account.type || (account.spending ? "spending" : "bills");
     this.remember(account.id ? `Endret konto ${account.name.trim()}` : `Ny konto ${account.name.trim()}`, [["accounts", id]]);
     this.db.run(
-      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, number, type, sort, updated_at, deleted)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      `INSERT OR REPLACE INTO accounts(id, name, person_id, spending, number, type, hidden, sort, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       [id, account.name.trim(), account.person_id || null, type === "spending" ? 1 : 0, account.number || null, type,
-        account.sort || 0, this.stamp()],
+        account.hidden ? 1 : 0, account.sort || 0, this.stamp()],
     );
     this.changed();
     return id;
