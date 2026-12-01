@@ -798,17 +798,30 @@ function renderPayday() {
   const figures = accounts.map((a) => ({ a, f: paydayFigures(a) }));
   const known = figures.filter((x) => x.f.left !== null);
   const total = known.reduce((n, x) => n + x.f.left, 0);
-  const missing = figures.length - known.length;
+  // Accounts in use (a balance, bills or income on them) get a row each; the
+  // rest wait together on one folded line instead of making the card long
+  const used = figures.filter(({ f }) => f.balance || f.bills.length || f.next);
+  const idle = figures.filter((x) => !used.includes(x));
+  const row = ({ a, f }) => el("details", { class: "payday-account", open: paydayAccountsOpen.has(a.id) || null,
+    ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add(a.id); else paydayAccountsOpen.delete(a.id); } },
+  el("summary", { "data-nav": `payday:${a.id}` },
+    el("span", { class: "name", text: a.name }),
+    el("span", { class: "muted small", text: f.next ? `til ${shortDate(f.next.date)}` : "" }),
+    el("strong", { class: f.left === null ? "muted" : f.left >= 0 ? "good" : "bad", text: f.left === null ? "skriv inn saldo" : kr(f.left) })),
+  ...paydayContent(a, f, true).filter(Boolean));
+  const idleOpen = idle.some(({ a }) => paydayAccountsOpen.has(a.id)) || paydayAccountsOpen.has("idle");
   box.replaceChildren(el("div", { class: "card payday-card" }, head,
     known.length ? el("div", { class: `payday-big ${total >= 0 ? "good" : "bad"}`, text: kr(total) }) : null,
-    el("div", { class: "payday-sub", text: [`${accounts.length} brukskontoer`, missing ? `saldo mangler på ${missing}` : ""].filter(Boolean).join(" · ") }),
-    ...figures.map(({ a, f }) => el("details", { class: "payday-account", open: paydayAccountsOpen.has(a.id) || f.left === null || null,
-      ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add(a.id); else paydayAccountsOpen.delete(a.id); } },
-      el("summary", { "data-nav": `payday:${a.id}` },
-        el("span", { class: "name", text: a.name }),
-        el("span", { class: "muted small", text: f.next ? `til ${shortDate(f.next.date)}` : "" }),
-        el("strong", { class: f.left === null ? "muted" : f.left >= 0 ? "good" : "bad", text: f.left === null ? "skriv inn saldo" : kr(f.left) })),
-      ...paydayContent(a, f, true).filter(Boolean)))));
+    el("div", { class: "payday-sub", text: [`${used.length || accounts.length} brukskontoer i bruk`, known.length < used.length ? `saldo mangler på ${used.length - known.length}` : ""].filter(Boolean).join(" · ") }),
+    ...used.map(row),
+    idle.length ? el("details", { class: "payday-idle", open: idleOpen || null,
+      ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add("idle"); else paydayAccountsOpen.delete("idle"); } },
+    el("summary", { "data-nav": "payday:idle" },
+      el("span", { class: "name", text: `${idle.length} ${idle.length === 1 ? "brukskonto" : "brukskontoer"} til uten saldo og regninger` })),
+    el("p", { class: "muted small" }, "Er noen av dem sparekontoer eller regningskontoer? Gi dem riktig type, så forsvinner de herfra. ",
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Oppsett → Kontoer",
+        onclick: () => { setTab("settings"); const c = document.getElementById("accountList"); openSettingsCardOf(c); c.scrollIntoView({ block: "start" }); } })),
+    ...idle.map(row)) : null));
 }
 
 // ---- Account numbers ----

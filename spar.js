@@ -96,7 +96,10 @@ function setAside(s, parts) {
 }
 
 function renderSuggestions() {
-  const accounts = spendingAccounts().filter(accountVisible);
+  // Only accounts in use (balance, bills or income on them), like the payday card
+  const all = spendingAccounts().filter(accountVisible);
+  const inUse = all.filter((a) => { const f = paydayFigures(a); return f.balance || f.bills.length || f.next; });
+  const accounts = inUse.length ? inUse : all.slice(0, 1);
   const goals = Store.goals().filter(goalVisible);
   const many = accounts.length > 1;
   const rows = accounts.map((a) => {

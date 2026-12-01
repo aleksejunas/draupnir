@@ -860,3 +860,7 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .card.foldable.folded > :not(h2) { display: none; }
 .card.foldable.folded > h2 { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .card.foldable > h2::before { transition: none; } }
+.payday-idle { border-top: 1px solid var(--border); padding: 8px 0 0; }
+.payday-idle > summary { cursor: pointer; color: var(--text-dim); font-size: 14px; font-weight: 600; padding: 2px 0 6px; }
+.payday-idle > p { margin: 4px 0 8px; }
+.payday-idle .payday-account { padding-left: 10px; }
