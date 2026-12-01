@@ -711,16 +711,39 @@ function renderFindMoney() {
   }
   const months = [1, 2, 3].map((n) => shiftYm(ym, -n));
   const actsBy = new Map(months.map((m) => [m, Store.actualsFor(m)]));
-  const over = items.filter((it) => it.type === "variable").map((it) => {
-    const diffs = months.map((m) => { const a = actualOf(it, actsBy.get(m), m); return a === null ? null : a - monthly(it, m); });
-    return { it, diffs };
-  }).filter((x) => x.diffs.every((d) => d !== null && d > 0))
-    .map((x) => ({ it: x.it, avg: Math.round(x.diffs.reduce((n, d) => n + d, 0) / 3) }))
-    .sort((a, b) => b.avg - a.avg);
+  // Variable items that have been over (or clearly under) budget three months
+  // in a row: a new budget from the average, set with one tap
+  const trend = items.filter((it) => it.type === "variable").map((it) => {
+    const spent = months.map((m) => actualOf(it, actsBy.get(m), m));
+    const diffs = months.map((m, i) => (spent[i] === null ? null : spent[i] - monthly(it, m)));
+    return { it, spent, diffs };
+  }).filter((x) => x.diffs.every((d) => d !== null))
+    .map((x) => ({ it: x.it, avg: Math.round(x.diffs.reduce((n, d) => n + d, 0) / 3),
+      spentAvg: Math.round(x.spent.reduce((n, v) => n + v, 0) / 3), diffs: x.diffs }));
+  const adjustable = (it) => !it.interval_days && !it.members && (it.frequency || 1) === 1;
+  const newBudget = (o) => Math.max(100, Math.round(o.spentAvg / 100) * 100);
+  const adjustBtn = (o) => (adjustable(o.it) && newBudget(o) !== monthly(o.it, ym)
+    ? el("button", { type: "button", class: "btn-ghost small-btn", text: `Sett til ${kr(newBudget(o))}`,
+      onclick: () => {
+        const amount = newBudget(o);
+        Store.setPriceChange(o.it.id, ym, amount);
+        render();
+        showToast(`Budsjettet for «${o.it.name}» er ${kr(amount)} fra ${monthShort(ym)}`, () => undoSteps(1));
+      } }) : null);
+  const over = trend.filter((o) => o.diffs.every((d) => d > 0)).sort((a, b) => b.avg - a.avg);
   if (over.length) {
     sections.push(el("div", { class: "find-section" },
       el("h3", { class: "settings-sub", text: "Over budsjett tre måneder på rad" }),
-      ...over.map((o) => row(o.it, `i snitt ${kr(o.avg)} over. Øk budsjettet, eller se om noe kan kuttes.`, `+${kr(o.avg)}/mnd`))));
+      el("p", { class: "muted small", text: "Øk budsjettet så det stemmer, eller se om noe kan kuttes." }),
+      ...over.map((o) => row(o.it, `brukt i snitt ${kr(o.spentAvg)}`, `+${kr(o.avg)}/mnd`, adjustBtn(o)))));
+  }
+  const under = trend.filter((o) => o.diffs.every((d) => d < 0) && -o.avg >= Math.max(100, monthly(o.it, ym) * 0.15))
+    .sort((a, b) => a.avg - b.avg);
+  if (under.length) {
+    sections.push(el("div", { class: "find-section" },
+      el("h3", { class: "settings-sub", text: "Under budsjett tre måneder på rad" }),
+      el("p", { class: "muted small", text: "Et lavere budsjett frigjør pengene til sparing." }),
+      ...under.map((o) => row(o.it, `brukt i snitt ${kr(o.spentAvg)}`, `−${kr(-o.avg)}/mnd`, adjustBtn(o)))));
   }
   const big = items.filter((it) => it.type === "variable" && !isSubscriptionCategory(it.category))
     .sort((a, b) => monthly(b, ym) - monthly(a, ym)).slice(0, 3);
