@@ -130,37 +130,56 @@ function isOwnTransfer(tx, ownNumbers, statementNumber) {
   return !!other && other !== statementNumber && ownNumbers.has(other);
 }
 
-// Income that comes back every month from the same sender, on about the same
-// day and with about the same amount: [{ key, name, day, amount, months }]
-function recurringIncome(rows, incomeItems = []) {
+// Money that comes back every month from the same sender, on about the same
+// day: income (≥ 1 000 kr, ±10 %) or a bill/subscription (once a month,
+// ±25 %, «variable» if it moves). [{ key, name, day, amount, months, variable }]
+function recurringTransactions(rows, kind, items = []) {
+  const income = kind === "income";
   const groups = new Map();
   for (const r of rows) {
-    if (r.tx.amount <= 0 || r.internal || r.itemId) continue; // itemId: already known
+    if ((income ? r.tx.amount <= 0 : r.tx.amount >= 0) || r.internal || r.micro || r.logged || r.itemId) continue; // itemId: already known
     const key = bankPattern(r.tx.text);
     if (!key) continue;
     if (!groups.has(key)) groups.set(key, new Map());
     const byMonth = groups.get(key);
     const ym = r.tx.date.slice(0, 7);
-    if (!byMonth.has(ym) || r.tx.amount > byMonth.get(ym).amount) byMonth.set(ym, r.tx);
+    if (!byMonth.has(ym)) byMonth.set(ym, []);
+    byMonth.get(ym).push(r.tx);
   }
   const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  const tolerance = income ? 0.1 : 0.25;
   const out = [];
   for (const [key, byMonth] of groups) {
     if (byMonth.size < 2) continue;
-    const list = [...byMonth.values()];
+    // A bill comes once a month; a shop you visit often is not one
+    if (!income && [...byMonth.values()].some((txs) => txs.length > 1)) continue;
+    const list = [...byMonth.values()].map((txs) => txs.reduce((m, t) => (Math.abs(t.amount) > Math.abs(m.amount) ? t : m)));
     const days = list.map((t) => Number(t.date.slice(8)));
-    const amounts = list.map((t) => t.amount);
+    const amounts = list.map((t) => Math.abs(t.amount));
     const day = median(days);
     const amount = median(amounts);
-    if (amount < 1000) continue; // refunds and small transfers are not a payday
-    if (days.some((d) => Math.abs(d - day) > 3) || amounts.some((a) => Math.abs(a - amount) > amount * 0.1)) continue;
-    // An income item like it exists already
-    if (incomeItems.some((it) => Math.abs(it.amount - amount) <= amount * 0.1 && (!it.due_day || Math.abs(it.due_day - day) <= 3))) continue;
+    if (amount < (income ? 1000 : 30)) continue; // refunds and small transfers are not a payday
+    if (days.some((d) => Math.abs(d - day) > 3) || amounts.some((x) => Math.abs(x - amount) > amount * tolerance)) continue;
+    // An item like it exists already
+    if (items.some((it) => Math.abs(it.amount - amount) <= amount * tolerance && (!it.due_day || Math.abs(it.due_day - day) <= 3))) continue;
     // The bank's own text without dates and numbers: «Lønn ACME AS»
-    const name = list.at(-1).text.replace(/\bdato\s*[\d.]+/gi, " ").replace(/[\d*#:/,]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || key;
-    out.push({ key, name, day, amount, months: byMonth.size });
+    const name = list.at(-1).text.replace(/\bdato\s*[\d.]+/gi, " ").replace(/\b(varekjøp|visa|avtalegiro|nettgiro|efaktura|e-faktura)\b/gi, " ")
+      .replace(/[\d*#:/,]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || key;
+    out.push({ key, name, day, amount, months: byMonth.size, variable: amounts.some((x) => Math.abs(x - amount) > amount * 0.02) });
   }
-  return out.sort((a, b) => b.amount - a.amount);
+  return out.sort((x, y) => y.amount - x.amount);
+}
+const recurringIncome = (rows, items) => recurringTransactions(rows, "income", items);
+
+// A category for a bill from its name, like the ready-made items
+function guessBillCategory(name) {
+  const n = (name || "").toLowerCase();
+  if (/netflix|hbo|max\b|disney|spotify|viaplay|tv ?2|youtube|apple|google|icloud|microsoft|adobe|storytel|abonnement|patreon/.test(n)) return "Abonnement";
+  if (/forsikring|gjensidige|\bif\b|tryg|fremtind|storebrand|frende|codan/.test(n)) return "Forsikring";
+  if (/telia|telenor|\bice\b|talkmore|onecall|mycall|chili|mobil/.test(n)) return "Kommunikasjon";
+  if (/strøm|fjordkraft|tibber|elvia|hafslund|nett\b|altibox|internett|husleie|felleskost|kommune/.test(n)) return "Bolig";
+  if (/sats|evo|trening|fresh fitness|3t/.test(n)) return "Abonnement";
+  return "Faste utgifter";
 }
 
 // The stable part of a transaction text, used as a learned rule:
@@ -261,7 +280,7 @@ function applyBankImport(choices, opts = {}) {
 let importRows = [];
 let importAccount = { number: "", id: "", balance: "" }; // the account the statement is from
 const importMoves = new Map(); // item id -> ticked: bills to move to that account
-const importIncomeAdded = new Map(); // sender key -> { item id, suggestion } added from this import
+const importRecurringAdded = new Map(); // "kind:sender key" -> { id, s, kind }: items added from this import
 
 async function openBankImport(file) {
   let txs;
@@ -282,7 +301,7 @@ async function openBankImport(file) {
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
   importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "", balance: "" };
   importMoves.clear();
-  importIncomeAdded.clear();
+  importRecurringAdded.clear();
   if (typeof microJustSet !== "undefined") microJustSet = false;
   importRows = txs.map((tx) => {
     if (typeof isMicroSaveTx === "function" && isMicroSaveTx(tx)) return { tx, micro: true, logged: null, itemId: "" };
@@ -322,7 +341,8 @@ function renderBankImport() {
   document.getElementById("importList").replaceChildren(...[
     importAccountPicker(),
     el("div", { id: "importMoves" }),
-    importIncomeBox(),
+    importRecurringBox("income"),
+    importRecurringBox("expense"),
     micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
     el("div", { class: "price-head" }, el("span", { text: "Foreslått" }), el("span", { text: String(matched.length) })),
     ...(matched.length ? matched.map(row) : [el("p", { class: "muted small", text: "Ingen forslag ennå – appen lærer når du velger poster." })]),
@@ -403,27 +423,35 @@ function renderImportMoves() {
     })));
 }
 
-function importIncomeBox() {
+// Suggested items for money that comes back every month, with undo on the row
+// (the toast is behind the dialog)
+function importRecurringBox(kind) {
   if (typeof featureOn !== "function" || !featureOn("autosuggest")) return null;
-  const list = recurringIncome(importRows, Store.items().filter((it) => it.kind === "income"));
-  const added = [...importIncomeAdded.values()].filter(({ id }) => Store.item(id));
+  const income = kind === "income";
+  const list = recurringTransactions(importRows, kind, Store.items().filter((it) => it.kind === kind));
+  const added = [...importRecurringAdded.values()].filter((x) => x.kind === kind && Store.item(x.id));
   if (!list.length && !added.length) return null;
   const target = Store.accounts().find((a) => a.id === importAccount.id);
-  return el("div", { class: "type-suggest import-income" },
-    el("p", { class: "small", text: "Fast inntekt i utskriften. Som inntektspost vet appen når neste utbetaling kommer:" }),
+  const sameSender = (r, key) => (income ? r.tx.amount > 0 : r.tx.amount < 0) && !r.internal && !r.micro && !r.logged && bankPattern(r.tx.text) === key;
+  return el("div", { class: `type-suggest import-income import-${kind}` },
+    el("p", { class: "small", text: income
+      ? "Fast inntekt i utskriften. Som inntektspost vet appen når neste utbetaling kommer:"
+      : "Faste trekk i utskriften som ingen post har. Som post kommer de med i budsjettet og betalingsplanen:" }),
     ...list.map((s) => el("div", { class: "type-suggest-row" },
       el("span", { class: "name", text: s.name }),
-      el("span", { class: "muted", text: `rundt den ${s.day}. · ${kr(s.amount)} · ${s.months} mnd` }),
+      el("span", { class: "muted", text: `${income ? "rundt" : s.variable ? "varierer, rundt" : "fast, rundt"} den ${s.day}. · ${!income && s.variable ? "ca. " : ""}${kr(s.amount)} · ${s.months} mnd` }),
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Legg til",
         onclick: () => {
-          const id = Store.saveItem({ kind: "income", name: s.name, category: "Arbeid", type: "fixed", frequency: 1,
-            amount: s.amount, due_day: s.day, account_id: target ? target.id : null });
-          // The month's income from this sender goes on the new item
-          for (const r of importRows) if (r.tx.amount > 0 && !r.internal && bankPattern(r.tx.text) === s.key) r.itemId = id;
-          importIncomeAdded.set(s.key, { id, s });
+          const id = Store.saveItem(income
+            ? { kind: "income", name: s.name, category: "Arbeid", type: "fixed", frequency: 1,
+              amount: s.amount, due_day: s.day, account_id: target ? target.id : null }
+            : { kind: "expense", name: s.name, category: guessBillCategory(s.name), type: s.variable ? "variable" : "fixed", frequency: 1,
+              amount: s.amount, due_day: s.day, mode: "bill", account_id: target ? target.id : null });
+          // The months from this sender go on the new item
+          for (const r of importRows) if (sameSender(r, s.key)) r.itemId = id;
+          importRecurringAdded.set(`${kind}:${s.key}`, { id, s, kind });
           renderBankImport();
         } }))),
-    // The toast is behind the dialog, so undo sits on the row
     ...added.map(({ id, s }) => el("div", { class: "type-suggest-row" },
       el("span", { class: "name", text: s.name }),
       el("span", { class: "muted", text: `lagt til, den ${s.day}.` }),
@@ -432,7 +460,7 @@ function importIncomeBox() {
           if (Store.history[0]?.changes.some((c) => c.table === "items" && c.id === id)) undoSteps(1);
           else Store.setDeleted(id, true);
           for (const r of importRows) if (r.itemId === id) r.itemId = "";
-          importIncomeAdded.delete(s.key);
+          importRecurringAdded.delete(`${kind}:${s.key}`);
           renderBankImport();
         } }))));
 }
@@ -467,5 +495,5 @@ function initBankImport() {
 
 if (typeof module !== "undefined") {
   module.exports = { parseBankCsv, parseCsvRows, parseBankAmount, parseBankDate, bankPattern, suggestItem, decodeBankFile,
-    statementAccountNumber, isOwnTransfer, recurringIncome };
+    statementAccountNumber, isOwnTransfer, recurringIncome, recurringTransactions, guessBillCategory };
 }
