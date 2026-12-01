@@ -244,6 +244,10 @@ function applyBankImport(choices, opts = {}) {
   Store.batch(`Import fra banken (${choices.filter((c) => c.itemId).length} transaksjoner)`, () => {
     const account = opts.accountId && Store.accounts().find((a) => a.id === opts.accountId);
     if (account && opts.number && !account.number) Store.saveAccount({ ...account, number: opts.number });
+    // New prices on fixed items, from the month the statement shows them
+    for (const { itemId, fromYm, amount } of opts.prices || []) {
+      if (Store.item(itemId)) Store.setPriceChange(itemId, fromYm, amount);
+    }
     for (const id of opts.moves || []) {
       const item = Store.item(id);
       if (item && account) Store.saveItem({ ...item, account_id: account.id });
@@ -280,6 +284,7 @@ function applyBankImport(choices, opts = {}) {
 let importRows = [];
 let importAccount = { number: "", id: "", balance: "" }; // the account the statement is from
 const importMoves = new Map(); // item id -> ticked: bills to move to that account
+const importPriceTicks = new Map(); // item id -> ticked: price changes to save
 const importRecurringAdded = new Map(); // "kind:sender key" -> { id, s, kind }: items added from this import
 
 async function openBankImport(file) {
@@ -301,6 +306,7 @@ async function openBankImport(file) {
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
   importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "", balance: "" };
   importMoves.clear();
+  importPriceTicks.clear();
   importRecurringAdded.clear();
   if (typeof microJustSet !== "undefined") microJustSet = false;
   importRows = txs.map((tx) => {
@@ -341,6 +347,7 @@ function renderBankImport() {
   document.getElementById("importList").replaceChildren(...[
     importAccountPicker(),
     el("div", { id: "importMoves" }),
+    el("div", { id: "importPrices" }),
     importRecurringBox("income"),
     importRecurringBox("expense"),
     micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
@@ -406,6 +413,49 @@ function importMoveSuggestions() {
   return out;
 }
 
+// Fixed items the statement shows at another price: the newest month's sum,
+// from the first month in a row with that sum. [{ item, old, amount, fromYm }]
+function importPriceSuggestions() {
+  if (typeof featureOn !== "function" || !featureOn("autosuggest")) return [];
+  const byItem = new Map();
+  for (const r of importRows) {
+    const item = r.itemId && Store.item(r.itemId);
+    if (!item || item.type !== "fixed" || item.interval_days || item.members) continue;
+    if (!byItem.has(item.id)) byItem.set(item.id, { item, months: new Map() });
+    const m = byItem.get(item.id).months;
+    const ym = r.tx.date.slice(0, 7);
+    m.set(ym, (m.get(ym) || 0) + Math.abs(r.tx.amount));
+  }
+  const out = [];
+  for (const { item, months } of byItem.values()) {
+    const yms = [...months.keys()].sort();
+    const last = yms.at(-1);
+    const amount = months.get(last);
+    const old = amountAt(item, last);
+    if (!old || Math.abs(amount - old) < 1) continue;
+    let from = last;
+    for (let i = yms.length - 2; i >= 0 && months.get(yms[i]) === amount && yms[i] === shiftYm(from, -1); i--) from = yms[i];
+    out.push({ item, old, amount, fromYm: from });
+  }
+  return out;
+}
+
+function renderImportPrices() {
+  const box = document.getElementById("importPrices");
+  if (!box) return;
+  const list = importPriceSuggestions();
+  if (!list.length) { box.replaceChildren(); return; }
+  box.replaceChildren(el("div", { class: "type-suggest" },
+    el("p", { class: "small", text: "Prisen er endret. Oppdatere postene, så stemmer budsjettet framover?" }),
+    ...list.map(({ item, old, amount, fromYm }) => {
+      if (!importPriceTicks.has(item.id)) importPriceTicks.set(item.id, true);
+      return el("label", { class: "type-suggest-row" },
+        el("input", { type: "checkbox", checked: importPriceTicks.get(item.id) || null, onchange: (e) => importPriceTicks.set(item.id, e.target.checked) }),
+        el("span", { class: "name", text: item.name }),
+        el("span", { class: amount > old === (item.kind === "expense") ? "bad" : "good", text: `${kr(old)} → ${kr(amount)} fra ${monthShort(fromYm)}` }));
+    })));
+}
+
 function renderImportMoves() {
   const box = document.getElementById("importMoves");
   if (!box) return;
@@ -467,6 +517,7 @@ function importRecurringBox(kind) {
 
 function updateImportSummary() {
   renderImportMoves();
+  renderImportPrices();
   const n = importRows.filter((r) => r.itemId).length;
   document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
   const balance = importAccount.id && String(importAccount.balance || "").trim();
@@ -484,7 +535,9 @@ function initBankImport() {
   document.getElementById("importApplyBtn").addEventListener("click", () => {
     const moves = importMoveSuggestions().map((it) => it.id).filter((id) => importMoves.get(id));
     const balance = parseAmount(importAccount.balance);
-    const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves,
+    const prices = importPriceSuggestions().filter((p) => importPriceTicks.get(p.item.id))
+      .map((p) => ({ itemId: p.item.id, fromYm: p.fromYm, amount: p.amount }));
+    const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves, prices,
       balance: balance === null || Number.isNaN(balance) ? undefined : balance });
     document.getElementById("importDialog").close();
     const saved = Number.isFinite(balance) && importAccount.id;
