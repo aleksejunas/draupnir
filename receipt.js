@@ -72,6 +72,10 @@ async function prepareReceiptImage(file) {
   return { full, tiles: await Promise.all(tiles.map(blobBase64)) };
 }
 
+// E-mailed and downloaded receipts are often PDFs: Claude reads those as they are
+const isPdf = (file) => !!file && (file.type === "application/pdf" || /\.pdf$/i.test(file.name || ""));
+const isPdfPath = (path) => /\.pdf$/i.test(path || "");
+
 // ---- Asking Claude ----
 
 // Kinds of goods worth seeing on their own: sweets and other treats. A line
@@ -225,7 +229,7 @@ function receiptItems() {
   return [...ranked, ...monthlyExpenseItems().filter((it) => !ids.has(it.id))];
 }
 
-async function readReceipt(tiles) {
+async function readReceipt(tiles, pdf = null) {
   const items = receiptItems();
   const keyOf = new Map(items.map((it, i) => [it.id, `p${i + 1}`]));
   const idOf = new Map(items.map((it, i) => [`p${i + 1}`, it.id]));
@@ -240,7 +244,8 @@ async function readReceipt(tiles) {
       messages: [{
         role: "user",
         content: [
-          ...tiles.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })),
+          ...(pdf ? [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } }]
+            : tiles.map((data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } }))),
           { type: "text", text: "Les denne kvitteringen." },
         ],
       }],
@@ -342,7 +347,16 @@ async function startReceipt(file, queueId = null) {
   openPurchaseDialog(null, { purchase: { source: "receipt", photoUrl, queueId, status: receiptApiKey() ? "reading" : "nokey" } });
   const current = purchase;
   current.photoFile = file;
+  current.isPdf = isPdf(file);
   try {
+    if (current.isPdf) {
+      current.photoBlob = file.type === "application/pdf" ? file : new Blob([file], { type: "application/pdf" });
+      if (!receiptApiKey()) return;
+      current.pdf = await blobBase64(current.photoBlob);
+      current.tiles = [];
+      await readIntoPurchase(current, run);
+      return;
+    }
     const image = await prepareReceiptImage(file);
     current.photoBlob = image.full;
     if (!receiptApiKey()) return;
@@ -362,7 +376,7 @@ async function readIntoPurchase(current, run) {
   current.status = "reading";
   current.error = "";
   if (purchase === current) renderPurchaseDialog();
-  const data = await readReceipt(current.tiles);
+  const data = await readReceipt(current.tiles, current.pdf);
   // The sheet was closed, or another photo was taken, while Claude read
   if (run !== receiptRun || purchase !== current) return;
   const { parts, total, warning } = receiptParts(data);
@@ -427,8 +441,8 @@ function renderReceiptPhoto() {
     nokey: el("span", { class: "receipt-status warn", text: "Kvitteringen ble ikke lest: det mangler en API-nøkkel. Legg den inn under Oppsett → Lese kvitteringer, eller før kjøpet for hånd." }),
   }[p.status] || null;
   box.replaceChildren(
-    el("a", { href: p.photoUrl, target: "_blank", rel: "noopener", class: "receipt-thumb", "aria-label": "Vis bildet" },
-      el("img", { src: p.photoUrl, alt: "Kvittering" })),
+    el("a", { href: p.photoUrl, target: "_blank", rel: "noopener", class: "receipt-thumb", "aria-label": p.isPdf ? "Vis PDF-en" : "Vis bildet" },
+      p.isPdf ? el("span", { class: "receipt-pdf", text: "PDF" }) : el("img", { src: p.photoUrl, alt: "Kvittering" })),
     el("div", { class: "receipt-info" }, status,
       p.status === "error" && p.retry ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Prøv igjen",
         onclick: () => readIntoPurchase(p, receiptRun).catch((e) => {
@@ -514,7 +528,7 @@ function receiptImageMin() {
 function receiptImagePath(p, total) {
   const slug = (p.store || "kjop").toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "o").replace(/å/g, "a")
     .normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "kjop";
-  return `/kvitteringer/${p.date.slice(0, 7)}/${p.date}-${slug}-${total}.jpg`;
+  return `/kvitteringer/${p.date.slice(0, 7)}/${p.date}-${slug}-${total}.${p.isPdf ? "pdf" : "jpg"}`;
 }
 
 // Upload what is waiting. A failure leaves the image in the list for next time
@@ -544,7 +558,8 @@ async function showStoredReceipt(p) {
     const blob = await dropboxDownloadFile(p.image_path);
     if (purchase !== p) return;
     if (lastPhotoUrl) URL.revokeObjectURL(lastPhotoUrl);
-    p.photoUrl = lastPhotoUrl = URL.createObjectURL(blob);
+    p.isPdf = isPdfPath(p.image_path);
+    p.photoUrl = lastPhotoUrl = URL.createObjectURL(p.isPdf ? new Blob([blob], { type: "application/pdf" }) : blob);
     p.status = "stored";
     renderPurchaseDialog(); // the thumbnail opens the full image
   } catch (e) {

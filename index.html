@@ -554,7 +554,7 @@
     </dialog>
 
     <div class="fab-stack" id="fabStack">
-      <button type="button" class="fab fab-small" id="fabGallery" aria-label="Kvittering fra bilder" title="Kvittering fra bilder eller skjermbilde">
+      <button type="button" class="fab fab-small" id="fabGallery" aria-label="Kvittering fra bilder eller PDF" title="Kvittering fra bilder, skjermbilde eller PDF">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></svg>
       </button>
       <button type="button" class="fab fab-small" id="fabManual" aria-label="Nytt kjøp uten kvittering" title="Nytt kjøp uten kvittering">
@@ -564,7 +564,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13.5" r="3.5" /></svg>
       </button>
       <input type="file" id="receiptCamera" accept="image/*" capture="environment" hidden />
-      <input type="file" id="receiptGallery" accept="image/*" hidden />
+      <input type="file" id="receiptGallery" accept="image/*,application/pdf,.pdf" hidden />
     </div>
 
     <dialog id="helpDialog" class="help-dialog">

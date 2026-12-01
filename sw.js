@@ -1,6 +1,6 @@
 importScripts("./receiptqueue.js");
 
-const CACHE_NAME = "draupnir-v64";
+const CACHE_NAME = "draupnir-v65";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -84,7 +84,8 @@ async function shareReceipt(request) {
   try {
     const form = await request.formData();
     for (const file of form.getAll("receipt")) {
-      if (file instanceof Blob && file.type.startsWith("image/")) await ReceiptQueue.add(file, file.name || "");
+      const pdf = file instanceof Blob && (file.type === "application/pdf" || /\.pdf$/i.test(file.name || ""));
+      if (file instanceof Blob && (file.type.startsWith("image/") || pdf)) await ReceiptQueue.add(file, file.name || "");
     }
   } catch (e) {
     console.error("share-receipt", e);

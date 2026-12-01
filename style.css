@@ -671,6 +671,7 @@ input[type="date"] {
 .purchase-dialog { width: min(560px, calc(100vw - 20px)); }
 .purchase-photo { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
 .receipt-thumb { flex: none; width: 56px; height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
+.receipt-thumb .receipt-pdf { display: grid; place-items: center; height: 100%; font-weight: 700; font-size: 13px; color: var(--text-dim); }
 .receipt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .receipt-pick { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 .receipt-min { max-width: 260px; margin-top: 12px; }

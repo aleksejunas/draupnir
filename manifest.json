@@ -28,7 +28,9 @@
         {
           "name": "receipt",
           "accept": [
-            "image/*"
+            "image/*",
+            "application/pdf",
+            ".pdf"
           ]
         }
       ]
