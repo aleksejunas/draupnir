@@ -933,43 +933,46 @@ function payValue() {
   return document.querySelector("#paySeg .active")?.dataset.value || null;
 }
 
-function fillCardSelect(value) {
-  const cards = Store.cards();
-  const sel = document.getElementById("fCard");
+// «Betales fra» / «Kommer inn på»: one select for cards and accounts, valued
+// "card:<id>", "acc:<id>" (acc: alone = the spending account) or "new".
+// A card brings its account; autotrekk/eFaktura is just information.
+function fillPayFrom(kind, item) {
+  const accounts = Store.accounts();
+  const cards = kind === "expense" ? Store.cards() : [];
+  const sel = document.getElementById("fPayFrom");
+  const accountOpts = accounts.length
+    ? accounts.map((a) => el("option", { value: `acc:${a.id}`, text: a.name }))
+    : [el("option", { value: "acc:", text: "Brukskontoen" })];
   sel.replaceChildren(
-    ...(cards.length ? [el("option", { value: "", text: "Velg kort …" })] : []),
-    ...cards.map((c) => el("option", { value: c.id, text: cardLabel(c) })),
-    el("option", { value: "new", text: "+ Nytt kort …" }));
-  sel.value = cards.some((c) => c.id === value) ? value : cards.length ? "" : "new";
-  document.getElementById("fNewCardName").value = "";
-  document.getElementById("fNewCardBank").value = "";
+    ...(kind === "expense" ? [el("optgroup", { label: "Kort" },
+      ...cards.map((c) => el("option", { value: `card:${c.id}`, text: cardLabel(c) })),
+      el("option", { value: "new", text: "+ Nytt kort …" }))] : []),
+    el("optgroup", { label: "Konto" }, el("option", { value: "acc:", text: accounts.length ? "Ikke valgt (brukskontoen)" : "Brukskontoen" }),
+      ...(accounts.length ? accountOpts : [])));
+  const value = item?.card_id && cards.some((c) => c.id === item.card_id) ? `card:${item.card_id}`
+    : item?.account_id && accounts.some((a) => a.id === item.account_id) ? `acc:${item.account_id}` : "acc:";
+  sel.value = value;
+  const newAcc = document.getElementById("fNewCardAccount");
+  newAcc.replaceChildren(...cardAccountOptions(accounts));
+  newAcc.value = accounts.length ? defaultPurchaseAccount() : "";
+  newAcc.hidden = !accounts.length;
+  for (const id of ["fNewCardName", "fNewCardBank", "fNewCardLast4"]) document.getElementById(id).value = "";
 }
 
-// Which of «Betales med», card and account show, and what the account means
 function updatePayFields() {
   const expense = segValue("kindSeg") === "expense";
-  const method = expense ? payValue() : null;
+  const from = document.getElementById("fPayFrom").value;
   const accounts = Store.accounts();
-  const card = document.getElementById("fCard").value;
-  document.getElementById("payField").hidden = !expense;
-  document.getElementById("cardField").hidden = method !== "kort";
-  document.getElementById("newCardRow").hidden = method !== "kort" || card !== "new";
-  document.getElementById("accountField").hidden = accounts.length === 0 && !method;
-  document.getElementById("fAccount").hidden = accounts.length === 0;
-  document.getElementById("accountLabel").textContent = !expense ? "Kommer inn på konto"
-    : method === "kort" ? "Kortet trekker fra konto" : method === "efaktura" ? "Betales fra konto" : "Trekkes fra konto";
+  document.getElementById("accountLabel").textContent = expense ? "Betales fra" : "Kommer inn på";
+  document.getElementById("newCardRow").hidden = from !== "new";
+  // Autotrekk/eFaktura only says how a bill reaches the account; a card is a card
+  document.getElementById("payField").hidden = !expense || from === "new" || from.startsWith("card:");
+  document.getElementById("accountField").hidden = !expense && accounts.length === 0;
   const hint = document.getElementById("accountHint");
-  hint.textContent = accounts.length === 0
-    ? "Alt går fra brukskontoen. Legg til flere kontoer under Oppsett → Kontoer."
-    : method === "kort" && card && card !== "new" ? "Gjelder alle poster som betales med dette kortet." : "";
+  const card = from.startsWith("card:") && Store.cards().find((c) => `card:${c.id}` === from);
+  hint.textContent = card ? `Kortet trekker fra ${accountNameOf(card.account_id)}. Endres under Oppsett → Kontoer → Bankkort.`
+    : accounts.length === 0 && !Store.cards().length ? "Alt går fra brukskontoen. Legg til kontoer og kort under Oppsett → Kontoer." : "";
   hint.hidden = !hint.textContent;
-}
-
-function fillAccountSelect(kind, value) {
-  const accounts = Store.accounts();
-  const sel = document.getElementById("fAccount");
-  sel.replaceChildren(...accountOptions(accounts));
-  sel.value = accounts.some((a) => a.id === value) ? value : "";
 }
 
 // ---- Transfers and money set aside for big bills ----
@@ -1964,9 +1967,8 @@ function openItemDialog(item, defaults = {}) {
     : v.interval_days ? `d${v.interval_days}` : String(v.frequency || 1);
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
-  fillAccountSelect(v.kind, v.account_id || "");
-  setSeg("paySeg", v.pay_method || "");
-  fillCardSelect(v.card_id || "");
+  fillPayFrom(v.kind || "expense", v);
+  setSeg("paySeg", v.pay_method === "kort" ? "" : v.pay_method || "");
   fillBankOptions();
   document.getElementById("fReview").checked = item ? !!item.review : isSubscriptionCategory(v.category);
   reviewTouched = false;
@@ -1994,7 +1996,13 @@ function initDialog() {
     document.getElementById(seg).addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
+      const was = segValue(seg);
       setSeg(seg, b.dataset.value);
+      // Income has no cards: rebuild «Betales fra» / «Kommer inn på», keeping an account
+      if (seg === "kindSeg" && was !== b.dataset.value) {
+        const from = document.getElementById("fPayFrom").value;
+        fillPayFrom(b.dataset.value, { account_id: from.startsWith("acc:") ? from.slice(4) : null });
+      }
       updateDialogHints();
     });
   }
@@ -2004,11 +2012,8 @@ function initDialog() {
     if (!b) return;
     setSeg("paySeg", b.classList.contains("active") ? "" : b.dataset.value);
     updatePayFields();
-    if (payValue() === "kort" && document.getElementById("fCard").value === "new") document.getElementById("fNewCardName").focus();
   });
-  document.getElementById("fCard").addEventListener("change", (e) => {
-    const card = Store.cards().find((c) => c.id === e.target.value);
-    if (card) document.getElementById("fAccount").value = card.account_id || "";
+  document.getElementById("fPayFrom").addEventListener("change", (e) => {
     updatePayFields();
     if (e.target.value === "new") document.getElementById("fNewCardName").focus();
   });
@@ -2043,24 +2048,29 @@ function initDialog() {
     }
     const existing = editingId ? Store.item(editingId) : null;
     const kind = segValue("kindSeg");
-    const pay = kind === "expense" ? payValue() : null;
-    let accountId = document.getElementById("fAccount").value || null;
+    const from = document.getElementById("fPayFrom").value;
+    let pay = kind === "expense" ? payValue() : null;
+    let accountId = from.startsWith("acc:") ? from.slice(4) || null : null;
     let cardId = null;
-    let card = null; // a card to create, or whose account changed
-    if (pay === "kort") {
-      const chosen = document.getElementById("fCard").value;
-      if (chosen === "new") {
-        const cardName = document.getElementById("fNewCardName").value.trim();
-        if (cardName) {
-          card = { id: crypto.randomUUID(), name: cardName, bank: document.getElementById("fNewCardBank").value,
-            account_id: accountId, sort: Store.cards().length, isNew: true };
-          cardId = card.id;
-        }
-      } else if (chosen) {
-        cardId = chosen;
-        const c = Store.cards().find((x) => x.id === chosen);
-        if (c && (c.account_id || null) !== accountId) card = { ...c, account_id: accountId };
+    let card = null; // a card to create along with the item
+    if (kind === "expense" && from.startsWith("card:")) {
+      const c = Store.cards().find((x) => `card:${x.id}` === from);
+      cardId = c?.id || null;
+      accountId = c?.account_id || null;
+      pay = "kort";
+    } else if (kind === "expense" && from === "new") {
+      const cardName = document.getElementById("fNewCardName").value.trim();
+      const last4 = document.getElementById("fNewCardLast4").value.replace(/\D/g, "");
+      if (!cardName || (last4 && last4.length !== 4)) {
+        e.preventDefault();
+        document.getElementById(cardName ? "fNewCardLast4" : "fNewCardName").focus();
+        return;
       }
+      card = { id: crypto.randomUUID(), name: cardName, bank: document.getElementById("fNewCardBank").value, last4: last4 || null,
+        account_id: document.getElementById("fNewCardAccount").value || null, sort: Store.cards().length, isNew: true };
+      cardId = card.id;
+      accountId = card.account_id;
+      pay = "kort";
     }
     const save = () => Store.saveItem({
       id: editingId,
@@ -2087,9 +2097,8 @@ function initDialog() {
     if (card) {
       // The card and the item as one undo step
       Store.batch(`${editingId ? "Endret" : "Ny post"} «${name}»`, () => {
-        if (card.isNew) Store.saveCard(card);
+        Store.saveCard(card);
         save();
-        if (!card.isNew) Store.saveCard(card);
       });
     } else {
       save();
