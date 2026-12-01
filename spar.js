@@ -103,7 +103,12 @@ function renderSuggestions() {
     const s = suggestionFor(a);
     const name = many ? el("div", { class: "suggest-account", text: a.name }) : null;
     const toBalance = (text) => el("button", { type: "button", class: "btn-ghost small-btn", text,
-      onclick: () => { setTab("overview"); const i = document.getElementById(`balance-${a.id || "default"}`); i?.scrollIntoView({ block: "center" }); i?.focus(); } });
+      onclick: () => {
+        paydayAccountsOpen.add(a.id);
+        setTab("overview");
+        const i = document.getElementById(`balance-${a.id || "default"}`);
+        i?.scrollIntoView({ block: "center" }); i?.focus();
+      } });
     if (s.state === "nobalance" || s.state === "stale") {
       return el("div", { class: "suggest" }, name,
         el("p", { class: "muted", text: s.state === "stale"

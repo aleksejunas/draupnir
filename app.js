@@ -735,55 +735,80 @@ function paydayFigures(account) {
 
 const paydayOpen = new Set(); // accounts whose bill list is unfolded
 
+// What belongs to one spending account: the figure, its balance field and
+// the bills before payday
+function paydayContent(a, f, compact = false) {
+  const key = `balance:${a.id}`;
+  const input = el("input", {
+    type: "text", inputmode: "numeric", class: "amount-input", id: `balance-${a.id || "default"}`,
+    value: f.balance ? String(f.balance.amount) : "", placeholder: "Saldo",
+    "data-focus-key": key, "aria-label": `Saldo på ${a.name}`,
+    onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+    onchange: (e) => {
+      const amount = parseAmount(e.target.value);
+      if (Number.isNaN(amount)) { e.target.classList.add("invalid"); return; }
+      Store.setSetting(key, amount === null ? null : { amount, date: isoDate(new Date()), at: Date.now() }, `Saldo på ${a.name}`);
+      paydayAccountsOpen.add(a.id); // stays open with its new figure
+      rerenderKeepingFocus();
+    },
+  });
+  const age = f.balance ? daysBetween(f.balance.date, f.today) : null;
+  const ageText = age === null ? "Skriv inn det som står på kontoen nå."
+    : age === 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går" : `Oppdatert for ${age} dager siden – trekk etter det er regnet med`;
+  const nextText = f.next
+    ? `neste utbetaling: ${f.next.it.name} ${shortDate(f.next.date)}`
+    : "ingen utbetaling registrert de neste to månedene";
+  const big = f.left === null
+    ? el("div", { class: "payday-sub", text: `Regninger før det: ${kr(f.billSum)} · ${nextText}` })
+    : el("div", {},
+      // In the shared card the row's summary already shows the figure
+      compact ? null : el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: kr(f.left) }),
+      el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
+  const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
+  const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}${f.micro ? ` · mikrospar −${kr(f.micro)}` : ""}` }) : null;
+  return [big,
+    el("div", { class: "balance-row", "data-nav": `balance:${a.id}` },
+      el("label", { for: input.id, text: `Saldo på ${a.name}` }), input,
+      el("span", { class: "muted", text: ageText })),
+    spentLine,
+    rows.length ? el("details", { class: "payday-bills", open: paydayOpen.has(a.id) || null,
+      ontoggle: (e) => { if (e.target.open) paydayOpen.add(a.id); else paydayOpen.delete(a.id); } },
+      el("summary", { class: "price-head", "data-nav": `bills:${a.id}` },
+        el("span", { text: `${f.bills.length} regninger før neste utbetaling` }), el("strong", { text: `−${kr(f.billSum)}` })),
+      ...rows.map((p) => el("div", { class: `payday-bill${p.in ? " is-in" : ""}` },
+        el("span", { class: "due-day", text: `${Number(p.date.slice(8))}.` }),
+        el("span", { class: "name", text: p.in ? `${p.it.name} (kommet inn)` : p.it.name }),
+        el("span", { class: "amt", text: `${p.estimate ? "≈ " : ""}${p.in ? "+" : "−"}${kr(p.amount)}` }))))
+      : el("p", { class: "muted small", text: "Ingen regninger fra denne kontoen før neste utbetaling." })];
+}
+
+const paydayAccountsOpen = new Set(); // spending accounts unfolded in the shared card
+
+// One card. With several spending accounts: the total on top and each
+// account as a row that unfolds to its balance and bills.
 function renderPayday() {
   const box = document.getElementById("paydayCards");
   const accounts = spendingAccounts().filter(accountVisible);
-  const many = accounts.length > 1;
-  box.replaceChildren(...accounts.map((a) => {
-    const f = paydayFigures(a);
-    const key = `balance:${a.id}`;
-    const input = el("input", {
-      type: "text", inputmode: "numeric", class: "amount-input", id: `balance-${a.id || "default"}`,
-      value: f.balance ? String(f.balance.amount) : "", placeholder: "Saldo",
-      "data-focus-key": key, "aria-label": `Saldo på ${a.name}`,
-      onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
-      onchange: (e) => {
-        const amount = parseAmount(e.target.value);
-        if (Number.isNaN(amount)) { e.target.classList.add("invalid"); return; }
-        Store.setSetting(key, amount === null ? null : { amount, date: isoDate(new Date()), at: Date.now() }, `Saldo på ${a.name}`);
-        rerenderKeepingFocus();
-      },
-    });
-    const age = f.balance ? daysBetween(f.balance.date, f.today) : null;
-    const ageText = age === null ? "Skriv inn det som står på kontoen nå."
-      : age === 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går" : `Oppdatert for ${age} dager siden – trekk etter det er regnet med`;
-    const nextText = f.next
-      ? `neste utbetaling: ${f.next.it.name} ${shortDate(f.next.date)}`
-      : "ingen utbetaling registrert de neste to månedene";
-    const head = el("h2", {}, el("span", { text: "Igjen til neste utbetaling" }),
-      many ? el("span", { class: "account-name", text: a.name }) : null);
-    const big = f.left === null
-      ? el("div", { class: "payday-sub", text: `Regninger før det: ${kr(f.billSum)} · ${nextText}` })
-      : el("div", {},
-        el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: kr(f.left) }),
-        el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
-    const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
-    const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}${f.micro ? ` · mikrospar −${kr(f.micro)}` : ""}` }) : null;
-    return el("div", { class: "card payday-card" }, head, big,
-      el("div", { class: "balance-row", "data-nav": `balance:${a.id}` },
-        el("label", { for: input.id, text: `Saldo på ${a.name}` }), input,
-        el("span", { class: "muted", text: ageText })),
-      spentLine,
-      rows.length ? el("details", { class: "payday-bills", open: paydayOpen.has(a.id) || null,
-        ontoggle: (e) => { if (e.target.open) paydayOpen.add(a.id); else paydayOpen.delete(a.id); } },
-        el("summary", { class: "price-head", "data-nav": `bills:${a.id}` },
-          el("span", { text: `${f.bills.length} regninger før neste utbetaling` }), el("strong", { text: `−${kr(f.billSum)}` })),
-        ...rows.map((p) => el("div", { class: `payday-bill${p.in ? " is-in" : ""}` },
-          el("span", { class: "due-day", text: `${Number(p.date.slice(8))}.` }),
-          el("span", { class: "name", text: p.in ? `${p.it.name} (kommet inn)` : p.it.name }),
-          el("span", { class: "amt", text: `${p.estimate ? "≈ " : ""}${p.in ? "+" : "−"}${kr(p.amount)}` }))))
-        : el("p", { class: "muted small", text: "Ingen regninger fra denne kontoen før neste utbetaling." }));
-  }));
+  if (!accounts.length) { box.replaceChildren(); return; }
+  const head = el("h2", {}, el("span", { text: "Igjen til neste utbetaling" }));
+  if (accounts.length === 1) {
+    box.replaceChildren(el("div", { class: "card payday-card" }, head, ...paydayContent(accounts[0], paydayFigures(accounts[0])).filter(Boolean)));
+    return;
+  }
+  const figures = accounts.map((a) => ({ a, f: paydayFigures(a) }));
+  const known = figures.filter((x) => x.f.left !== null);
+  const total = known.reduce((n, x) => n + x.f.left, 0);
+  const missing = figures.length - known.length;
+  box.replaceChildren(el("div", { class: "card payday-card" }, head,
+    known.length ? el("div", { class: `payday-big ${total >= 0 ? "good" : "bad"}`, text: kr(total) }) : null,
+    el("div", { class: "payday-sub", text: [`${accounts.length} brukskontoer`, missing ? `saldo mangler på ${missing}` : ""].filter(Boolean).join(" · ") }),
+    ...figures.map(({ a, f }) => el("details", { class: "payday-account", open: paydayAccountsOpen.has(a.id) || f.left === null || null,
+      ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add(a.id); else paydayAccountsOpen.delete(a.id); } },
+      el("summary", { "data-nav": `payday:${a.id}` },
+        el("span", { class: "name", text: a.name }),
+        el("span", { class: "muted small", text: f.next ? `til ${shortDate(f.next.date)}` : "" }),
+        el("strong", { class: f.left === null ? "muted" : f.left >= 0 ? "good" : "bad", text: f.left === null ? "skriv inn saldo" : kr(f.left) })),
+      ...paydayContent(a, f, true).filter(Boolean)))));
 }
 
 // ---- Account numbers ----
@@ -1421,6 +1446,8 @@ function renderSoon() {
       }
       if (r.account) {
         const input = document.getElementById(`balance-${r.account.id || "default"}`);
+        const row = input?.closest("details");
+        if (row) { row.open = true; paydayAccountsOpen.add(r.account.id); }
         input?.scrollIntoView({ block: "center" });
         input?.focus();
         input?.select();
@@ -2374,6 +2401,37 @@ function applyTheme(theme) {
   }
 }
 
+// ---- Folding the cards lower on Oversikt ----
+// The heading is the button (its text may change, e.g. «Året 2026»). Less
+// used cards start folded; the choice is kept per device ("*": all open).
+
+const OVERVIEW_FOLD_KEY = "draupnir-overview-open";
+const OVERVIEW_FOLDED_BY_DEFAULT = new Set(["year", "due", "price", "peopleCard"]);
+
+function initOverviewFold() {
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(OVERVIEW_FOLD_KEY)) || {}; } catch { /* defaults */ }
+  for (const card of document.querySelectorAll(".overview-grid > .card")) {
+    const h2 = card.querySelector(":scope > h2");
+    if (!h2) continue;
+    const key = card.id || [...card.classList].find((c) => c.endsWith("-card"))?.replace(/-card$/, "") || h2.textContent.trim();
+    card.dataset.fold = key;
+    card.classList.add("foldable");
+    h2.tabIndex = 0;
+    h2.setAttribute("role", "button");
+    const set = (open, save) => {
+      card.classList.toggle("folded", !open);
+      h2.setAttribute("aria-expanded", String(open));
+      if (!save) return;
+      state[key] = open;
+      try { localStorage.setItem(OVERVIEW_FOLD_KEY, JSON.stringify(state)); } catch { /* this session only */ }
+    };
+    set(state["*"] ?? state[key] ?? !OVERVIEW_FOLDED_BY_DEFAULT.has(key), false);
+    h2.addEventListener("click", () => set(card.classList.contains("folded"), true));
+    h2.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); h2.click(); } });
+  }
+}
+
 // ---- Folding the cards in Oppsett ----
 // Folded by default, they take a lot of room. Which are open is kept per
 // device ("*" = all). A card opens by itself when something in it is focused.
@@ -2516,6 +2574,7 @@ async function main() {
   initReceipts();
   initTheme();
   initSettingsFold();
+  initOverviewFold();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);

@@ -32,7 +32,8 @@ const Vim = {
   // ---- Selection ----
 
   rows() {
-    return [...document.querySelectorAll(`#view-${currentTab} [data-nav]`)];
+    // Rows in folded cards and closed sections are not on screen: skip them
+    return [...document.querySelectorAll(`#view-${currentTab} [data-nav]`)].filter((n) => n.getClientRects().length);
   },
 
   current() {

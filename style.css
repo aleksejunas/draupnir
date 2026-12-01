@@ -844,3 +844,19 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .card-row { min-width: 0; }
 .card-row .account-number-row > .muted { flex: none; white-space: nowrap; }
 #addCardForm #newCardLast4 { flex: 0 1 140px; min-width: 110px; }
+.payday-account { border-top: 1px solid var(--border); padding: 8px 0; }
+.payday-account > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
+.payday-account > summary::-webkit-details-marker { display: none; }
+.payday-account > summary .name { flex: 1; font-weight: 650; }
+.payday-account > summary strong { font-size: 17px; }
+.payday-account > summary strong.good { color: var(--good); }
+.payday-account > summary strong.bad { color: var(--bad); }
+.payday-account[open] > summary { margin-bottom: 8px; }
+.payday-account .payday-big { font-size: 26px; }
+/* Folding cards on Oversikt */
+.card.foldable > h2 { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+.card.foldable > h2::before { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 3px 2px; border-right: 2.5px solid var(--text-dim); border-bottom: 2.5px solid var(--text-dim); transform: rotate(45deg); transition: transform 0.15s; }
+.card.foldable.folded > h2::before { transform: rotate(-45deg); margin-bottom: 0; }
+.card.foldable.folded > :not(h2) { display: none; }
+.card.foldable.folded > h2 { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .card.foldable > h2::before { transition: none; } }
