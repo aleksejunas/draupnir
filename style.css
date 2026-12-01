@@ -869,6 +869,9 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .type-suggest > p { margin: 0 0 6px; }
 .type-suggest-row { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 14px; }
 .type-suggest-row .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-income .type-suggest-row { flex-wrap: wrap; row-gap: 2px; }
+.import-income .type-suggest-row .name { flex-basis: 100%; white-space: normal; }
+.import-income .type-suggest-row button { margin-left: auto; white-space: nowrap; }
 .type-suggest-actions { display: flex; gap: 8px; margin-top: 6px; }
 .payday-idle { border-top: 1px solid var(--border); padding: 8px 0 0; }
 .payday-idle > summary { cursor: pointer; color: var(--text-dim); font-size: 14px; font-weight: 600; padding: 2px 0 6px; }
