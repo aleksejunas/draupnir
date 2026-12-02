@@ -892,3 +892,8 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .cover-row { margin: 6px 0 8px; }
 .cover-row .cover-line { width: 100%; font-size: 13px; }
 .cover-row .cover-line .small-btn { margin-left: 4px; }
+.import-unusual .type-suggest-row { flex-wrap: wrap; row-gap: 2px; }
+.import-unusual .type-suggest-row .name { flex-basis: 100%; white-space: normal; }
+.import-unusual .type-suggest-row > span:not(.name) { flex: 1; font-size: 13px; }
+.import-unusual .type-suggest-row button { white-space: nowrap; }
+.unusual-badge { margin-top: 3px; }

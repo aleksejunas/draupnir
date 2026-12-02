@@ -1907,6 +1907,31 @@ function renderCategoryBars(items, acts, started) {
   }));
 }
 
+// ---- Unusual amounts ----
+// A bill far above its usual amount is worth a look: a wrong invoice, a
+// price hike or a double charge.
+
+// The usual amount per item: the median of the last three months entered
+// before `ym`, else the budget
+function usualAmounts(ym) {
+  const prev = [1, 2, 3].map((n) => Store.actualsFor(shiftYm(ym, -n)));
+  return (it) => {
+    const vals = prev.map((a) => a.get(it.id)).filter((v) => v !== undefined && v !== null && v > 0).sort((a, b) => a - b);
+    return vals.length ? vals[Math.floor(vals.length / 2)] : monthly(it, ym);
+  };
+}
+
+function isUnusual(it, amount, usual) {
+  if (it.kind !== "expense" || itemMode(it) !== "bill" || it.interval_days || !(usual > 0)) return false;
+  return amount >= usual * 1.5 && amount - usual >= 300;
+}
+
+function unusualBadge(it, amount, usual) {
+  if (typeof featureOn === "function" && !featureOn("unusual")) return null;
+  if (amount === undefined || amount === null || !isUnusual(it, amount, usual)) return null;
+  return el("div", { class: "price-badge bad unusual-badge", text: `Uvanlig høyt – vanligvis ca. ${kr(usual)}` });
+}
+
 // ---- Month ----
 
 // Save a month's amount, or one payment's when `day` is given
@@ -1939,6 +1964,7 @@ function renderMonth() {
   }
   const acts = Store.actualsFor(viewYm);
   const started = monthStarted(viewYm);
+  const usual = usualAmounts(viewYm);
 
   const row = (it) => {
     if (it.synthetic) {
@@ -1958,7 +1984,8 @@ function renderMonth() {
     },
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: it.name }),
-        el("div", { class: "row-meta", text: [`budsjett ${kr(monthly(it, viewYm))}`, it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") })),
+        el("div", { class: "row-meta", text: [`budsjett ${kr(monthly(it, viewYm))}`, it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") }),
+        has ? unusualBadge(it, acts.get(it.id), usual(it)) : null),
       privateTag(it),
       personTag(it),
       el("input", {

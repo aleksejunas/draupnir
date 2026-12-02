@@ -418,7 +418,7 @@ function renderBankImport() {
     ...items.filter((it) => it.kind === kind).map((it) => el("option", { value: it.id, text: `${it.name} (${it.category || NO_CATEGORY})` }))];
   const row = (r) => {
     const sel = el("select", { "aria-label": `Post for ${r.tx.text}`,
-      onchange: (e) => { r.itemId = e.target.value; r.ai = false; updateImportSummary(); } },
+      onchange: (e) => { r.itemId = e.target.value; r.ai = false; r.dupIgnored = false; updateImportSummary(); } },
     ...options(r.tx.amount > 0 ? "income" : "expense"));
     sel.value = r.itemId;
     // Claude's idea for a new item, made with one tap (all rows with it get it)
@@ -453,6 +453,7 @@ function renderBankImport() {
     el("div", { id: "importMoves" }),
     el("div", { id: "importPrices" }),
     el("div", { id: "importMissing" }),
+    el("div", { id: "importUnusual" }),
     importRecurringBox("income"),
     importRecurringBox("expense"),
     micro.length && typeof microImportNote === "function" ? microImportNote(micro) : null,
@@ -524,6 +525,7 @@ function importMoveSuggestions() {
 function importPriceSuggestions() {
   if (typeof featureOn !== "function" || !featureOn("autosuggest")) return [];
   const byItem = new Map();
+  const counts = new Map();
   for (const r of importRows) {
     const item = r.itemId && Store.item(r.itemId);
     if (!item || item.type !== "fixed" || item.interval_days || item.members) continue;
@@ -531,10 +533,13 @@ function importPriceSuggestions() {
     const m = byItem.get(item.id).months;
     const ym = r.tx.date.slice(0, 7);
     m.set(ym, (m.get(ym) || 0) + Math.abs(r.tx.amount));
+    counts.set(`${item.id}|${ym}`, (counts.get(`${item.id}|${ym}`) || 0) + 1);
   }
   const out = [];
   for (const { item, months } of byItem.values()) {
     const yms = [...months.keys()].sort();
+    // Two charges in the last month look like a double charge, not a new price
+    if (counts.get(`${item.id}|${yms.at(-1)}`) > 1) continue;
     const last = yms.at(-1);
     const amount = months.get(last);
     const old = amountAt(item, last);
@@ -591,6 +596,61 @@ function renderImportMissing() {
     ...list.map((p) => el("div", { class: "type-suggest-row" },
       el("span", { class: "name", text: p.it.name }),
       el("span", { class: "muted", text: `${shortDate(p.date)} · ${kr(p.amount)}` })))));
+}
+
+// Worth a look before importing: the same charge twice within a few days,
+// and bills far above their usual amount
+function importUnusual() {
+  if (typeof featureOn !== "function" || !featureOn("unusual")) return { dups: [], high: [] };
+  const rows = importRows.filter((r) => r.tx.amount < 0 && !r.micro && !r.internal && !r.logged)
+    .sort((a, b) => a.tx.date.localeCompare(b.tx.date));
+  const dups = [];
+  const seen = new Map();
+  for (const r of rows) {
+    if (r.dupIgnored) { dups.push({ second: r, ignored: true }); continue; }
+    const item = r.itemId && Store.item(r.itemId);
+    // Two coffees the same day is normal; two of a bill (or a big amount) is not
+    if (item ? itemMode(item) !== "bill" : -r.tx.amount < 500) continue;
+    const key = `${bankPattern(r.tx.text)}|${r.tx.amount}`;
+    const prev = seen.get(key);
+    if (prev && daysBetween(prev.tx.date, r.tx.date) <= 3) dups.push({ first: prev, second: r });
+    else seen.set(key, r);
+  }
+  const sums = new Map();
+  for (const r of rows.filter((x) => x.itemId)) {
+    const key = `${r.itemId}|${r.tx.date.slice(0, 7)}`;
+    if (!sums.has(key)) sums.set(key, { item: Store.item(r.itemId), ym: r.tx.date.slice(0, 7), amount: 0 });
+    sums.get(key).amount -= r.tx.amount;
+  }
+  const usual = new Map();
+  const high = [...sums.values()].filter((x) => x.item).map((x) => {
+    if (!usual.has(x.ym)) usual.set(x.ym, usualAmounts(x.ym));
+    return { ...x, usual: usual.get(x.ym)(x.item) };
+  }).filter((x) => isUnusual(x.item, Math.round(x.amount), x.usual));
+  return { dups, high };
+}
+
+function renderImportUnusual() {
+  const box = document.getElementById("importUnusual");
+  if (!box) return;
+  const { dups, high } = importUnusual();
+  if (!dups.length && !high.length) { box.replaceChildren(); return; }
+  const day = (r) => `${Number(r.tx.date.slice(8))}.${Number(r.tx.date.slice(5, 7))}.`;
+  box.replaceChildren(el("div", { class: "type-suggest import-unusual" },
+    el("p", { class: "small", text: "Verdt å sjekke – feil faktura eller dobbelttrekk?" }),
+    ...high.map((x) => el("div", { class: "type-suggest-row" },
+      el("span", { class: "name", text: x.item.name }),
+      el("span", { class: "bad-text", text: `${kr(x.amount)} i ${monthShort(x.ym)} – vanligvis ca. ${kr(x.usual)}` }))),
+    ...dups.map((d) => el("div", { class: "type-suggest-row" },
+      el("span", { class: "name", text: d.second.tx.text }),
+      d.ignored
+        ? el("span", { class: "muted", text: `${day(d.second)} ignoreres` })
+        : el("span", { class: "bad-text", text: `${kr(-d.second.tx.amount)} trukket to ganger (${day(d.first)} og ${day(d.second)})` }),
+      d.ignored
+        ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Angre",
+          onclick: () => { d.second.dupIgnored = false; d.second.itemId = d.second.dupItemId || ""; renderBankImport(); } })
+        : d.second.itemId ? el("button", { type: "button", class: "btn-ghost small-btn", text: "Ignorer det ene",
+          onclick: () => { d.second.dupIgnored = true; d.second.dupItemId = d.second.itemId; d.second.itemId = ""; renderBankImport(); } }) : null))));
 }
 
 function renderImportMoves() {
@@ -656,6 +716,7 @@ function updateImportSummary() {
   renderImportMoves();
   renderImportPrices();
   renderImportMissing();
+  renderImportUnusual();
   const n = importRows.filter((r) => r.itemId).length;
   document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
   const balance = importAccount.id && String(importAccount.balance || "").trim();

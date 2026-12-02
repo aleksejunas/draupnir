@@ -1,6 +1,6 @@
 importScripts("./receiptqueue.js");
 
-const CACHE_NAME = "draupnir-v72";
+const CACHE_NAME = "draupnir-v73";
 const APP_SHELL = [
   "./",
   "./index.html",
