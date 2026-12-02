@@ -897,3 +897,9 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .import-unusual .type-suggest-row > span:not(.name) { flex: 1; font-size: 13px; }
 .import-unusual .type-suggest-row button { white-space: nowrap; }
 .unusual-badge { margin-top: 3px; }
+.close-summary { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); margin-bottom: 10px; }
+.close-result { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+.close-result strong { font-size: 20px; }
+.close-summary > p { margin: 2px 0 6px; }
+.close-diff { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 2px 0; }
+.close-diff .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

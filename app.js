@@ -1695,7 +1695,10 @@ function reminders() {
     out.push({ kind: "once", it: p.it, text: `${p.it.name} ${p.it.kind === "income" ? "kommer" : "trekkes"} ${relDay(p.date, today)}`, amount: kr(p.amount) });
   }
   if (monthCloseDue()) {
-    out.push({ kind: "close", close: true, text: `Avslutt ${MONTH_NAMES[Number(closeYm().slice(5)) - 1]} – fem minutter` });
+    const m = monthSummary(closeYm());
+    const name = MONTH_NAMES[Number(closeYm().slice(5)) - 1];
+    out.push({ kind: "close", close: true, text: `Avslutt ${name} – fem minutter`,
+      meta: `${name[0].toUpperCase()}${name.slice(1)} endte på ${m.result >= 0 ? "+" : "−"}${kr(Math.abs(m.result))}${m.over.length ? ` · over budsjett: ${m.over.map((x) => x.it.name).join(", ")}` : ""}` });
   }
   if (receiptQueueCount) {
     out.push({ kind: "receipt", receipt: true,

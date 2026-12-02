@@ -822,6 +822,41 @@ function awardOldBudgets() {
 
 let closeSplit = 80; // % of the surplus to savings
 
+// How the month went: the result against the budget and the items that
+// stood out (at least 100 kr off)
+function monthSummary(ym) {
+  const items = monthItems(ym);
+  const acts = Store.actualsFor(ym);
+  const t = totals(items, acts, ym);
+  const diffs = items.filter((it) => it.kind === "expense" && !it.synthetic).map((it) => {
+    const actual = actualOf(it, acts, ym);
+    return actual === null ? null : { it, actual, budget: monthly(it, ym), diff: actual - monthly(it, ym) };
+  }).filter(Boolean);
+  return {
+    t, result: t.incomeActual - t.expenseActual, budget: t.incomeBudget - t.expenseBudget,
+    over: diffs.filter((x) => x.diff >= 100).sort((a, b) => b.diff - a.diff).slice(0, 3),
+    under: diffs.filter((x) => x.diff <= -100).sort((a, b) => a.diff - b.diff).slice(0, 2),
+  };
+}
+
+function monthSummaryBox(ym) {
+  const m = monthSummary(ym);
+  const name = MONTH_NAMES[Number(ym.slice(5)) - 1];
+  const vs = m.result - m.budget;
+  return el("div", { class: "close-summary" },
+    el("div", { class: "close-result" },
+      el("span", { text: `Slik gikk ${name}` }),
+      el("strong", { class: m.result >= 0 ? "good-text" : "bad-text", text: `${m.result >= 0 ? "+" : "−"}${kr(Math.abs(m.result))}` })),
+    el("p", { class: "muted small", text: `Inn ${kr(m.t.incomeActual)} · ut ${kr(m.t.expenseActual)} · ${Math.abs(vs) < 100 ? "som budsjettert"
+      : `${kr(Math.abs(vs))} ${vs > 0 ? "bedre" : "dårligere"} enn budsjettet`}` }),
+    ...m.over.map((x) => el("div", { class: "close-diff" },
+      el("span", { class: "name", text: x.it.name }),
+      el("span", { class: "bad-text", text: `+${kr(x.diff)} over` }))),
+    ...m.under.map((x) => el("div", { class: "close-diff" },
+      el("span", { class: "name", text: x.it.name }),
+      el("span", { class: "good-text", text: `${kr(-x.diff)} under` }))));
+}
+
 function renderMonthClose() {
   const card = document.getElementById("closeCard");
   card.hidden = !monthCloseDue();
@@ -856,6 +891,7 @@ function renderMonthClose() {
     goals.length ? el("div", { class: "field" }, el("label", { for: "closeGoal", text: "Spar på" }), goalSel) : null)
     : el("p", { class: "muted small", text: s.kept.length ? `Du holdt budsjettet på ${s.kept.map((it) => it.name).join(", ")}.` : "Ingen ubrukt budsjett å fordele denne gangen – det er helt greit." });
   document.getElementById("closeBox").replaceChildren(
+    monthSummaryBox(ym),
     el("p", { class: "muted small", text: "Fem minutter, så er måneden lagt bak deg. Du kan fullføre selv om ikke alt er krysset av." }),
     el("ul", { class: "close-steps" }, ...steps.map(([text, done, hint, key]) => el("li", { class: done ? "done" : "" },
       key ? el("label", {}, el("input", { type: "checkbox", checked: done || null, onchange: tick(key) }), el("span", { text }))
