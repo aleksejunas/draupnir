@@ -905,3 +905,16 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .close-diff .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-row .goal-pace { grid-column: 1 / -1; justify-self: start; }
 .soon-row.is-import .soon-dot { background: var(--teal); }
+.items-view-seg { margin: 10px 0 12px; }
+.simple-total .simple-big { font-size: 26px; font-weight: 800; margin: 2px 0; }
+.simple-list { padding: 6px 8px; }
+.simple-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; background: none; color: inherit;
+  padding: 8px 6px; border-radius: 6px; border-bottom: 1px solid var(--border); }
+.simple-row:last-of-type { border-bottom: none; }
+button.simple-row:hover { background: var(--surface-2); }
+.simple-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.simple-amt { font-weight: 700; font-variant-numeric: tabular-nums; }
+.simple-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.simple-bar span { display: block; height: 100%; border-radius: 3px; }
+.simple-meta { grid-column: 1 / -1; font-size: 12px; color: var(--text-dim); }
+.simple-foot { margin: 8px 6px 4px; }

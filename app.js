@@ -2164,9 +2164,64 @@ function renderSettings() {
   renderHistory();
 }
 
+// «Alle utgifter, enkelt»: every expense on one list, biggest first, with
+// what it costs a month and a year. Stored per device.
+const ITEMS_VIEW_KEY = "draupnir-items-view";
+let itemsView = (() => { try { return localStorage.getItem(ITEMS_VIEW_KEY) || "groups"; } catch { return "groups"; } })();
+
+function initItemsView() {
+  const seg = document.getElementById("itemsViewSeg");
+  setSeg("itemsViewSeg", itemsView);
+  seg.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-value]");
+    if (!b) return;
+    itemsView = b.dataset.value;
+    try { localStorage.setItem(ITEMS_VIEW_KEY, itemsView); } catch { /* per device only */ }
+    setSeg("itemsViewSeg", itemsView);
+    renderItems();
+  });
+}
+
+function simpleExpenses(items) {
+  const all = items.filter((it) => it.kind === "expense");
+  const once = all.filter((it) => it.once_date);
+  const rows = all.filter((it) => !it.once_date).map((it) => ({ it, m: averageMonthly(it) }))
+    .filter((r) => r.m > 0).sort((a, b) => b.m - a.m);
+  const total = rows.reduce((s, r) => s + r.m, 0);
+  if (!rows.length) return [el("div", { class: "card muted", text: "Ingen utgifter ennå." })];
+  const fixed = rows.filter((r) => r.it.type === "fixed").reduce((s, r) => s + r.m, 0);
+  const max = rows[0].m;
+  return [
+    el("div", { class: "card simple-total" },
+      el("div", { class: "stat-label", text: "Utgifter" }),
+      el("div", { class: "simple-big", text: `${kr(total)} i måneden` }),
+      el("div", { class: "muted small", text: `${kr(total * 12)} i året · ${rows.length} utgifter · faste ${kr(fixed)}, varierende ${kr(total - fixed)}` })),
+    el("div", { class: "card simple-list" },
+      ...rows.map(({ it, m }) => {
+        const cat = it.category || NO_CATEGORY;
+        const freq = it.frequency > 1 ? ` · ${kr(amountAt(it, todayYm()))} ${freqLabel(it)}` : "";
+        return el(it.synthetic ? "div" : "button", {
+          type: it.synthetic ? null : "button", class: "simple-row", "data-nav": `simple:${it.id}`, "data-item": it.synthetic ? null : it.id,
+          onclick: it.synthetic ? null : () => openItemDialog(it),
+        },
+        el("span", { class: "simple-name", text: it.name }),
+        el("span", { class: "simple-amt", text: `${it.interval_days ? "≈ " : ""}${kr(m)}` }),
+        el("span", { class: "simple-bar" }, el("span", { style: `width:${Math.max(2, (m / max) * 100)}%;background:${categoryColor(cat)}` })),
+        el("span", { class: "simple-meta", text: `${cat} · ${Math.round((m / total) * 100)} %${freq}` }));
+      }),
+      el("p", { class: "muted small simple-foot", text: `Beløpene er per måned i snitt${once.length ? ` · ${once.length} ${once.length === 1 ? "engangsutgift vises" : "engangsutgifter vises"} under «Etter kategori»` : ""}.` })),
+  ];
+}
+
 function renderItems() {
   document.getElementById("emptyState").hidden = Store.items().length > 0;
   const all = filteredItems();
+  if (itemsView === "simple") {
+    document.getElementById("foldAllBtn").hidden = true;
+    foldAllKeys = [];
+    document.getElementById("itemList").replaceChildren(...(Store.items().length ? simpleExpenses(all.filter((it) => !isArchived(it))) : []));
+    return;
+  }
   const archived = all.filter(isArchived);
   const items = all.filter((it) => !isArchived(it));
   const box = document.getElementById("itemList");
@@ -2946,6 +3001,7 @@ async function main() {
   initTheme();
   initSettingsFold();
   initOverviewFold();
+  initItemsView();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initSync(renderFromSync);
