@@ -903,3 +903,4 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .close-summary > p { margin: 2px 0 6px; }
 .close-diff { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 2px 0; }
 .close-diff .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-row .goal-pace { grid-column: 1 / -1; justify-self: start; }

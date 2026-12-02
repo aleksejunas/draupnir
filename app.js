@@ -879,9 +879,10 @@ function paydayTransfers() {
     key: `acc:${g.a.id}`, name: g.spending ? "Store regninger (egen sparekonto)" : g.a.name,
     account: g.spending ? null : g.a, amount: g.perMonth }));
   for (const g of Store.goals().filter(goalVisible)) {
-    if (!(g.monthly > 0) || g.saved >= g.target) continue;
+    const amount = goalMonthly(g);
+    if (!(amount > 0)) continue;
     const a = g.account_id && Store.accounts().find((x) => x.id === g.account_id);
-    list.push({ key: `goal:${g.id}`, name: `Sparemål: ${g.name}`, account: a || null, amount: g.monthly, goal: g });
+    list.push({ key: `goal:${g.id}`, name: `Sparemål: ${g.name}`, account: a || null, amount, goal: g });
   }
   return list;
 }
@@ -1393,6 +1394,33 @@ function goalStatus(g) {
   return { text: parts.join(" · "), behind };
 }
 
+// What a goal with a deadline needs per month from now on, worked out again
+// as you get ahead or fall behind. With «goalpace» on it is the amount the
+// payday list and the overview use.
+function goalNeed(g) {
+  if (!g.deadline || g.saved >= g.target) return null;
+  return Math.ceil((g.target - g.saved) / Math.max(1, monthDiff(todayYm(), g.deadline)));
+}
+function goalPaceOn() {
+  return typeof featureOn !== "function" || featureOn("goalpace");
+}
+function goalMonthly(g) {
+  if (g.saved >= g.target) return 0;
+  return (goalPaceOn() ? goalNeed(g) : null) ?? (g.monthly || 0);
+}
+function goalPaceButton(g) {
+  const need = goalPaceOn() ? goalNeed(g) : null;
+  if (need === null || Math.abs(need - (g.monthly || 0)) < Math.max(50, need * 0.05)) return null;
+  return el("button", { type: "button", class: "btn-ghost small-btn goal-pace", text: `Bruk ${kr(need)}/mnd`,
+    title: "Månedsbeløpet som når målet innen fristen",
+    onclick: () => {
+      const label = `${g.name}: ${kr(need)}/mnd`;
+      Store.saveGoal({ ...g, monthly: need }, label);
+      showToast(label, () => undoSteps(1));
+      render();
+    } });
+}
+
 function renderGoals() {
   const goals = Store.goals().filter(goalVisible);
   const box = document.getElementById("goalList");
@@ -1419,7 +1447,8 @@ function renderGoals() {
           render();
         },
       }),
-      el("div", { class: "goal-track" }, el("div", { style: `width:${Math.min(100, (g.saved / (g.target || 1)) * 100)}%` })));
+      el("div", { class: "goal-track" }, el("div", { style: `width:${Math.min(100, (g.saved / (g.target || 1)) * 100)}%` })),
+      goalPaceButton(g));
   }));
 }
 
@@ -1772,7 +1801,7 @@ function renderOverview() {
   const leftBudget = t.incomeBudget - t.expenseBudget;
   const left = started ? leftActual : leftBudget;
   const goalsMonthly = Store.goals().filter(goalVisible)
-    .filter((g) => g.saved < g.target).reduce((s, g) => s + g.monthly, 0);
+    .reduce((s, g) => s + goalMonthly(g), 0);
   const card = (cls, label, value, sub) =>
     el("div", { class: `stat ${cls}` },
       el("div", { class: "stat-label", text: label }),

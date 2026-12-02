@@ -394,6 +394,7 @@ const FEATURES = [
   ["paydaylist", "Sjekkliste på lønningsdagen", "Overføringene til regningskontoer og sparemål når lønna er kommet."],
   ["billcover", "Dekker regningskontoen?", "Saldo på regningskontoene, og varsel når den ikke rekker til trekkene før neste lønning."],
   ["unusual", "Uvanlige trekk", "Regninger langt over det vanlige, og samme trekk to ganger – i bankimporten og på Måned."],
+  ["goalpace", "Sparemål i takt med fristen", "Mål med frist får beløpet som trengs per måned, regnet ut på nytt hver måned."],
   ["autosuggest", "Forslag fra navn og bankimport", "Kontotype ut fra navnet, og mer fra bankimporten. Ingenting endres før du sier ja."],
   ["treatlimit", "Grense for kos", "En grense per måned for kos og småkjøp, med poeng når du holder deg under."],
 ];
