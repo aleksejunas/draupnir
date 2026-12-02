@@ -888,3 +888,7 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .payday-idle > summary { cursor: pointer; color: var(--text-dim); font-size: 14px; font-weight: 600; padding: 2px 0 6px; }
 .payday-idle > p { margin: 4px 0 8px; }
 .payday-idle .payday-account { padding-left: 10px; }
+.soon-row.is-cover .soon-dot { background: var(--bad); }
+.cover-row { margin: 6px 0 8px; }
+.cover-row .cover-line { width: 100%; font-size: 13px; }
+.cover-row .cover-line .small-btn { margin-left: 4px; }

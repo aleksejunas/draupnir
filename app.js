@@ -1233,7 +1233,12 @@ function renderSetAside() {
           g.spending ? null : accountNumberChip(g.a)),
         el("span", { class: "figures" },
           el("strong", { text: `${kr(g.perMonth)}/mnd` }),
-          g.saved ? el("span", { class: "muted", text: `bør stå ${kr(g.saved)}` }) : null)),
+          (() => {
+            const c = !g.spending && featureOn("billcover") ? billCoverage(g.a) : null;
+            if (c?.short) return el("span", { class: "bad-text", text: `mangler ${kr(c.short)}` });
+            return g.saved ? el("span", { class: "muted", text: `bør stå ${kr(g.saved)}` }) : null;
+          })())),
+      g.spending ? null : billCoverageBox(g.a),
       ...g.rows.map((r) => el("button", {
         type: "button", class: "setaside-row", "data-nav": `setaside:${g.a.id}:${r.it.id}`, "data-item": r.it.id,
         onclick: () => openItemDialog(Store.item(r.it.id)),
@@ -1248,6 +1253,116 @@ function renderSetAside() {
         el("div", { class: "row-amount", text: `${kr(r.perMonth)}/mnd` }))))));
 }
 const setAsideOpen = new Set();
+
+// ---- Bill accounts: enough until the next payday? ----
+// With a balance on a bill account: balance + transfers ticked off on the
+// payday list since − the bills drawn before the next income. Short → a
+// reminder with the amount to move.
+
+function nextIncome(today) {
+  const incomes = Store.items().filter((it) => it.kind === "income" && !isHiddenPrivate(it));
+  return paymentsBetween(incomes, today, addDays(today, 62))[0] || null;
+}
+
+// Transfers to the account ticked off on payday lists after `date`
+function transfersSince(a, date, today) {
+  const incomes = Store.items().filter((it) => it.kind === "income" && !isHiddenPrivate(it));
+  const g = setAsideGroups().find((x) => x.a.id === a.id && !x.spending);
+  if (!g) return 0;
+  const paydays = new Set(paymentsBetween(incomes, date, addDays(today, 1)).map((p) => p.date));
+  return [...paydays].filter((d) => Store.setting(`paydaylist:${d}`)?.done?.includes(`acc:${a.id}`)).length * g.perMonth;
+}
+
+function billCoverage(a) {
+  const balance = Store.setting(`balance:${a.id}`);
+  if (!balance) return null;
+  const today = isoDate(new Date());
+  const next = nextIncome(today);
+  const until = next ? next.date : addDays(today, 31);
+  const from = balance.date <= today ? balance.date : today;
+  const items = Store.items().filter((it) => !isHiddenPrivate(it) && it.kind === "expense" && accountOf(it) === a.id);
+  const bills = paymentsBetween(items, from, until);
+  const need = bills.reduce((s, b) => s + b.amount, 0);
+  const moved = transfersSince(a, balance.date, today);
+  const left = Math.round(balance.amount + moved - need);
+  return { balance, bills, need, moved, left, next, until, short: left < 0 ? -left : 0 };
+}
+
+// A spending account that has the money to spare, to move it from
+function coverSource(amount) {
+  return spendingAccounts().filter(accountVisible).map((a) => ({ a, f: paydayFigures(a) }))
+    .filter(({ f }) => f.left !== null && f.left >= amount)
+    .sort((x, y) => y.f.left - x.f.left)[0]?.a || null;
+}
+
+function billCoverageWarnings() {
+  if (typeof featureOn === "function" && !featureOn("billcover")) return [];
+  return Store.accounts().filter((a) => a.type === "bills" && !a.hidden && accountVisible(a))
+    .map((a) => ({ a, c: billCoverage(a) })).filter(({ c }) => c && c.short > 0);
+}
+
+// The money moved: both balances follow, keeping their dates (the bills
+// after them are still counted)
+function coverMoved(a, c, from) {
+  const label = `Overførte ${kr(c.short)} til ${a.name}`;
+  Store.batch(label, () => {
+    Store.setSetting(`balance:${a.id}`, { ...c.balance, amount: c.balance.amount + c.short }, label);
+    const fb = from && Store.setting(`balance:${from.id}`);
+    if (fb) Store.setSetting(`balance:${from.id}`, { ...fb, amount: fb.amount - c.short }, label);
+  });
+  showToast(label, () => undoSteps(1));
+  render();
+}
+
+function balanceInput(a, onSaved) {
+  const key = `balance:${a.id}`;
+  const b = Store.setting(key);
+  return el("input", {
+    type: "text", inputmode: "numeric", class: "amount-input", id: `balance-${a.id || "default"}`,
+    value: b ? String(b.amount) : "", placeholder: "Saldo",
+    "data-focus-key": key, "aria-label": `Saldo på ${a.name}`,
+    onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+    onchange: (e) => {
+      const amount = parseAmount(e.target.value);
+      if (Number.isNaN(amount)) { e.target.classList.add("invalid"); return; }
+      Store.setSetting(key, amount === null ? null : { amount, date: isoDate(new Date()), at: Date.now() }, `Saldo på ${a.name}`);
+      onSaved?.();
+      rerenderKeepingFocus();
+    },
+  });
+}
+
+// Balance field and coverage line inside a bill account's set-aside group
+function billCoverageBox(a) {
+  if (typeof featureOn === "function" && !featureOn("billcover")) return null;
+  const c = billCoverage(a);
+  const input = balanceInput(a, () => setAsideOpen.add(a.id));
+  const today = isoDate(new Date());
+  const age = c ? daysBetween(c.balance.date, today) : null;
+  const when = c?.next ? `før ${c.next.it.name} ${shortDate(c.next.date)}` : "den neste måneden";
+  let line;
+  if (!c) line = el("span", { class: "muted", text: "Skriv inn saldoen, så sier appen fra hvis den ikke rekker til trekkene før neste lønning." });
+  else if (c.short) {
+    const from = coverSource(c.short);
+    line = el("span", { class: "cover-line bad-text" },
+      `Mangler ${kr(c.short)} ${when}${from ? ` – overfør fra ${from.name}` : ""}. `,
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Har overført",
+        onclick: () => coverMoved(a, c, from) }));
+  } else {
+    line = el("span", { class: "cover-line good-text", text: `Dekker ${kr(c.need)} i trekk ${when} – ${kr(c.left)} til overs` });
+  }
+  return el("div", { class: "balance-row cover-row", "data-nav": `cover:${a.id}` },
+    el("label", { for: input.id, text: "Saldo nå" }), input,
+    age !== null ? el("span", { class: "muted", text: age === 0 ? "Oppdatert i dag" : `Oppdatert ${shortDate(c.balance.date)}` }) : null,
+    line);
+}
+
+function showCoverage(a) {
+  setTab("overview");
+  setAsideOpen.add(a.id);
+  render();
+  document.querySelector(`[data-nav="cover:${CSS.escape(a.id)}"]`)?.scrollIntoView({ block: "center" });
+}
 
 // ---- Savings goals ----
 
@@ -1586,6 +1701,10 @@ function reminders() {
     out.push({ kind: "receipt", receipt: true,
       text: `${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering venter" : "kvitteringer venter"} på godkjenning` });
   }
+  for (const { a, c } of billCoverageWarnings()) {
+    out.push({ kind: "cover", cover: a, text: `${a.name} mangler ${kr(c.short)} før ${c.next ? relDay(c.next.date, today) : "neste lønning"}`,
+      meta: `${c.bills.length} trekk på ${kr(c.need)}, saldo ${kr(c.balance.amount + c.moved)}`, amount: `−${kr(c.short)}` });
+  }
   for (const a of spendingAccounts().filter(accountVisible)) {
     const b = Store.setting(`balance:${a.id}`);
     if (b && daysBetween(b.date, today) > BALANCE_FRESH_DAYS) {
@@ -1606,6 +1725,7 @@ function renderSoon() {
     type: "button", class: `soon-row is-${r.kind}`, "data-nav": `soon:${i}`,
     onclick: () => {
       if (r.receipt) { openNextQueuedReceipt(); return; }
+      if (r.cover) { showCoverage(r.cover); return; }
       if (r.close) { setTab("spar"); document.getElementById("closeCard")?.scrollIntoView({ block: "start" }); return; }
       if (r.focus) {
         const input = document.querySelector(`#missingList [data-focus-key^="missing:${CSS.escape(r.it.id)}"]`);
