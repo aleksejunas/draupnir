@@ -1733,6 +1733,8 @@ function reminders() {
     out.push({ kind: "receipt", receipt: true,
       text: `${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering venter" : "kvitteringer venter"} på godkjenning` });
   }
+  const imp = importReminder(today);
+  if (imp) out.push({ kind: "import", importFile: true, text: imp.text, meta: imp.meta });
   for (const { a, c } of billCoverageWarnings()) {
     out.push({ kind: "cover", cover: a, text: `${a.name} mangler ${kr(c.short)} før ${c.next ? relDay(c.next.date, today) : "neste lønning"}`,
       meta: `${c.bills.length} trekk på ${kr(c.need)}, saldo ${kr(c.balance.amount + c.moved)}`, amount: `−${kr(c.short)}` });
@@ -1746,10 +1748,25 @@ function reminders() {
   return out;
 }
 
+// Once the bank import is in use: a nudge when the last one is more than
+// ten days old, or the pay has come since. The button opens the file picker.
+const IMPORT_REMIND_DAYS = 10;
+function importReminder(today) {
+  if (typeof featureOn === "function" && !featureOn("importremind")) return null;
+  const last = Store.setting("last_import");
+  if (!last) return null;
+  const age = daysBetween(last.date, today);
+  const pay = currentPayday();
+  const paid = pay && pay.date > last.date;
+  if (age <= IMPORT_REMIND_DAYS && !paid) return null;
+  return { text: paid ? `${pay.it.name} er kommet – importer fra banken` : `Importer fra banken – ${age} dager siden sist`,
+    meta: `Sist importert ${shortDate(last.date)}, med trekk til ${shortDate(last.upto)}` };
+}
+
 function renderSoon() {
   const list = reminders();
   const reviews = filteredItems().filter(needsReview).length;
-  updateBadge(list.filter((r) => r.kind !== "balance").length + reviews);
+  updateBadge(list.filter((r) => r.kind !== "balance" && r.kind !== "import").length + reviews);
   const card = document.getElementById("soonCard");
   card.hidden = !list.length;
   if (!list.length) return;
@@ -1758,6 +1775,7 @@ function renderSoon() {
     onclick: () => {
       if (r.receipt) { openNextQueuedReceipt(); return; }
       if (r.cover) { showCoverage(r.cover); return; }
+      if (r.importFile) { document.getElementById("bankFile").click(); return; }
       if (r.close) { setTab("spar"); document.getElementById("closeCard")?.scrollIntoView({ block: "start" }); return; }
       if (r.focus) {
         const input = document.querySelector(`#missingList [data-focus-key^="missing:${CSS.escape(r.it.id)}"]`);

@@ -275,6 +275,10 @@ function applyBankImport(choices, opts = {}) {
       const pattern = bankPattern(tx.text);
       if (itemId && pattern) Store.setImportRule(pattern, itemId);
     }
+    // For the import reminder and the month close
+    const upto = choices.map((c) => c.tx.date).sort().at(-1);
+    const prev = Store.setting("last_import");
+    if (upto) Store.setSetting("last_import", { date: isoToday(), upto: prev?.upto > upto ? prev.upto : upto });
   });
   return sums.size + asPurchases.length;
 }
