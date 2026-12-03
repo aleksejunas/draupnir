@@ -397,6 +397,7 @@ const FEATURES = [
   ["savingsbalance", "Saldo på sparekontoer", "Hva som står på sparekontoene, og hvor mye som hører til sparemålene."],
   ["goalpace", "Sparemål i takt med fristen", "Mål med frist får beløpet som trengs per måned, regnet ut på nytt hver måned."],
   ["importremind", "Påminnelse om bankimport", "Når det er over ti dager siden sist, eller lønna er kommet etter siste import."],
+  ["onboarding", "Kom i gang", "Velkomstkort når appen er tom."],
   ["getright", "Få tallene på plass", "En liste på Oversikt til startmåned, inntekt, saldo og usikre beløp er på plass."],
   ["autosuggest", "Forslag fra navn og bankimport", "Kontotype ut fra navnet, og mer fra bankimporten. Ingenting endres før du sier ja."],
   ["treatlimit", "Grense for kos", "En grense per måned for kos og småkjøp, med poeng når du holder deg under."],

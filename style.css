@@ -924,3 +924,8 @@ button.simple-row:hover { background: var(--surface-2); }
 .get-right-amount .amount-input { width: 96px; }
 .savings-row { margin-top: 8px; }
 .savings-row .cover-line { width: 100%; font-size: 13px; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.welcome-bill { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; border-bottom: 1px solid var(--border); }
+.welcome-bill label { font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.welcome-bill .amount-input { width: 110px; }
+#welcomeDialog .dialog-actions { position: sticky; bottom: -20px; background: var(--surface); padding: 12px 0; margin-bottom: -12px; }

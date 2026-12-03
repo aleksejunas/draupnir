@@ -2014,6 +2014,7 @@ function renderOverview() {
       f ? `ført ${kr(t.expenseActual)}` : started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
   );
 
+  renderWelcome();
   renderGetRight();
   renderSoon();
   renderReview();

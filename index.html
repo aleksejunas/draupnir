@@ -53,6 +53,7 @@
         <div class="person-filter" id="personFilter" hidden></div>
 
         <section class="view" id="view-overview">
+          <div id="welcomeCard"></div>
           <div id="getRight"></div>
           <div class="card soon-card" id="soonCard" hidden>
             <h2>Snart</h2>
@@ -480,6 +481,10 @@
       </form>
     </dialog>
 
+    <dialog id="welcomeDialog">
+      <form id="welcomeForm" novalidate></form>
+    </dialog>
+
     <dialog id="goalDialog">
       <form id="goalForm" method="dialog">
         <h2 id="goalDialogTitle">Nytt sparemål</h2>
@@ -645,6 +650,7 @@
     <script src="receiptqueue.js"></script>
     <script src="receipt.js"></script>
     <script src="spar.js"></script>
+    <script src="onboarding.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {
