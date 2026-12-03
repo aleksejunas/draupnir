@@ -53,6 +53,7 @@
         <div class="person-filter" id="personFilter" hidden></div>
 
         <section class="view" id="view-overview">
+          <div id="getRight"></div>
           <div class="card soon-card" id="soonCard" hidden>
             <h2>Snart</h2>
             <div id="soonList"></div>
@@ -235,6 +236,11 @@
             <h2>Funksjoner</h2>
             <p class="muted small">Slå av det du ikke vil bruke. Det som er lagret, blir liggende og kommer tilbake om du slår det på igjen. Gjelder alle enhetene.</p>
             <div id="featureList"></div>
+          </div>
+          <div class="card settings">
+            <h2>Startmåned</h2>
+            <p class="muted small">Måneden du begynte å føre. Måneder før den telles ikke i året og får ingen månedsavslutning. Ingenting slettes.</p>
+            <select id="startMonth" aria-label="Startmåned"></select>
           </div>
           <div class="card settings">
             <h2>Utseende</h2>

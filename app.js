@@ -88,6 +88,23 @@ function averageMonthly(item, ym = todayYm()) {
   return Math.round((amountAt(item, ym) * 365.25) / item.interval_days / 12);
 }
 
+// The month the user started with the app (synced). Earlier months are left
+// out of the year and the month close: fixed items would count there while
+// nothing was entered. null = not chosen, every month counts.
+function startYm() {
+  return Store.setting("start_ym");
+}
+function beforeStart(ym) {
+  const start = startYm();
+  return !!start && ym < start;
+}
+function setStartYm(ym) {
+  const label = ym ? `Startet i ${monthShort(ym)}` : "Fjernet startmåneden";
+  Store.setSetting("start_ym", ym || null, label);
+  showToast(label, () => undoSteps(1));
+  render();
+}
+
 // Does the item count in this month? One-offs only in their own month, and
 // nothing after the last month of a cancelled item
 function activeIn(item, ym) {
@@ -1540,6 +1557,7 @@ function svg(tag, attrs = {}, ...children) {
 function yearFigures(year) {
   return Array.from({ length: 12 }, (_, i) => {
     const ym = `${year}-${String(i + 1).padStart(2, "0")}`;
+    if (beforeStart(ym)) return { ym, started: true, before: true, income: 0, expense: 0 };
     const t = totals(monthItems(ym), Store.actualsFor(ym), ym);
     const started = monthStarted(ym);
     return { ym, started, income: started ? t.incomeActual : t.incomeBudget, expense: started ? t.expenseActual : t.expenseBudget };
@@ -1561,9 +1579,10 @@ function renderYear() {
   const show = (m, x) => {
     tip.replaceChildren(
       el("strong", { text: `${monthTitle(m.ym)}${m.started ? "" : " (budsjett)"}` }),
+      ...(m.before ? [el("div", { text: "Før du begynte – telles ikke" })] : [
       el("div", {}, el("span", { class: "sw sw-in" }), `Inntekt ${kr(m.income)}`),
       el("div", {}, el("span", { class: "sw sw-out" }), `Utgifter ${kr(m.expense)}`),
-      el("div", { text: `Til overs ${kr(m.income - m.expense)}` }));
+      el("div", { text: `Til overs ${kr(m.income - m.expense)}` })]));
     tip.hidden = false;
     // Keep the box inside the card: hang it to the right of the column in the
     // first half, to the left in the second
@@ -1603,9 +1622,10 @@ function renderYear() {
       ...months.map((m) => el("button", { type: "button", class: `year-row${m.started ? "" : " planned"}`, "data-nav": `year:${m.ym}`,
         onclick: () => { viewYm = m.ym; render(); } },
         el("span", { text: `${MONTH_NAMES[Number(m.ym.slice(5)) - 1]}${m.started ? "" : "*"}` }),
-        el("span", { text: kr(m.income) }), el("span", { text: kr(m.expense) }),
-        el("span", { class: m.income - m.expense >= 0 ? "good-text" : "bad-text", text: kr(m.income - m.expense) }))),
-      el("p", { class: "muted small", text: "* budsjett – måneden har ikke startet" })));
+        ...(m.before ? ["–", "–", "–"].map((text) => el("span", { class: "muted", text })) : [
+          el("span", { text: kr(m.income) }), el("span", { text: kr(m.expense) }),
+          el("span", { class: m.income - m.expense >= 0 ? "good-text" : "bad-text", text: kr(m.income - m.expense) })]))),
+      el("p", { class: "muted small", text: `* budsjett – måneden har ikke startet${months.some((m) => m.before) ? ". – før du begynte, telles ikke" : ""}` })));
   box.replaceChildren(
     el("div", { class: "due-summary" },
       el("span", {}, "Inn ", el("strong", { text: kr(sum("income")) })),
@@ -1807,6 +1827,38 @@ function updateBadge(count) {
   (count ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {});
 }
 
+// ---- Getting the figures right ----
+
+const START_DISMISSED_KEY = "draupnir-start-dismissed";
+
+function renderGetRight() {
+  const box = document.getElementById("getRight");
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(START_DISMISSED_KEY) === "1"; } catch { /* shown */ }
+  if (startYm() || dismissed || !Store.items().length) { box.replaceChildren(); return; }
+  const ym = todayYm();
+  box.replaceChildren(el("div", { class: "card get-right" },
+    el("h2", {}, el("span", { text: "Når begynte du med appen?" })),
+    el("p", { class: "muted small", text: "Uten en startmåned teller faste utgifter for hele året, også måneder du ikke har ført. Da ser minuset for stort ut. Ingenting slettes." }),
+    el("div", { class: "type-suggest-actions" },
+      el("button", { type: "button", class: "btn-primary small-btn", text: `Start i ${MONTH_NAMES[Number(ym.slice(5)) - 1]}`, onclick: () => setStartYm(ym) }),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Velg en annen",
+        onclick: () => { setTab("settings"); const c = document.getElementById("startMonth"); openSettingsCardOf(c); c.scrollIntoView({ block: "center" }); c.focus(); } }),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke nå",
+        onclick: () => { try { localStorage.setItem(START_DISMISSED_KEY, "1"); } catch { /* this time only */ } box.replaceChildren(); } }))));
+}
+
+function renderStartSetting() {
+  const sel = document.getElementById("startMonth");
+  const start = startYm();
+  const yms = Array.from({ length: 24 }, (_, i) => shiftYm(todayYm(), -i));
+  if (start && !yms.includes(start)) yms.push(start);
+  sel.replaceChildren(el("option", { value: "", text: "Ikke satt – alle måneder telles" }),
+    ...yms.map((ym) => el("option", { value: ym, text: monthTitle(ym) })));
+  sel.value = start || "";
+  sel.onchange = () => setStartYm(sel.value);
+}
+
 // ---- Overview ----
 
 function renderOverview() {
@@ -1836,6 +1888,7 @@ function renderOverview() {
       started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
   );
 
+  renderGetRight();
   renderSoon();
   renderReview();
   renderPayday();
@@ -1855,6 +1908,11 @@ function renderMissing(items, acts, started) {
   if (!items.length) {
     card.classList.remove("all-done");
     list.replaceChildren(el("p", { class: "muted", text: "Legg til poster under «Poster» for å komme i gang." }));
+    return;
+  }
+  if (beforeStart(viewYm)) {
+    card.classList.remove("all-done");
+    list.replaceChildren(el("p", { class: "muted", text: `Du begynte i ${monthShort(startYm())}. Måneder før det telles ikke.` }));
     return;
   }
   if (!started) {
@@ -2161,6 +2219,7 @@ function renderSettings() {
   renderPeopleSettings();
   renderAccountSettings();
   renderFeatureSettings();
+  renderStartSetting();
   renderHistory();
 }
 

@@ -772,7 +772,7 @@ function closeYm() {
 }
 
 function monthCloseDue() {
-  return featureOn("monthclose") && new Date().getDate() <= CLOSE_DAYS && !Store.event(`close:${closeYm()}`)
+  return featureOn("monthclose") && !beforeStart(closeYm()) && new Date().getDate() <= CLOSE_DAYS && !Store.event(`close:${closeYm()}`)
     && Store.items().length > 0;
 }
 
@@ -818,7 +818,7 @@ function budgetEvents(ym, items) {
 // If a month was never closed, its kept budgets still count after day 10
 function awardOldBudgets() {
   const ym = closeYm();
-  if (new Date().getDate() <= CLOSE_DAYS || Store.event(`close:${ym}`) || Store.setting(`budgets:${ym}`)) return;
+  if (beforeStart(ym) || new Date().getDate() <= CLOSE_DAYS || Store.event(`close:${ym}`) || Store.setting(`budgets:${ym}`)) return;
   const { kept } = monthSurplus(ym);
   if (!kept.length && !treatsUnderLimit(ym)) return;
   Store.batch(`Budsjett holdt i ${monthShort(ym)}`, () => {
