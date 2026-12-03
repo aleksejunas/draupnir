@@ -248,6 +248,11 @@
             <select id="startMonth" aria-label="Startmåned"></select>
           </div>
           <div class="card settings">
+            <h2>Hjelp</h2>
+            <p class="muted small">En kort omvisning i appen. Den endrer ingenting.</p>
+            <button type="button" class="btn-ghost" id="tourBtn">Vis meg rundt</button>
+          </div>
+          <div class="card settings">
             <h2>Utseende</h2>
             <div class="seg" id="themeSeg" role="radiogroup" aria-label="Lys eller mørk">
               <button type="button" data-value="system" role="radio">System</button>
@@ -481,6 +486,10 @@
       </form>
     </dialog>
 
+    <dialog id="tourDialog" aria-labelledby="tourTitle">
+      <div id="tourSpot"></div>
+      <div id="tourCard"></div>
+    </dialog>
     <dialog id="welcomeDialog">
       <form id="welcomeForm" novalidate></form>
     </dialog>

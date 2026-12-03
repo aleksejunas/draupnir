@@ -104,6 +104,8 @@ const WELCOME_STEPS = [
         el("div", { class: "close-result" }, el("span", { text: "Til overs i måneden" }),
           el("strong", { class: left >= 0 ? "good-text" : "bad-text", text: `≈ ${kr(left)}` })),
         el("p", { class: "muted small", text: [`${bills.length} faste utgifter`, unsure ? `${unsure} uten beløp` : ""].filter(Boolean).join(" · ") })),
+      el("label", { class: "toggle" }, el("input", { type: "checkbox", id: "wTour", checked: true }),
+        el("span", { text: "Vis meg rundt etterpå" })),
       el("p", { class: "muted small", text: `Appen teller fra ${monthTitle(todayYm()).toLowerCase()}. Alt kan endres senere, og «Angre» fjerner det du har lagt inn nå.` }),
     ];
   }],
@@ -135,7 +137,7 @@ function welcomeBadField() {
   });
 }
 
-function saveWelcome() {
+function saveWelcome(thenTour = false) {
   const w = welcome;
   // Data may have come from Dropbox while the dialog was open
   if (Store.items().length && !confirm("Det har kommet inn poster fra en annen enhet. Vil du legge til dette i tillegg?")) return;
@@ -162,6 +164,7 @@ function saveWelcome() {
   });
   setTab("overview");
   showToast("Lagret", () => undoSteps(1));
+  if (thenTour) startTour();
 }
 
 document.getElementById("welcomeForm").addEventListener("submit", (e) => {
@@ -169,6 +172,107 @@ document.getElementById("welcomeForm").addEventListener("submit", (e) => {
   const bad = welcomeBadField();
   if (bad) { bad.focus(); return; }
   if (welcome.step < WELCOME_STEPS.length - 1) { welcome.step += 1; renderWelcomeStep(); return; }
+  const thenTour = document.getElementById("wTour").checked;
   welcomeDialog.close();
-  saveWelcome();
+  saveWelcome(thenTour);
 });
+
+// ---- Guided tour ----
+// Seven stops. Only switches tabs; no data is changed. A dialog, so the rest
+// of the app (and the vim keys) rest meanwhile.
+
+const TOUR_SEEN_KEY = "draupnir-tour-seen";
+const TOUR_STOPS = [
+  { tab: "overview", target: "#summaryCards .stat-left", title: "Til overs",
+    text: "Det du ventes å ha igjen når måneden er slutt. Under står det som er ført så langt." },
+  { tab: "overview", target: "#paydayCards .card", title: "Igjen til neste utbetaling",
+    text: "Skriv inn saldoen på kontoen, så trekker appen fra regningene som kommer før neste lønning." },
+  { tab: "overview", target: "#fabStack", title: "Kjøp og kvitteringer",
+    text: "Ta bilde av en kvittering, velg en fil, eller skriv inn et kjøp med +. Å lese kvitteringer krever en nøkkel i Oppsett." },
+  { tab: "month", target: '.tab[data-tab="month"]', title: "Måned",
+    text: "Her fører du hva hver post faktisk kostet, og inntektene når de kommer." },
+  { tab: "items", target: '.tab[data-tab="items"]', title: "Poster",
+    text: "Alle inntekter og utgifter. Legg til nye når som helst. «Alle utgifter, enkelt» viser de største først." },
+  { tab: "spar", target: '.tab[data-tab="spar"]', title: "Spar",
+    text: "Sparekontoer, sparemål og månedsavslutning." },
+  { tab: "settings", target: '.tab[data-tab="settings"]', title: "Oppsett",
+    text: "Kontoer, bankimport og synk mellom enheter. Under «Funksjoner» slår du av det du ikke vil bruke." },
+];
+
+const tourDialog = document.getElementById("tourDialog");
+let tour = null; // { at, tab, scroll }
+
+function tourSeen() {
+  try { return localStorage.getItem(TOUR_SEEN_KEY) === "1"; } catch { return false; }
+}
+
+function startTour() {
+  tour = { at: -1, tab: currentTab, scroll: window.scrollY };
+  tourDialog.showModal();
+  moveTour(1);
+}
+
+// The next stop in that direction that is on the screen
+function moveTour(dir) {
+  for (let n = tour.at + dir; n >= 0 && n < TOUR_STOPS.length; n += dir) {
+    const stop = TOUR_STOPS[n];
+    if (currentTab !== stop.tab) setTab(stop.tab);
+    const target = document.querySelector(stop.target);
+    if (!target?.getClientRects().length) continue;
+    tour.at = n;
+    showTourStop(stop, target);
+    return;
+  }
+  if (dir > 0) tourDialog.close();
+  else if (tour.at >= 0) setTab(TOUR_STOPS[tour.at].tab); // already at the first one
+}
+
+function showTourStop(stop, target) {
+  if (target.closest(".main")) target.scrollIntoView({ block: "center" });
+  const last = tour.at === TOUR_STOPS.length - 1;
+  document.getElementById("tourCard").replaceChildren(...[
+    el("div", { class: "muted small", text: `${tour.at + 1} av ${TOUR_STOPS.length}` }),
+    el("h2", { id: "tourTitle", text: stop.title }),
+    el("p", { text: stop.text }),
+    el("div", { class: "dialog-actions" },
+      last ? null : el("button", { type: "button", class: "btn-ghost", text: "Avslutt", onclick: () => tourDialog.close() }),
+      el("span", { class: "spacer" }),
+      tour.at ? el("button", { type: "button", class: "btn-ghost", text: "Tilbake", onclick: () => moveTour(-1) }) : null,
+      el("button", { type: "button", class: "btn-primary", id: "tourNext", text: last ? "Ferdig" : "Neste", onclick: () => moveTour(1) })),
+  ]);
+  placeTour();
+  document.getElementById("tourNext").focus();
+}
+
+// Light up the target, and put the text where it doesn't cover it
+function placeTour() {
+  const target = tour && document.querySelector(TOUR_STOPS[tour.at]?.target);
+  if (!target) return;
+  const r = target.getBoundingClientRect();
+  const spot = document.getElementById("tourSpot");
+  const pad = 6;
+  const top = Math.max(4, r.top - pad);
+  const left = Math.max(4, r.left - pad);
+  const height = Math.min(r.bottom + pad, innerHeight - 4) - top;
+  Object.assign(spot.style, { top: `${top}px`, left: `${left}px`,
+    width: `${Math.min(r.right + pad, innerWidth - 4) - left}px`, height: `${height}px` });
+  const card = document.getElementById("tourCard");
+  const below = top + height + 12;
+  const above = top - 12 - card.offsetHeight;
+  const y = below + card.offsetHeight <= innerHeight - 8 ? below : above >= 8 ? above : innerHeight - card.offsetHeight - 8;
+  card.style.top = `${Math.max(8, y)}px`;
+}
+
+tourDialog.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") { e.preventDefault(); moveTour(1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); moveTour(-1); }
+});
+tourDialog.addEventListener("close", () => {
+  try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch { /* offered again */ }
+  const { tab, scroll } = tour;
+  tour = null;
+  setTab(tab);
+  window.scrollTo(0, scroll);
+});
+window.addEventListener("resize", () => { if (tour) placeTour(); });
+document.getElementById("tourBtn").addEventListener("click", startTour);

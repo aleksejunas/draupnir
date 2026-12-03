@@ -1962,6 +1962,7 @@ function renderGetRight() {
       ...shown.map(unsureRow),
       unsure.length > shown.length ? action(`Vis ${unsure.length - shown.length} til`, () => { showAllUnsure = true; render(); }) : null,
       el("div", { class: "type-suggest-actions" },
+        featureOn("onboarding") && !tourSeen() ? action("Vis meg rundt", startTour) : null,
         action("Skjul listen", () => {
           Store.setSetting("getright_hidden", true, "Skjulte «Få tallene på plass»");
           showToast("Listen er skjult", () => undoSteps(1));

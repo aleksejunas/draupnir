@@ -929,3 +929,10 @@ button.simple-row:hover { background: var(--surface-2); }
 .welcome-bill label { font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .welcome-bill .amount-input { width: 110px; }
 #welcomeDialog .dialog-actions { position: sticky; bottom: -20px; background: var(--surface); padding: 12px 0; margin-bottom: -12px; }
+#tourDialog { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; }
+#tourDialog::backdrop { background: transparent; }
+#tourSpot { position: fixed; border-radius: 10px; outline: 3px solid var(--violet); box-shadow: 0 0 0 9999px rgba(12, 11, 14, 0.7); pointer-events: none; transition: all .2s; }
+#tourCard { position: fixed; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); padding: 16px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+#tourCard h2 { margin: 4px 0 6px; }
+#tourCard p { margin: 0 0 12px; }
+@media (prefers-reduced-motion: reduce) { #tourSpot { transition: none; } }
