@@ -2117,7 +2117,7 @@ function renderMonth() {
     },
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: it.name }),
-        el("div", { class: "row-meta", text: [`budsjett ${kr(monthly(it, viewYm))}`, it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") }),
+        el("div", { class: "row-meta", text: [`budsjett ${it.unsure ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") }),
         has ? unusualBadge(it, acts.get(it.id), usual(it)) : null),
       privateTag(it),
       personTag(it),
@@ -2289,9 +2289,9 @@ function simpleExpenses(items) {
           onclick: it.synthetic ? null : () => openItemDialog(it),
         },
         el("span", { class: "simple-name", text: it.name }),
-        el("span", { class: "simple-amt", text: `${it.interval_days ? "≈ " : ""}${kr(m)}` }),
+        el("span", { class: "simple-amt", text: `${it.interval_days || it.unsure ? "≈ " : ""}${kr(m)}` }),
         el("span", { class: "simple-bar" }, el("span", { style: `width:${Math.max(2, (m / max) * 100)}%;background:${categoryColor(cat)}` })),
-        el("span", { class: "simple-meta", text: `${cat} · ${Math.round((m / total) * 100)} %${freq}` }));
+        el("span", { class: "simple-meta", text: `${cat} · ${Math.round((m / total) * 100)} %${freq}${it.unsure ? " · usikkert beløp" : ""}` }));
       }),
       el("p", { class: "muted small simple-foot", text: `Beløpene er per måned i snitt${once.length ? ` · ${once.length} ${once.length === 1 ? "engangsutgift vises" : "engangsutgifter vises"} under «Etter kategori»` : ""}.` })),
   ];
@@ -2359,10 +2359,10 @@ function isArchived(it) {
 function itemRow(it) {
   const amountText = it.once_date
     ? kr(amountAt(it, it.once_date.slice(0, 7)))
-    : `${it.interval_days ? "≈ " : ""}${kr(averageMonthly(it))}/mnd`;
+    : `${it.interval_days || it.unsure ? "≈ " : ""}${kr(averageMonthly(it))}/mnd`;
   const meta = it.synthetic
     ? `${it.members.length} private poster`
-    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it), payLabel(it), endedLabel(it)].filter(Boolean).join(" · ");
+    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it), payLabel(it), endedLabel(it), it.unsure ? "usikkert beløp" : ""].filter(Boolean).join(" · ");
   return el("div", {
     class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
   }, el(it.synthetic ? "div" : "button", {
@@ -2511,6 +2511,7 @@ function openItemDialog(item, defaults = {}) {
   setSeg("paySeg", v.pay_method === "kort" ? "" : v.pay_method || "");
   fillBankOptions();
   document.getElementById("fReview").checked = item ? !!item.review : isSubscriptionCategory(v.category);
+  document.getElementById("fUnsure").checked = !!v.unsure;
   reviewTouched = false;
   document.getElementById("endedNote").hidden = !item?.end_ym;
   document.getElementById("endedText").textContent = item?.end_ym ? `Sagt opp: ${endedLabel(item)}.` : "";
@@ -2632,6 +2633,7 @@ function initDialog() {
       pay_method: pay,
       card_id: cardId,
       review: document.getElementById("fReview").checked,
+      unsure: document.getElementById("fUnsure").checked,
       due_day: kind === "expense" && segValue("modeSeg") === "spending" ? null : Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
@@ -2821,7 +2823,7 @@ const SEED_ITEMS = [
 
 function seed() {
   Store.batch("Eksempelposter", () => SEED_ITEMS.forEach(([kind, name, category, subcategory, type, frequency, amount, due_day, due_month], i) =>
-    Store.saveItem({ kind, name, category, subcategory, type, frequency, amount, due_day, due_month, sort: i,
+    Store.saveItem({ kind, name, category, subcategory, type, frequency, amount, due_day, due_month, sort: i, unsure: true,
       review: kind === "expense" && isSubscriptionCategory(category) })));
   render();
 }
