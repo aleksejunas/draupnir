@@ -1849,23 +1849,124 @@ function updateBadge(count) {
 
 // ---- Getting the figures right ----
 
-const START_DISMISSED_KEY = "draupnir-start-dismissed";
+// A list at the top of the overview until the basics are in place: the start
+// month, an income with a date, a balance and the amounts still to confirm.
+// Nothing is marked unsure without the user ticking it.
+
+let pickingUnsure = null; // Set of item ids while choosing which are unsure
+let showAllUnsure = false;
+
+function confirmableItems() {
+  return Store.items().filter((it) => !isHiddenPrivate(it) && !isArchived(it));
+}
+
+// The amount that applies now: the latest price change, else the item's own
+function confirmAmount(it, amount) {
+  const label = `Bekreftet ${it.name}: ${kr(amount)}`;
+  Store.batch(label, () => {
+    if (amount !== amountAt(it, todayYm())) {
+      const change = Store.priceChangesFor(it.id).filter((c) => c.from_ym <= todayYm()).at(-1);
+      if (change) Store.setPriceChange(it.id, change.from_ym, amount);
+      else Store.saveItem({ ...Store.item(it.id), amount });
+    }
+    Store.saveItem({ ...Store.item(it.id), unsure: 0 });
+  });
+  showToast(label, () => undoSteps(1));
+  render();
+}
+
+function unsurePicker(items) {
+  return [
+    el("p", { class: "muted small", text: "Kryss av beløpene du ikke har ekte tall for ennå." }),
+    ...items.map((it) => el("label", { class: "type-suggest-row" },
+      el("input", { type: "checkbox", checked: pickingUnsure.has(it.id) || null,
+        onchange: (e) => { if (e.target.checked) pickingUnsure.add(it.id); else pickingUnsure.delete(it.id); } }),
+      el("span", { class: "name", text: it.name }),
+      el("span", { class: "muted", text: kr(amountAt(it, todayYm())) }))),
+    el("div", { class: "type-suggest-actions" },
+      el("button", { type: "button", class: "btn-primary small-btn", text: "Lagre",
+        onclick: () => {
+          const picked = pickingUnsure;
+          pickingUnsure = null;
+          const label = "Valgte usikre beløp";
+          Store.batch(label, () => {
+            for (const it of items) {
+              if (!!it.unsure !== picked.has(it.id)) Store.saveItem({ ...Store.item(it.id), unsure: picked.has(it.id) ? 1 : 0 });
+            }
+            Store.setSetting("getright_reviewed", true);
+          });
+          showToast(label, () => undoSteps(1));
+          render();
+        } }),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Avbryt", onclick: () => { pickingUnsure = null; render(); } })),
+  ];
+}
+
+function unsureRow(it) {
+  const input = el("input", { type: "text", inputmode: "numeric", class: "amount-input", value: String(amountAt(it, todayYm())),
+    "data-focus-key": `confirm:${it.id}`, "aria-label": `Beløp for ${it.name}` });
+  return el("div", { class: "get-right-amount", "data-nav": `confirm:${it.id}`, "data-item": it.id },
+    el("span", { class: "row-text" }, el("span", { class: "row-name", text: it.name }),
+      el("span", { class: "row-meta", text: it.interval_days ? "per utbetaling" : it.once_date ? "én gang" : freqLabel(it) })),
+    input,
+    el("button", { type: "button", class: "btn-ghost small-btn", text: "Stemmer",
+      onclick: () => {
+        const amount = parseAmount(input.value);
+        if (amount === null || Number.isNaN(amount)) { input.classList.add("invalid"); return; }
+        confirmAmount(it, amount);
+      } }));
+}
 
 function renderGetRight() {
   const box = document.getElementById("getRight");
-  let dismissed = false;
-  try { dismissed = localStorage.getItem(START_DISMISSED_KEY) === "1"; } catch { /* shown */ }
-  if (startYm() || dismissed || !Store.items().length) { box.replaceChildren(); return; }
+  const items = confirmableItems();
+  const hidden = typeof featureOn === "function" && !featureOn("getright");
+  if (hidden || Store.setting("getright_hidden") || !items.length) { box.replaceChildren(); return; }
+  const unsure = items.filter((it) => it.unsure)
+    .sort((a, b) => amountAt(b, todayYm()) / (b.frequency || 1) - amountAt(a, todayYm()) / (a.frequency || 1));
+  const reviewed = !!Store.setting("getright_reviewed");
+  const income = items.some((it) => it.kind === "income" && (it.due_day || it.anchor_date || it.once_date));
+  const account = spendingAccounts().find((a) => accountVisible(a)) || spendingAccounts()[0];
+  const balance = spendingAccounts().some((a) => Store.setting(`balance:${a.id}`));
+  const done = [!!startYm(), income, balance, (reviewed || unsure.length > 0) && !unsure.length];
+  if (done.every(Boolean)) { box.replaceChildren(); return; }
   const ym = todayYm();
+  const action = (text, onclick, primary = false) =>
+    el("button", { type: "button", class: `${primary ? "btn-primary" : "btn-ghost"} small-btn`, text, onclick });
+  const step = (ok, text, hint, ...buttons) => el("li", { class: ok ? "done" : "" },
+    el("span", {}, el("span", { class: "close-check", text: ok ? "✓" : "○" }), text),
+    ok ? null : el("span", { class: "muted small close-hint", text: hint }),
+    ok ? null : el("span", { class: "get-right-actions" }, ...buttons));
+  const shown = showAllUnsure ? unsure : unsure.slice(0, 5);
+  const amountsText = reviewed || unsure.length ? `${items.length - unsure.length} av ${items.length} beløp bekreftet` : "Si hvilke beløp som er usikre";
   box.replaceChildren(el("div", { class: "card get-right" },
-    el("h2", {}, el("span", { text: "Når begynte du med appen?" })),
-    el("p", { class: "muted small", text: "Uten en startmåned teller faste utgifter for hele året, også måneder du ikke har ført. Da ser minuset for stort ut. Ingenting slettes." }),
-    el("div", { class: "type-suggest-actions" },
-      el("button", { type: "button", class: "btn-primary small-btn", text: `Start i ${MONTH_NAMES[Number(ym.slice(5)) - 1]}`, onclick: () => setStartYm(ym) }),
-      el("button", { type: "button", class: "btn-ghost small-btn", text: "Velg en annen",
-        onclick: () => { setTab("settings"); const c = document.getElementById("startMonth"); openSettingsCardOf(c); c.scrollIntoView({ block: "center" }); c.focus(); } }),
-      el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke nå",
-        onclick: () => { try { localStorage.setItem(START_DISMISSED_KEY, "1"); } catch { /* this time only */ } box.replaceChildren(); } }))));
+    el("h2", {}, el("span", { text: "Få tallene på plass" })),
+    ...(pickingUnsure ? unsurePicker(items) : [
+      el("p", { class: "muted small", text: "Ta det i den rekkefølgen du vil. Tallene retter seg med en gang." }),
+      el("ul", { class: "close-steps" },
+        step(done[0], "Måneden du begynte", "Måneder før den telles ikke. Ingenting slettes.",
+          action(`Start i ${MONTH_NAMES[Number(ym.slice(5)) - 1]}`, () => setStartYm(ym), true),
+          action("Velg en annen", () => { setTab("settings"); const c = document.getElementById("startMonth"); openSettingsCardOf(c); c.scrollIntoView({ block: "center" }); c.focus(); })),
+        step(done[1], "En inntekt med dag", "Da vet appen når pengene kommer.",
+          action("Legg til inntekt", () => openItemDialog(null, { kind: "income", person_id: defaultPerson() }))),
+        step(done[2], "Saldo på brukskontoen", "Det som står på kontoen nå.",
+          action("Skriv inn saldo", () => {
+            const input = account && document.getElementById(`balance-${account.id || "default"}`);
+            const row = input?.closest(".payday-account");
+            if (row) { row.open = true; row.closest(".payday-idle")?.setAttribute("open", ""); }
+            input?.scrollIntoView({ block: "center" });
+            input?.focus();
+          })),
+        step(done[3], amountsText, unsure.length ? "De største står først. Rett beløpet og trykk «Stemmer»." : "Kryss av dem du ikke har ekte tall for.",
+          action("Velg usikre beløp", () => { pickingUnsure = new Set(unsure.map((it) => it.id)); render(); }, !reviewed && !unsure.length))),
+      ...shown.map(unsureRow),
+      unsure.length > shown.length ? action(`Vis ${unsure.length - shown.length} til`, () => { showAllUnsure = true; render(); }) : null,
+      el("div", { class: "type-suggest-actions" },
+        action("Skjul listen", () => {
+          Store.setSetting("getright_hidden", true, "Skjulte «Få tallene på plass»");
+          showToast("Listen er skjult", () => undoSteps(1));
+          render();
+        }))].filter(Boolean))));
 }
 
 function renderStartSetting() {

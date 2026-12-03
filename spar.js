@@ -396,6 +396,7 @@ const FEATURES = [
   ["unusual", "Uvanlige trekk", "Regninger langt over det vanlige, og samme trekk to ganger – i bankimporten og på Måned."],
   ["goalpace", "Sparemål i takt med fristen", "Mål med frist får beløpet som trengs per måned, regnet ut på nytt hver måned."],
   ["importremind", "Påminnelse om bankimport", "Når det er over ti dager siden sist, eller lønna er kommet etter siste import."],
+  ["getright", "Få tallene på plass", "En liste på Oversikt til startmåned, inntekt, saldo og usikre beløp er på plass."],
   ["autosuggest", "Forslag fra navn og bankimport", "Kontotype ut fra navnet, og mer fra bankimporten. Ingenting endres før du sier ja."],
   ["treatlimit", "Grense for kos", "En grense per måned for kos og småkjøp, med poeng når du holder deg under."],
 ];
