@@ -378,7 +378,7 @@ function renderPeopleSummary(items, acts, started) {
   const people = Store.people();
   card.hidden = personFilter !== "all" || people.length === 0;
   if (card.hidden) return;
-  const value = (it) => (started ? actualOf(it, acts, viewYm) ?? 0 : monthly(it, viewYm));
+  const value = (it) => (viewYm === todayYm() ? forecastOf(it, acts, viewYm) : started ? actualOf(it, acts, viewYm) ?? 0 : monthly(it, viewYm));
   const rows = [...people.map((p) => [p.id, p.name]), [null, "Felles"]].map(([id, name]) => {
     const own = items.filter((it) => (it.person_id || null) === id);
     const income = own.filter((it) => it.kind === "income").reduce((s, it) => s + value(it), 0);
@@ -441,6 +441,22 @@ function totals(items, acts, ym) {
     }
   }
   return t;
+}
+
+// What the current month is expected to end on: the entered amount, else the
+// budget. Spending counts at least its budget, as more will be bought.
+function forecastOf(item, acts, ym) {
+  if (item.members) return item.members.reduce((s, m) => s + forecastOf(m, acts, ym), 0);
+  if (item.interval_days && item.anchor_date) return occurrencesInMonth(item, ym, acts).reduce((s, o) => s + o.amount, 0);
+  const entered = acts.has(item.id) ? acts.get(item.id) : null;
+  if (itemMode(item) === "spending") return Math.max(entered ?? 0, monthly(item, ym));
+  return entered ?? monthly(item, ym);
+}
+function forecast(items, acts, ym) {
+  const sum = (kind) => items.filter((it) => it.kind === kind).reduce((s, it) => s + forecastOf(it, acts, ym), 0);
+  const income = sum("income");
+  const expense = sum("expense");
+  return { income, expense, left: income - expense };
 }
 
 // ---- Price changes ----
@@ -1558,6 +1574,10 @@ function yearFigures(year) {
   return Array.from({ length: 12 }, (_, i) => {
     const ym = `${year}-${String(i + 1).padStart(2, "0")}`;
     if (beforeStart(ym)) return { ym, started: true, before: true, income: 0, expense: 0 };
+    if (ym === todayYm()) {
+      const f = forecast(monthItems(ym), Store.actualsFor(ym), ym);
+      return { ym, started: true, expected: true, income: f.income, expense: f.expense };
+    }
     const t = totals(monthItems(ym), Store.actualsFor(ym), ym);
     const started = monthStarted(ym);
     return { ym, started, income: started ? t.incomeActual : t.incomeBudget, expense: started ? t.expenseActual : t.expenseBudget };
@@ -1578,7 +1598,7 @@ function renderYear() {
   const tip = el("div", { class: "chart-tip", hidden: true });
   const show = (m, x) => {
     tip.replaceChildren(
-      el("strong", { text: `${monthTitle(m.ym)}${m.started ? "" : " (budsjett)"}` }),
+      el("strong", { text: `${monthTitle(m.ym)}${m.expected ? " (ventet)" : m.started ? "" : " (budsjett)"}` }),
       ...(m.before ? [el("div", { text: "Før du begynte – telles ikke" })] : [
       el("div", {}, el("span", { class: "sw sw-in" }), `Inntekt ${kr(m.income)}`),
       el("div", {}, el("span", { class: "sw sw-out" }), `Utgifter ${kr(m.expense)}`),
@@ -1869,23 +1889,28 @@ function renderOverview() {
 
   const leftActual = t.incomeActual - t.expenseActual;
   const leftBudget = t.incomeBudget - t.expenseBudget;
-  const left = started ? leftActual : leftBudget;
+  // The current month shows where it is heading; until the pay is entered the
+  // figures so far are a loss every month
+  const f = viewYm === todayYm() ? forecast(items, acts, viewYm) : null;
+  const left = f ? f.left : started ? leftActual : leftBudget;
+  const missing = started && !f && !beforeStart(viewYm) ? missingIn(viewYm) : 0;
   const goalsMonthly = Store.goals().filter(goalVisible)
     .reduce((s, g) => s + goalMonthly(g), 0);
   const card = (cls, label, value, sub) =>
     el("div", { class: `stat ${cls}` },
       el("div", { class: "stat-label", text: label }),
-      el("div", { class: "stat-value", text: kr(value) }),
+      el("div", { class: "stat-value", text: `${f ? "≈ " : ""}${kr(value)}` }),
       el("div", { class: "stat-sub", text: sub }));
 
   document.getElementById("summaryCards").replaceChildren(
-    card(left >= 0 ? "stat-left good" : "stat-left bad", "Til overs", left,
-      [started ? `budsjett ${kr(leftBudget)}` : "etter budsjett",
+    card(left >= 0 ? "stat-left good" : "stat-left bad", f ? "Til overs, ventet" : "Til overs", left,
+      [f ? `ført så langt: ${kr(leftActual)}` : started ? `budsjett ${kr(leftBudget)}` : "etter budsjett",
+        missing ? `${missing} beløp mangler` : "",
         goalsMonthly ? `${kr(left - goalsMonthly)} etter sparemål` : ""].filter(Boolean).join(" · ")),
-    card("stat-income", "Inntekt", started ? t.incomeActual : t.incomeBudget,
-      started ? `av ${kr(t.incomeBudget)} budsjett` : "budsjett"),
-    card("stat-expense", "Utgifter", started ? t.expenseActual : t.expenseBudget,
-      started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
+    card("stat-income", f ? "Inntekt, ventet" : "Inntekt", f ? f.income : started ? t.incomeActual : t.incomeBudget,
+      f ? `ført ${kr(t.incomeActual)}` : started ? `av ${kr(t.incomeBudget)} budsjett` : "budsjett"),
+    card("stat-expense", f ? "Utgifter, ventet" : "Utgifter", f ? f.expense : started ? t.expenseActual : t.expenseBudget,
+      f ? `ført ${kr(t.expenseActual)}` : started ? `av ${kr(t.expenseBudget)} budsjett` : "budsjett"),
   );
 
   renderGetRight();
