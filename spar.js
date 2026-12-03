@@ -394,6 +394,7 @@ const FEATURES = [
   ["paydaylist", "Sjekkliste på lønningsdagen", "Overføringene til regningskontoer og sparemål når lønna er kommet."],
   ["billcover", "Dekker regningskontoen?", "Saldo på regningskontoene, og varsel når den ikke rekker til trekkene før neste lønning."],
   ["unusual", "Uvanlige trekk", "Regninger langt over det vanlige, og samme trekk to ganger – i bankimporten og på Måned."],
+  ["savingsbalance", "Saldo på sparekontoer", "Hva som står på sparekontoene, og hvor mye som hører til sparemålene."],
   ["goalpace", "Sparemål i takt med fristen", "Mål med frist får beløpet som trengs per måned, regnet ut på nytt hver måned."],
   ["importremind", "Påminnelse om bankimport", "Når det er over ti dager siden sist, eller lønna er kommet etter siste import."],
   ["getright", "Få tallene på plass", "En liste på Oversikt til startmåned, inntekt, saldo og usikre beløp er på plass."],
@@ -762,6 +763,53 @@ function renderFindMoney() {
     : [el("p", { class: "muted small", text: "Ingenting å peke på ennå. Kommer det prisøkninger eller abonnementer, dukker de opp her." })]));
 }
 
+// ---- Savings accounts ----
+// The balance as typed in (or from the bank import), plus what is recorded as
+// put into the account's goals since. Set against the goals kept on it.
+
+function savingsFigures(a) {
+  const balance = Store.setting(`balance:${a.id}`);
+  const goals = Store.goals().filter((g) => g.account_id === a.id && goalVisible(g));
+  const allGoals = new Set(Store.goals().filter((g) => g.account_id === a.id).map((g) => g.id));
+  const since = balance ? Store.events({ kind: "deposit" })
+    .filter((e) => allGoals.has(e.ref) && e.updated_at > balance.at && e.date >= balance.date)
+    .reduce((s, e) => s + e.amount, 0) : 0;
+  const goalSum = goals.reduce((s, g) => s + g.saved, 0);
+  const now = balance ? balance.amount + since : null;
+  return { balance, goals, since, goalSum, now, free: now === null ? null : now - goalSum };
+}
+
+function renderSavingsAccounts() {
+  const card = document.getElementById("savingsCard");
+  const accounts = savingsAccounts().filter((a) => !a.hidden && accountVisible(a));
+  card.hidden = !featureOn("savingsbalance") || !accounts.length;
+  if (card.hidden) return;
+  const today = isoDate(new Date());
+  const rows = accounts.map((a) => ({ a, f: savingsFigures(a) }));
+  const known = rows.filter((r) => r.f.now !== null);
+  const estimated = known.some((r) => r.f.since);
+  document.getElementById("savingsBox").replaceChildren(...[
+    known.length ? el("div", { class: "payday-big good", text: `${estimated ? "≈ " : ""}${kr(known.reduce((s, r) => s + r.f.now, 0))}` }) : null,
+    el("p", { class: "muted small", text: known.length === rows.length ? "Til sammen på sparekontoene"
+      : known.length ? `Til sammen på ${known.length} av ${rows.length} sparekontoer – resten mangler saldo`
+        : "Skriv inn det som står på hver sparekonto nå." }),
+    ...rows.map(({ a, f }) => {
+      const input = balanceInput(a);
+      const age = f.balance ? daysBetween(f.balance.date, today) : null;
+      const lines = [];
+      if (age !== null) lines.push(age <= 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går" : `Oppdatert ${shortDate(f.balance.date)}`);
+      if (f.since) lines.push(`≈ ${kr(f.now)} nå, med ${kr(f.since)} ført på sparemål siden`);
+      if (f.goals.length && f.now !== null) lines.push(`${kr(f.goalSum)} hører til ${f.goals.map((g) => g.name).join(", ")}`);
+      return el("div", { class: "balance-row savings-row", "data-nav": `savings:${a.id}` },
+        el("label", { for: input.id }, a.name, " ", accountNumberChip(a)), input,
+        lines.length ? el("span", { class: "muted", text: lines.join(" · ") }) : null,
+        f.goals.length && f.free !== null
+          ? el("span", { class: `cover-line ${f.free < 0 ? "bad-text" : "good-text"}`, text: f.free < 0
+            ? `Målene er ført med ${kr(-f.free)} mer enn det som står på kontoen`
+            : `${kr(f.free)} er ikke satt av til noe mål` }) : null);
+    })].filter(Boolean));
+}
+
 // ---- Month close ----
 // Days 1–10 of a month: a short look back at the previous one. What can be
 // checked is ticked by itself; the rest can be ticked or skipped.
@@ -1073,6 +1121,7 @@ function renderSpar() {
   if (featureOn("suggest")) renderSuggestions();
   document.getElementById("microCard").hidden = !featureOn("micro");
   if (featureOn("micro")) renderMicro();
+  renderSavingsAccounts();
   renderGoals();
   renderPrizes();
   renderTreats();
