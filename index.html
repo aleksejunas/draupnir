@@ -326,8 +326,8 @@
               og velg filen her. Du ser gjennom og velger post for hver transaksjon før noe lagres. Appen husker valgene til neste gang.
               Filen leses bare på denne enheten, og transaksjonene lagres ikke.
             </p>
-            <button type="button" class="btn-ghost" id="bankImportBtn">Velg CSV-fil fra banken</button>
-            <input type="file" id="bankFile" accept=".csv,.txt,text/csv" hidden />
+            <button type="button" class="btn-ghost" id="bankImportBtn">Velg CSV-filer fra banken</button>
+            <input type="file" id="bankFile" accept=".csv,.txt,text/csv" multiple hidden />
           </div>
 
           <div class="card settings">
@@ -542,9 +542,11 @@
 
     <dialog id="importDialog" class="import-dialog">
       <h2>Importer fra banken</h2>
+      <p class="import-file-info" id="importFileInfo" hidden></p>
       <p class="muted small" id="importIntro"></p>
       <div id="importList"></div>
       <div class="dialog-actions">
+        <button type="button" class="btn-ghost" id="importStopBtn" hidden>Avbryt resten</button>
         <span class="spacer"></span>
         <button type="button" class="btn-ghost" id="importCancelBtn">Avbryt</button>
         <button type="button" class="btn-primary" id="importApplyBtn">Importer</button>

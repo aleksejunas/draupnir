@@ -936,3 +936,4 @@ button.simple-row:hover { background: var(--surface-2); }
 #tourCard h2 { margin: 4px 0 6px; }
 #tourCard p { margin: 0 0 12px; }
 @media (prefers-reduced-motion: reduce) { #tourSpot { transition: none; } }
+.import-file-info { margin: -4px 0 6px; font-weight: 700; color: var(--violet); }

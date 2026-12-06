@@ -382,18 +382,54 @@ const importMoves = new Map(); // item id -> ticked: bills to move to that accou
 const importPriceTicks = new Map(); // item id -> ticked: price changes to save
 const importRecurringAdded = new Map(); // "kind:sender key" -> { id, s, kind }: items added from this import
 
+// Several files at once (one per account): one dialog per file, in turn.
+// Each applied file is its own undo step; the last toast undoes them all.
+let importBatch = null; // { files, at, applied, amounts, balances, skipped: [], failed: [] }
+let importFileName = "";
+
+function openBankImports(files) {
+  importBatch = { files: [...files], at: 0, applied: 0, amounts: 0, balances: 0, skipped: [], failed: [] };
+  nextBankImport();
+}
+
+async function nextBankImport() {
+  const b = importBatch;
+  while (b && b.at < b.files.length) {
+    const file = b.files[b.at++];
+    if (await openBankImport(file)) return;
+  }
+  finishBankImports();
+}
+
+function finishBankImports() {
+  const b = importBatch;
+  importBatch = null;
+  if (!b || b.files.length < 2) return;
+  const parts = [`${b.amounts} beløp oppdatert`];
+  if (b.balances) parts.push(`${b.balances} ${b.balances === 1 ? "saldo" : "saldoer"} lagret`);
+  if (b.skipped.length) parts.push(`hoppet over ${b.skipped.join(", ")}`);
+  if (b.failed.length) parts.push(`kunne ikke lese ${b.failed.join(", ")}`);
+  const head = `Importert ${b.applied} av ${b.files.length} filer`;
+  showToast(`${head}: ${parts.join(" · ")}`, b.applied ? () => undoSteps(b.applied) : undefined);
+  render();
+}
+
+// A file that can't be read: said straight away alone, collected in a batch
+function importFileFailed(file, message) {
+  if (importBatch?.files.length > 1) importBatch.failed.push(file.name);
+  else alert(message);
+  return false;
+}
+
 async function openBankImport(file) {
   let txs;
   try {
     txs = parseBankCsv(decodeBankFile(new Uint8Array(await file.arrayBuffer())));
   } catch (e) {
-    alert(e.message);
-    return;
+    return importFileFailed(file, e.message);
   }
-  if (!txs.length) {
-    alert("Fant ingen transaksjoner i filen.");
-    return;
-  }
+  if (!txs.length) return importFileFailed(file, "Fant ingen transaksjoner i filen.");
+  importFileName = file.name || "";
   const items = Store.items();
   const rules = Store.importRules();
   const used = new Set();
@@ -414,6 +450,7 @@ async function openBankImport(file) {
   });
   renderBankImport();
   document.getElementById("importDialog").showModal();
+  return true;
 }
 
 function renderBankImport() {
@@ -449,6 +486,13 @@ function renderBankImport() {
   const internal = importRows.filter((r) => !r.itemId && r.internal);
   const rest = importRows.filter((r) => !r.itemId && !r.logged && !r.micro && !r.internal);
   const months = [...new Set(importRows.map((r) => r.tx.date.slice(0, 7)))].sort();
+  const batch = importBatch?.files.length > 1 ? importBatch : null;
+  const account = Store.accounts().find((a) => a.id === importAccount.id);
+  const info = document.getElementById("importFileInfo");
+  info.hidden = !batch;
+  info.textContent = batch ? `Fil ${batch.at} av ${batch.files.length} · ${account ? account.name : importFileName}` : "";
+  document.getElementById("importCancelBtn").textContent = batch ? "Hopp over" : "Avbryt";
+  document.getElementById("importStopBtn").hidden = !batch || batch.at >= batch.files.length;
   document.getElementById("importIntro").textContent =
     `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
     "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
@@ -494,7 +538,7 @@ function importAccountPicker() {
   sel.value = importAccount.id;
   const numberFree = importAccount.number && !accounts.some((a) => a.number === importAccount.number);
   const last = importRows.map((r) => r.tx.date).sort().at(-1);
-  const balance = known && known.type === "spending" && last ? el("label", { class: "import-balance" },
+  const balance = known && last ? el("label", { class: "import-balance" },
     el("span", { text: `Saldo etter siste transaksjon (${Number(last.slice(8))}.${Number(last.slice(5, 7))}.)` }),
     el("input", { type: "text", inputmode: "numeric", class: "amount-input", id: "importBalance", placeholder: "valgfritt",
       value: importAccount.balance, "aria-label": "Saldo etter siste transaksjon",
@@ -731,10 +775,27 @@ function initBankImport() {
   const input = document.getElementById("bankFile");
   document.getElementById("bankImportBtn").addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
-    if (input.files[0]) openBankImport(input.files[0]);
+    if (input.files.length) openBankImports(input.files);
     input.value = "";
   });
-  document.getElementById("importCancelBtn").addEventListener("click", () => document.getElementById("importDialog").close());
+  const dialog = document.getElementById("importDialog");
+  // «Hopp over» (Avbryt with one file): this file is left out, the next comes
+  document.getElementById("importCancelBtn").addEventListener("click", () => {
+    if (importBatch) importBatch.skipped.push(importFileName);
+    dialog.close();
+    nextBankImport();
+  });
+  // Esc or «Avbryt resten»: stop here; what was imported stays
+  const stop = () => {
+    if (importBatch) {
+      importBatch.skipped.push(importFileName, ...importBatch.files.slice(importBatch.at).map((f) => f.name));
+      importBatch.at = importBatch.files.length;
+    }
+    dialog.close();
+    finishBankImports();
+  };
+  document.getElementById("importStopBtn").addEventListener("click", stop);
+  dialog.addEventListener("cancel", (e) => { e.preventDefault(); stop(); });
   document.getElementById("importApplyBtn").addEventListener("click", () => {
     const moves = importMoveSuggestions().map((it) => it.id).filter((id) => importMoves.get(id));
     const balance = parseAmount(importAccount.balance);
@@ -742,8 +803,17 @@ function initBankImport() {
       .map((p) => ({ itemId: p.item.id, fromYm: p.fromYm, amount: p.amount }));
     const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves, prices,
       balance: balance === null || Number.isNaN(balance) ? undefined : balance });
-    document.getElementById("importDialog").close();
+    dialog.close();
     const saved = Number.isFinite(balance) && importAccount.id;
+    if (importBatch?.files.length > 1) {
+      importBatch.applied += 1;
+      importBatch.amounts += n;
+      if (saved) importBatch.balances += 1;
+      render();
+      nextBankImport();
+      return;
+    }
+    importBatch = null;
     showToast(`Importert: ${n} beløp oppdatert${saved ? " · saldo lagret" : ""}`, () => undoSteps(1));
     render();
   });
