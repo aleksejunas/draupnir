@@ -11,7 +11,7 @@
 
 // The sync server. Empty: household sync isn't offered. A test or a local
 // server can point elsewhere with localStorage["draupnir-sync-url"].
-const SYNC_URL = "";
+const SYNC_URL = "https://draupnir-sync.photo-bba.workers.dev";
 const HOUSEHOLD_KEY = "draupnir-household";
 const HUS = "hus:"; // prefix of stored file paths that live in the household
 
