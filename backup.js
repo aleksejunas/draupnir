@@ -75,67 +75,27 @@ const Backup = {
     }
   },
 
-  // ---- Dropbox ----
+  // ---- The remote store (Dropbox or the household) ----
 
-  async remoteCall(endpoint, args) {
-    const token = await getAccessToken();
-    const res = await fetch(`https://api.dropboxapi.com/2/${endpoint}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(args),
-    });
-    if (res.status === 409) {
-      const err = await res.json().catch(() => ({}));
-      return { notFound: err.error_summary?.includes("not_found"), error: err.error_summary };
-    }
-    if (!res.ok) throw await apiError(endpoint, res);
-    return res.json();
+  remotePath(name) {
+    return `${REMOTE_DIR}/draupnir-${name}.sqlite`;
   },
   async remoteNames() {
-    const names = [];
-    let res = await this.remoteCall("files/list_folder", { path: REMOTE_DIR });
-    while (res && !res.notFound && !res.error) {
-      for (const e of res.entries) {
-        if (e[".tag"] === "file") names.push(e.name.replace(/^draupnir-/, "").replace(/\.sqlite$/, ""));
-      }
-      if (!res.has_more) break;
-      res = await this.remoteCall("files/list_folder/continue", { cursor: res.cursor });
-    }
-    return names;
+    return (await activeRemote().listFiles(REMOTE_DIR))
+      .map((n) => n.replace(/^draupnir-/, "").replace(/\.sqlite$/, ""));
   },
+  // A backup with this name may exist already – another device made it
   async saveRemote(name, bytes) {
-    const token = await getAccessToken();
-    const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/octet-stream",
-        "Dropbox-API-Arg": JSON.stringify({ path: `${REMOTE_DIR}/draupnir-${name}.sqlite`, mode: "add", mute: true }),
-      },
-      body: bytes,
-    });
-    // 409: a backup with this name already exists – another device made it
-    if (!res.ok && res.status !== 409) throw await apiError("backup", res);
+    await activeRemote().putFile(this.remotePath(name), bytes);
   },
   async loadRemote(name) {
-    const token = await getAccessToken();
-    const res = await fetch("https://content.dropboxapi.com/2/files/download", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Dropbox-API-Arg": JSON.stringify({ path: `${REMOTE_DIR}/draupnir-${name}.sqlite` }),
-      },
-    });
-    if (!res.ok) throw await apiError("nedlasting av kopi", res);
-    return new Uint8Array(await res.arrayBuffer());
+    return new Uint8Array(await (await activeRemote().getFile(this.remotePath(name))).arrayBuffer());
   },
   async pruneRemote() {
     const names = await this.remoteNames();
     const keep = backupsToKeep(names, this.today(), this.retentionMonths());
     for (const name of names) {
-      if (!keep.has(name)) {
-        await this.remoteCall("files/delete_v2", { path: `${REMOTE_DIR}/draupnir-${name}.sqlite` });
-      }
+      if (!keep.has(name)) await activeRemote().deleteFile(this.remotePath(name));
     }
   },
 
@@ -162,7 +122,7 @@ const Backup = {
       await this.pruneRemote();
       localStorage.setItem("draupnir-remote-backup", today);
     } catch (e) {
-      console.error("Dropbox backup failed:", e);
+      console.error("Remote backup failed:", e);
     }
     this.renderList();
   },
@@ -178,7 +138,7 @@ const Backup = {
         await this.saveRemote(name, bytes);
         remote = true;
       } catch (e) {
-        console.error("Dropbox backup failed:", e);
+        console.error("Remote backup failed:", e);
       }
     }
     return { name, bytes, remote };
@@ -187,7 +147,7 @@ const Backup = {
   async panic() {
     const { name, bytes, remote } = await this.now("manual");
     downloadBlob(new Blob([bytes], { type: "application/octet-stream" }), `draupnir-${name}.sqlite`);
-    showToast(remote ? "Kopi lagret her, i Dropbox og som fil" : "Kopi lagret her og som fil");
+    showToast(remote ? `Kopi lagret her, ${activeRemote().where} og som fil` : "Kopi lagret her og som fil");
     this.renderList();
   },
 
@@ -234,8 +194,9 @@ const Backup = {
     const parts = section("På denne enheten", "local", await this.localNames().catch(() => []));
     if (isConnected()) {
       const remote = await this.remoteNames().catch(() => null);
-      parts.push(...(remote ? section("I Dropbox", "remote", remote)
-        : [el("p", { class: "muted small", text: "Fikk ikke hentet kopiene i Dropbox." })]));
+      const where = activeRemote().where;
+      parts.push(...(remote ? section(where[0].toUpperCase() + where.slice(1), "remote", remote)
+        : [el("p", { class: "muted small", text: `Fikk ikke hentet kopiene ${where}.` })]));
     }
     box.replaceChildren(...parts);
   },
