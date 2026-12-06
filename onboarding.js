@@ -20,6 +20,7 @@ function renderWelcome() {
         b.scrollIntoView({ block: "center" });
         b.focus();
       }),
+      typeof syncUrl === "function" && syncUrl() ? button("Jeg har fått en invitasjon", openPasteInvite) : null,
       button("Prøv med eksempler", seed))));
 }
 

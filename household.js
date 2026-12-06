@@ -120,9 +120,8 @@ async function sealPath(path) {
 
 // ---- Server calls ----
 
-async function hhFetch(rest, { method = "GET", body, headers = {} } = {}) {
-  const s = householdState();
-  const k = await keys();
+async function hhFetch(rest, { method = "GET", body, headers = {} } = {}, s = householdState(), k = null) {
+  k ||= await keys();
   const res = await fetch(`${syncUrl()}/h/${s.id}/${rest}`, {
     method,
     body,
@@ -215,6 +214,185 @@ async function createHousehold() {
   renderHousehold();
 }
 
+// ---- Invitations ----
+// The link carries the household: …/draupnir/#hus=<id>.<secret>. What comes
+// after # is never sent to any server, GitHub Pages included.
+
+const INVITE = /hus=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})/;
+
+function inviteLink() {
+  const s = householdState();
+  return `${location.origin}${location.pathname}#hus=${s.id}.${s.secret}`;
+}
+
+function parseInvite(text) {
+  const m = INVITE.exec(text || "");
+  return m ? { id: m[1], secret: m[2] } : null;
+}
+
+const householdDialog = () => document.getElementById("householdDialog");
+
+function showHouseholdDialog(...children) {
+  const d = householdDialog();
+  d.replaceChildren(el("form", { method: "dialog", class: "household-form" }, ...children));
+  if (!d.open) d.showModal();
+  return d;
+}
+
+const dialogButton = (text, onclick, kind = "btn-ghost") =>
+  el("button", { type: "button", class: kind, text, onclick });
+
+function openInvite() {
+  const link = inviteLink();
+  const qr = qrcode(0, "M");
+  qr.addData(link);
+  qr.make();
+  const code = el("div", { class: "household-qr", "aria-label": "QR-kode med invitasjonslenken" });
+  code.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  showHouseholdDialog(
+    el("h2", { text: "Inviter til husstanden" }),
+    el("p", { class: "muted small", text: "Skann koden med kameraet på den andre telefonen, eller send lenken. " +
+      "Alle med lenken kan se og endre økonomien – del den bare med de du bor med." }),
+    code,
+    el("div", { class: "dialog-actions" },
+      navigator.share ? dialogButton("Del lenken", () =>
+        navigator.share({ title: "Draupnir", text: "Bli med i husstanden min i Draupnir", url: link }).catch(() => {})) : null,
+      dialogButton("Kopier lenken", async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+          showToast("Lenken er kopiert");
+        } catch {
+          prompt("Kopier lenken", link);
+        }
+      }),
+      el("span", { class: "spacer" }),
+      dialogButton("Lukk", () => householdDialog().close(), "btn-primary")));
+}
+
+// For a device where the link opens in the wrong place (an installed app on
+// iPhone has its own storage, apart from Safari): paste it instead
+function openPasteInvite() {
+  const input = el("input", { type: "text", id: "invitePaste", placeholder: "https://…#hus=…", autocomplete: "off" });
+  const error = el("p", { class: "bad-text small", hidden: true });
+  const go = () => {
+    const inv = parseInvite(input.value);
+    if (!inv) {
+      error.textContent = "Det ser ikke ut som en invitasjonslenke.";
+      error.hidden = false;
+      return;
+    }
+    openJoin(inv.id, inv.secret);
+  };
+  showHouseholdDialog(
+    el("h2", { text: "Bli med i en husstand" }),
+    el("p", { class: "muted small", text: "Åpne lenken du fikk, eller skann QR-koden med kameraet. " +
+      "Åpnes lenken i nettleseren i stedet for appen, kopierer du den og limer den inn her." }),
+    el("div", { class: "field" }, el("label", { for: "invitePaste", text: "Invitasjonslenke" }), input),
+    error,
+    el("div", { class: "dialog-actions" },
+      el("span", { class: "spacer" }),
+      dialogButton("Avbryt", () => householdDialog().close()),
+      dialogButton("Fortsett", go, "btn-primary")));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  input.focus();
+}
+
+// The household's database, read with the keys from the link (nothing saved)
+async function fetchInvitedHousehold(id, secret) {
+  const k = await deriveHouseholdKeys(secret);
+  const res = await hhFetch("db", {}, { id, secret }, k);
+  if (res.status === 404) throw new Error("Fant ikke husstanden. Lenken kan være gammel – be om en ny.");
+  if (!res.ok) throw await hhError("nedlasting", res);
+  return decryptBytes(k.data, await res.arrayBuffer());
+}
+
+async function openJoin(id, secret) {
+  if (householdState()?.id === id) {
+    householdDialog().close();
+    showToast("Denne enheten er allerede med i husstanden");
+    return;
+  }
+  if (!syncUrl()) return;
+  showHouseholdDialog(el("h2", { text: "Bli med i husstanden" }), el("p", { class: "muted", text: "Henter husstanden …" }));
+  let bytes;
+  try {
+    bytes = await fetchInvitedHousehold(id, secret);
+  } catch (e) {
+    const msg = e.message.includes("ikke gyldig") ? "Lenken er ikke gyldig lenger. Be om en ny invitasjon." : e.message;
+    showHouseholdDialog(
+      el("h2", { text: "Fikk ikke blitt med" }),
+      el("p", { text: navigator.onLine ? msg : "Du er ikke på nett. Prøv igjen når du har dekning." }),
+      el("div", { class: "dialog-actions" }, el("span", { class: "spacer" }), dialogButton("Lukk", () => householdDialog().close(), "btn-primary")));
+    return;
+  }
+  const own = Store.items().length;
+  const notes = [
+    "Økonomien i husstanden synkes til denne enheten, kryptert.",
+    householdState() ? "Denne enheten er med i en annen husstand nå. Den forlates." : "",
+    own ? `Denne enheten har allerede ${own} ${own === 1 ? "post" : "poster"}. Slå dem sammen med husstanden, eller erstatt dem med det som er i husstanden. Det tas en kopi først.` : "",
+  ].filter(Boolean);
+  showHouseholdDialog(
+    el("h2", { text: "Bli med i husstanden?" }),
+    ...notes.map((t) => el("p", { class: "muted small", text: t })),
+    el("div", { class: "dialog-actions" },
+      el("span", { class: "spacer" }),
+      dialogButton("Avbryt", () => householdDialog().close()),
+      own ? dialogButton("Erstatt det som er her", () => joinHousehold(id, secret, bytes, "replace")) : null,
+      dialogButton(own ? "Slå sammen" : "Bli med", () => joinHousehold(id, secret, bytes, "merge"), "btn-primary")));
+}
+
+async function joinHousehold(id, secret, bytes, mode) {
+  try {
+    if (Store.items().length) await Backup.now("manual");
+    localStorage.setItem(HOUSEHOLD_KEY, JSON.stringify({ id, secret, seen: true }));
+    householdKeys = null;
+    if (mode === "replace") await Store.restoreFrom(bytes);
+    else Store.mergeBytes(bytes);
+    render();
+    renderHousehold();
+    await sync();
+    askWhoAmI();
+  } catch (e) {
+    alert(`Fikk ikke blitt med: ${e.message}`);
+  }
+}
+
+// Which person uses this device, so «Hvem» and private items work
+function askWhoAmI() {
+  const choose = (id) => {
+    me = id;
+    localStorage.setItem("draupnir-me", id);
+    householdDialog().close();
+    render();
+    showToast("Du er med i husstanden");
+  };
+  const name = el("input", { type: "text", id: "whoNewName", placeholder: "Navnet ditt", autocomplete: "off" });
+  const add = () => {
+    const n = name.value.trim();
+    if (!n) { name.focus(); return; }
+    choose(Store.savePerson({ name: n, sort: Store.people().length }));
+  };
+  showHouseholdDialog(
+    el("h2", { text: "Hvem er du?" }),
+    el("p", { class: "muted small", text: "Velg deg selv. Da ser du dine private poster her, og «Hvem»-filteret vet hvem du er." }),
+    el("div", { class: "who-list" }, ...Store.people().map((p) =>
+      el("button", { type: "button", class: "btn-ghost who-person", style: `--person:${personColor(p.id)}`, text: p.name, onclick: () => choose(p.id) }))),
+    el("div", { class: "row" }, name, dialogButton("Legg til", add)),
+    el("div", { class: "dialog-actions" },
+      el("span", { class: "spacer" }),
+      dialogButton("Hopp over", () => { householdDialog().close(); showToast("Du er med i husstanden"); })));
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+}
+
+// The app was opened from an invitation link: take it out of the address
+// (so it isn't left in the history) and ask
+function handleInviteLink() {
+  const inv = parseInvite(location.hash);
+  if (!inv) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (syncUrl()) openJoin(inv.id, inv.secret);
+}
+
 // ---- Settings card ----
 
 function renderHousehold() {
@@ -227,6 +405,8 @@ function renderHousehold() {
     ? "Denne enheten er med i en husstand. Alt synkes kryptert mellom enhetene i husstanden – serveren kan ikke lese det."
     : "Del økonomien med de du bor med. Alt krypteres på enheten før det sendes, og ingen trenger konto.";
   document.getElementById("householdCreateBtn").hidden = inOne;
+  document.getElementById("householdJoinBtn").hidden = inOne;
+  document.getElementById("householdInviteBtn").hidden = !inOne;
   // Dropbox is the other way to sync; one at a time
   document.getElementById("syncConnectBtn").hidden = inOne;
 }
@@ -241,5 +421,10 @@ function initHousehold() {
       alert(`Fikk ikke laget husstanden: ${e.message}`);
     }
   });
+  document.getElementById("householdInviteBtn").addEventListener("click", openInvite);
+  document.getElementById("householdJoinBtn").addEventListener("click", openPasteInvite);
   renderHousehold();
+  handleInviteLink();
+  // A link opened while the app is already open only changes the hash
+  window.addEventListener("hashchange", handleInviteLink);
 }

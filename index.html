@@ -344,6 +344,8 @@
               <p class="muted small" id="householdIntro"></p>
               <div class="footer-actions">
                 <button type="button" class="btn-primary" id="householdCreateBtn">Lag husstand</button>
+                <button type="button" class="btn-ghost" id="householdJoinBtn">Bli med med lenke</button>
+                <button type="button" class="btn-primary" id="householdInviteBtn" hidden>Inviter</button>
               </div>
             </div>
             <div class="sync-status" id="syncStatus"></div>
@@ -497,6 +499,8 @@
       <div id="tourSpot"></div>
       <div id="tourCard"></div>
     </dialog>
+    <dialog id="householdDialog"></dialog>
+
     <dialog id="welcomeDialog">
       <form id="welcomeForm" novalidate></form>
     </dialog>
@@ -660,6 +664,7 @@
     <script src="vendor/sql-wasm.js"></script>
     <script src="db.js"></script>
     <script src="sync.js"></script>
+    <script src="vendor/qrcode.js"></script>
     <script src="household.js"></script>
     <script src="export.js"></script>
     <script src="vim.js"></script>

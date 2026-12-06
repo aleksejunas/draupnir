@@ -939,3 +939,9 @@ button.simple-row:hover { background: var(--surface-2); }
 .import-file-info { margin: -4px 0 6px; font-weight: 700; color: var(--violet); }
 .household { margin: 12px 0 4px; }
 .household h3 { margin: 0 0 4px; font-size: 1rem; }
+.household-qr { width: min(260px, 70vw); margin: 8px auto; background: #fff; padding: 6px; border-radius: 8px; }
+.household-qr svg { display: block; width: 100%; height: auto; }
+.who-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.who-person { border-left: 4px solid var(--person); }
+.household-form .row { display: flex; gap: 8px; }
+.household-form .row input { flex: 1; }

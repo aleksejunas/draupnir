@@ -150,6 +150,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `receipt.js` | leser kvitteringer med Claude Haiku 5.5 |
 | `receiptqueue.js` | bilder som venter på enheten: delte kvitteringer og opplastinger til Dropbox (IndexedDB, også brukt av `sw.js`) |
 | `spar.js` | Spar-fanen: spareforslag, mikrosparing, poeng, rekker, merker, premier, månedsavslutning, Finn penger og bryterne for funksjonene |
+| `vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), QR-koden i invitasjonen |
 | `vendor/anthropic-sdk.mjs` | `@anthropic-ai/sdk` 1.8.0 samlet til én ES-modul med esbuild |
 | `sw.js` | offline |
 
@@ -166,6 +167,11 @@ Under *Oppsett → Data og synk* kan du lage en **husstand**. Den lar flere dele
 
 - **Kryptering:** databasen, kvitteringsbildene og sikkerhetskopiene krypteres på enheten med AES-GCM før de sendes. Det gjelder også filnavnene. Nøkkelen kommer fra en hemmelighet på 32 tilfeldige byte, som bare enhetene i husstanden har. Serveren lagrer bare uleselige data og en hash av tilgangsnøkkelen.
 - **Lagring:** hemmeligheten ligger i `localStorage` på hver enhet, ikke i databasen.
+- **Invitere:** «Inviter» viser en QR-kode og en lenke (`…/draupnir/#hus=<id>.<hemmelighet>`) som kan deles eller kopieres. Delen etter `#` sendes aldri til noen server. Når lenken åpnes, fjernes den fra adresselinjen, og appen spør «Bli med i husstanden?».
+  - Er appen tom, hentes husstanden rett inn.
+  - Har enheten egne poster, velger du **Slå sammen** eller **Erstatt det som er her**. Det tas en kopi først.
+  - Til slutt spør appen «Hvem er du?». Du velger en person eller legger til deg selv, så filteret «Hvem» og private poster virker.
+  - På iPhone har appen på hjemskjermen egen lagring, atskilt fra Safari. Der limer du inn lenken med «Bli med med lenke», eller «Jeg har fått en invitasjon» på velkomstkortet.
 - **Slettet husstand:** finnes ikke husstanden lenger på serveren (for eksempel etter en ny nøkkel), oppretter ikke enheten den på nytt med sine egne data.
 
 **Serveren** ligger i `server/`. Den er en Cloudflare Worker med R2-lagring og har disse grensene: databasen maks 20 MB, hver fil maks 10 MB, og maks 500 MB per husstand. CORS tillater bare appens egne adresser (`ORIGINS` i `wrangler.toml`).
