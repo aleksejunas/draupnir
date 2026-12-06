@@ -94,8 +94,8 @@ async function decryptBytes(key, bytes) {
 // A path segment ("kvitteringer", "2026-12-05-kiwi-1500.jpg") becomes an
 // opaque, deterministic name: the same segment always gives the same name,
 // so files can be found again, and listing a folder can be decrypted back.
-async function sealName(segment) {
-  const k = await keys();
+async function sealName(segment, k = null) {
+  k ||= await keys();
   const plain = new TextEncoder().encode(segment);
   const iv = new Uint8Array(await crypto.subtle.sign("HMAC", k.nameIv, plain)).slice(0, 12);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k.names, plain));
@@ -105,24 +105,24 @@ async function sealName(segment) {
   return b64u.encode(out);
 }
 
-async function openName(name) {
-  const k = await keys();
+async function openName(name, k = null) {
+  k ||= await keys();
   const b = b64u.decode(name);
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, k.names, b.slice(12));
   return new TextDecoder().decode(plain);
 }
 
 // "/kvitteringer/2026-12/a.jpg" or "hus:/kvitteringer/…" -> "<sealed>/<sealed>/<sealed>"
-async function sealPath(path) {
+async function sealPath(path, k = null) {
   const segments = path.replace(/^hus:/, "").split("/").filter(Boolean);
-  return (await Promise.all(segments.map(sealName))).join("/");
+  return (await Promise.all(segments.map((s) => sealName(s, k)))).join("/");
 }
 
 // ---- Server calls ----
 
 async function hhFetch(rest, { method = "GET", body, headers = {} } = {}, s = householdState(), k = null) {
   k ||= await keys();
-  const res = await fetch(`${syncUrl()}/h/${s.id}/${rest}`, {
+  const res = await fetch(`${syncUrl()}/h/${s.id}${rest ? `/${rest}` : ""}`, {
     method,
     body,
     headers: { Authorization: `Bearer ${k.auth}`, ...headers },
@@ -265,6 +265,64 @@ async function moveFromDropbox() {
   showHouseholdDialog(el("h2", { text: "Ferdig" }), ...lines.map((t) => el("p", { class: "muted small", text: t })),
     el("div", { class: "dialog-actions" }, el("span", { class: "spacer" }), dialogButton("OK", () => householdDialog().close(), "btn-primary")));
   return { moved, failed };
+}
+
+// A new key: everything is copied to a new household (new id and secret),
+// then the old one is deleted. Other devices lose access and are told to ask
+// for a new invitation. File paths stored in the database stay the same.
+async function rotateHouseholdKey() {
+  await sync();
+  const oldS = householdState();
+  const oldK = await keys();
+  const newS = newHouseholdState();
+  const newK = await deriveHouseholdKeys(newS.secret);
+  const progress = el("p", { class: "muted" });
+  showHouseholdDialog(el("h2", { text: "Lager ny nøkkel" }), progress);
+  try {
+    const list = await hhFetch("f?all=1", {}, oldS, oldK);
+    if (!list.ok) throw await hhError("liste", list);
+    const sealed = await list.json();
+    // The database first: it creates the new household
+    progress.textContent = "Flytter dataene …";
+    const db = await hhFetch("db", { method: "PUT", body: await encryptBytes(newK.data, Store.exportBytes()), headers: { "If-None-Match": "*" } }, newS, newK);
+    if (!db.ok) throw await hhError("opplasting", db);
+    let n = 0;
+    for (const sp of sealed) {
+      progress.textContent = `Flytter filer: ${++n} av ${sealed.length}`;
+      const plain = (await Promise.all(sp.split("/").map((x) => openName(x, oldK)))).join("/");
+      const res = await hhFetch(`f/${sp}`, {}, oldS, oldK);
+      if (!res.ok) throw await hhError("nedlasting", res);
+      const data = await decryptBytes(oldK.data, await res.arrayBuffer());
+      const put = await hhFetch(`f/${await sealPath(plain, newK)}`, { method: "PUT", body: await encryptBytes(newK.data, data) }, newS, newK);
+      if (!put.ok) throw await hhError("opplasting", put);
+    }
+  } catch (e) {
+    // The old household is untouched; throw away what was made of the new one
+    await hhFetch("", { method: "DELETE" }, newS, newK).catch(() => {});
+    showHouseholdDialog(el("h2", { text: "Fikk ikke laget ny nøkkel" }),
+      el("p", { text: `${e.message}. Husstanden er som før.` }),
+      el("div", { class: "dialog-actions" }, el("span", { class: "spacer" }), dialogButton("Lukk", () => householdDialog().close(), "btn-primary")));
+    return false;
+  }
+  localStorage.setItem(HOUSEHOLD_KEY, JSON.stringify({ ...newS, seen: true }));
+  householdKeys = null;
+  await hhFetch("", { method: "DELETE" }, oldS, oldK).catch((e) => console.warn("delete old household", e));
+  await sync();
+  renderHousehold();
+  openInvite();
+  householdDialog().querySelector("h2").textContent = "Ny nøkkel laget";
+  householdDialog().querySelector("p").textContent = "De andre enhetene har mistet tilgangen. Del den nye lenken med dem som skal være med. " +
+    "Alle med lenken kan se og endre økonomien.";
+  return true;
+}
+
+// This device stops syncing; its data stays, and the household goes on
+function leaveHousehold() {
+  localStorage.removeItem(HOUSEHOLD_KEY);
+  householdKeys = null;
+  setStatus(isConnected() ? "" : "Ikke med i en husstand – lagres bare på denne enheten");
+  renderHousehold();
+  if (isConnected()) sync();
 }
 
 // ---- Invitations ----
@@ -461,6 +519,7 @@ function renderHousehold() {
   document.getElementById("householdJoinBtn").hidden = inOne;
   document.getElementById("householdInviteBtn").hidden = !inOne;
   document.getElementById("householdMoveBtn").hidden = !(inOne && isConnectedDropbox());
+  document.getElementById("householdManage").hidden = !inOne;
   // Dropbox is the other way to sync; one at a time
   document.getElementById("syncConnectBtn").hidden = inOne;
 }
@@ -478,6 +537,18 @@ function initHousehold() {
   });
   document.getElementById("householdInviteBtn").addEventListener("click", openInvite);
   document.getElementById("householdJoinBtn").addEventListener("click", openPasteInvite);
+  document.getElementById("householdRotateBtn").addEventListener("click", () => {
+    const msg = "Lage ny nøkkel?\n\nAlle andre enheter mister tilgangen til husstanden og må inviteres på nytt med en ny lenke. " +
+      "Bruk dette hvis noen ikke skal være med lenger, eller lenken har kommet på avveie.";
+    if (confirm(msg)) rotateHouseholdKey();
+  });
+  document.getElementById("householdLeaveBtn").addEventListener("click", () => {
+    const msg = "Forlate husstanden?\n\nDataene blir liggende på denne enheten, men synkes ikke lenger. De andre beholder husstanden.";
+    if (confirm(msg)) {
+      leaveHousehold();
+      showToast("Enheten er ikke lenger med i husstanden");
+    }
+  });
   document.getElementById("householdMoveBtn").addEventListener("click", async () => {
     await moveFromDropbox();
     renderHousehold();

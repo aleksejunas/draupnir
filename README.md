@@ -174,6 +174,9 @@ Under *Oppsett → Data og synk* kan du lage en **husstand**. Den lar flere dele
   - På iPhone har appen på hjemskjermen egen lagring, atskilt fra Safari. Der limer du inn lenken med «Bli med med lenke», eller «Jeg har fått en invitasjon» på velkomstkortet.
 - **Fra Dropbox:** lager du husstanden mens Dropbox er tilkoblet, flytter synken over, og kvitteringsbildene flyttes med (hentes fra Dropbox og lagres kryptert i husstanden). Filene i Dropbox blir liggende. Når alle bildene er flyttet, kobles Dropbox fra. Feiler noen, forblir Dropbox tilkoblet så de fortsatt vises, og «Flytt kvitteringsbilder fra Dropbox» prøver igjen.
 - **Bilder og kopier:** kvitteringsbilder og sikkerhetskopier lagres i husstanden når enheten er med i en.
+- **Administrer husstanden:**
+  - **Lag ny nøkkel** flytter alt (data, kvitteringsbilder og kopier) til en ny husstand med ny id og hemmelighet, og sletter den gamle. Alle andre enheter mister tilgangen og må inviteres på nytt. Bruk den når noen ikke skal være med lenger, eller lenken har kommet på avveie. Feiler flyttingen, er husstanden som før.
+  - **Forlat husstanden** kobler bare denne enheten fra. Dataene blir liggende på enheten.
 - **Slettet husstand:** finnes ikke husstanden lenger på serveren (for eksempel etter en ny nøkkel), oppretter ikke enheten den på nytt med sine egne data.
 
 **Serveren** ligger i `server/`. Den er en Cloudflare Worker med R2-lagring og har disse grensene: databasen maks 20 MB, hver fil maks 10 MB, og maks 500 MB per husstand. CORS tillater bare appens egne adresser (`ORIGINS` i `wrangler.toml`).

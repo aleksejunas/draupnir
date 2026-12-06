@@ -6,6 +6,7 @@
 //   PUT    /h/:id/db            If-Match: <etag> (update) or If-None-Match: *
 //                               (first upload, creates the household); 412 on conflict
 //   GET    /h/:id/f?prefix=a/   names of the files under a/ (JSON array)
+//   GET    /h/:id/f?all=1       every file's path (for moving to a new key)
 //   GET    /h/:id/f/<path>      a file
 //   PUT    /h/:id/f/<path>      If-None-Match: * never overwrites (412)
 //   DELETE /h/:id/f/<path>
@@ -110,6 +111,10 @@ async function handle(req, env) {
   if (kind === "f") {
     if (!rest) {
       if (method !== "GET") return [405, "method"];
+      if (url.searchParams.get("all") === "1") {
+        const objs = await listAll(env.BUCKET, base + "f/");
+        return [200, JSON.stringify(objs.map((o) => o.key.slice((base + "f/").length))), { "Content-Type": "application/json" }];
+      }
       const prefix = url.searchParams.get("prefix") || "";
       if (prefix && !PATH.test(prefix.replace(/\/$/, ""))) return [400, "bad prefix"];
       const objs = await listAll(env.BUCKET, base + "f/" + prefix);

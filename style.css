@@ -945,3 +945,5 @@ button.simple-row:hover { background: var(--surface-2); }
 .who-person { border-left: 4px solid var(--person); }
 .household-form .row { display: flex; gap: 8px; }
 .household-form .row input { flex: 1; }
+.household-manage { margin-top: 10px; }
+.household-manage summary { cursor: pointer; color: var(--muted, inherit); }

@@ -348,6 +348,14 @@
                 <button type="button" class="btn-primary" id="householdInviteBtn" hidden>Inviter</button>
                 <button type="button" class="btn-ghost" id="householdMoveBtn" hidden>Flytt kvitteringsbilder fra Dropbox</button>
               </div>
+              <details class="household-manage" id="householdManage" hidden>
+                <summary>Administrer husstanden</summary>
+                <p class="muted small">«Lag ny nøkkel» stenger alle andre ute til de får en ny invitasjon. «Forlat» kobler bare denne enheten fra.</p>
+                <div class="footer-actions">
+                  <button type="button" class="btn-ghost" id="householdRotateBtn">Lag ny nøkkel</button>
+                  <button type="button" class="btn-danger" id="householdLeaveBtn">Forlat husstanden</button>
+                </div>
+              </details>
             </div>
             <div class="sync-status" id="syncStatus"></div>
             <div class="sync-connect" id="syncConnect" hidden>
