@@ -937,3 +937,5 @@ button.simple-row:hover { background: var(--surface-2); }
 #tourCard p { margin: 0 0 12px; }
 @media (prefers-reduced-motion: reduce) { #tourSpot { transition: none; } }
 .import-file-info { margin: -4px 0 6px; font-weight: 700; color: var(--violet); }
+.household { margin: 12px 0 4px; }
+.household h3 { margin: 0 0 4px; font-size: 1rem; }

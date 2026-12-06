@@ -339,6 +339,13 @@
               <button type="button" class="btn-ghost" id="syncConnectBtn">Koble til Dropbox</button>
               <input type="file" id="importDbFile" accept=".sqlite,.db,application/octet-stream" hidden />
             </div>
+            <div class="household" id="householdBox" hidden>
+              <h3>Husstand</h3>
+              <p class="muted small" id="householdIntro"></p>
+              <div class="footer-actions">
+                <button type="button" class="btn-primary" id="householdCreateBtn">Lag husstand</button>
+              </div>
+            </div>
             <div class="sync-status" id="syncStatus"></div>
             <div class="sync-connect" id="syncConnect" hidden>
               <p>
@@ -653,6 +660,7 @@
     <script src="vendor/sql-wasm.js"></script>
     <script src="db.js"></script>
     <script src="sync.js"></script>
+    <script src="household.js"></script>
     <script src="export.js"></script>
     <script src="vim.js"></script>
     <script src="backup.js"></script>

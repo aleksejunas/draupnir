@@ -138,7 +138,9 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | Fil | Innhold |
 |---|---|
 | `db.js` | skjema, lokal lagring og fletting |
-| `sync.js` | Dropbox |
+| `sync.js` | synk og felles grensesnitt for lagring (Dropbox er én av dem) |
+| `household.js` | husstand: kryptert synk mot egen server |
+| `server/worker.js` | synkserveren for husstand (Cloudflare Worker + R2) |
 | `app.js` | visninger |
 | `vim.js` | tastatur |
 | `export.js` | CSV og databasefil |
@@ -157,6 +159,32 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 python3 -m http.server 8765
 # åpne http://localhost:8765
 ```
+
+### Husstand (kryptert synk uten Dropbox)
+
+Under *Oppsett → Data og synk* kan du lage en **husstand**. Den lar flere dele økonomien uten at noen trenger Dropbox eller en konto.
+
+- **Kryptering:** databasen, kvitteringsbildene og sikkerhetskopiene krypteres på enheten med AES-GCM før de sendes. Det gjelder også filnavnene. Nøkkelen kommer fra en hemmelighet på 32 tilfeldige byte, som bare enhetene i husstanden har. Serveren lagrer bare uleselige data og en hash av tilgangsnøkkelen.
+- **Lagring:** hemmeligheten ligger i `localStorage` på hver enhet, ikke i databasen.
+- **Slettet husstand:** finnes ikke husstanden lenger på serveren (for eksempel etter en ny nøkkel), oppretter ikke enheten den på nytt med sine egne data.
+
+**Serveren** ligger i `server/`. Den er en Cloudflare Worker med R2-lagring og har disse grensene: databasen maks 20 MB, hver fil maks 10 MB, og maks 500 MB per husstand. CORS tillater bare appens egne adresser (`ORIGINS` i `wrangler.toml`).
+
+Slik setter du den opp:
+
+```sh
+cd server
+npm install
+npx wrangler login
+npx wrangler r2 bucket create draupnir
+npx wrangler deploy
+```
+
+Lim deretter Worker-adressen inn i `SYNC_URL` i `household.js`. Står den tom, vises ikke husstand i appen.
+
+For å kjøre den lokalt: `npx wrangler dev --port 8787`, og sett `localStorage["draupnir-sync-url"] = "http://localhost:8787"` i appen.
+
+Før en offentlig lansering bør oppretting av husstander beskyttes mot spam, for eksempel med Cloudflare Turnstile.
 
 ### Sette opp Dropbox
 

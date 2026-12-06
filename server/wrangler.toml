@@ -1,0 +1,10 @@
+name = "draupnir-sync"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ORIGINS = "https://aleksejunas.github.io,http://localhost:8765,http://localhost:8766"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "draupnir"
