@@ -205,13 +205,66 @@ function newHouseholdState() {
   };
 }
 
-// A new household with what is on this device; the first sync uploads it
+// A new household with what is on this device; the first sync uploads it.
+// Coming from Dropbox, the receipt images move along.
 async function createHousehold() {
   localStorage.setItem(HOUSEHOLD_KEY, JSON.stringify(newHouseholdState()));
   householdKeys = null;
   renderHousehold();
   await sync();
+  if (isConnectedDropbox()) await moveFromDropbox();
   renderHousehold();
+}
+
+// Receipts whose image is still in Dropbox: { receiptId, path }
+function imagesInDropbox() {
+  const seen = new Map();
+  for (const p of Store.purchases({})) {
+    if (p.image_path && !p.image_path.startsWith(HUS) && !seen.has(p.receipt_id)) seen.set(p.receipt_id, p.image_path);
+  }
+  return [...seen].map(([receiptId, path]) => ({ receiptId, path }));
+}
+
+// Each image is fetched from Dropbox and stored, encrypted, in the household.
+// The files in Dropbox are left where they are. When all have moved, Dropbox
+// is disconnected; if some failed, it stays so they can still be shown and
+// moved later («Flytt kvitteringsbilder fra Dropbox»).
+async function moveFromDropbox() {
+  const todo = imagesInDropbox();
+  let moved = 0;
+  let failed = 0;
+  const progress = el("p", { class: "muted" });
+  const show = () => { progress.textContent = `Flytter kvitteringsbilder fra Dropbox: ${moved + failed} av ${todo.length}`; };
+  if (todo.length) {
+    showHouseholdDialog(el("h2", { text: "Flytter fra Dropbox" }), progress);
+    show();
+  }
+  for (const t of todo) {
+    try {
+      const blob = await DropboxRemote.getFile(t.path);
+      const path = await HouseholdRemote.putFile(t.path, blob, { autorename: true });
+      Store.setReceiptImage(t.receiptId, path);
+      moved++;
+    } catch (e) {
+      console.warn("move receipt image", t.path, e);
+      failed++;
+    }
+    show();
+  }
+  if (moved) await sync();
+  if (!failed) {
+    await disconnect();
+    sync(); // the status line shows the household again
+  }
+  const lines = [
+    "Husstanden er laget. Dataene synkes nå kryptert gjennom husstanden i stedet for Dropbox.",
+    moved ? `${moved} ${moved === 1 ? "kvitteringsbilde" : "kvitteringsbilder"} er flyttet.` : "",
+    failed ? `${failed} ${failed === 1 ? "bilde" : "bilder"} kunne ikke flyttes. Dropbox er fortsatt koblet til, så de kan vises og flyttes senere.`
+      : "Dropbox er koblet fra. Filene der blir liggende – slett dem selv når du vil.",
+  ].filter(Boolean);
+  showHouseholdDialog(el("h2", { text: "Ferdig" }), ...lines.map((t) => el("p", { class: "muted small", text: t })),
+    el("div", { class: "dialog-actions" }, el("span", { class: "spacer" }), dialogButton("OK", () => householdDialog().close(), "btn-primary")));
+  return { moved, failed };
 }
 
 // ---- Invitations ----
@@ -407,13 +460,15 @@ function renderHousehold() {
   document.getElementById("householdCreateBtn").hidden = inOne;
   document.getElementById("householdJoinBtn").hidden = inOne;
   document.getElementById("householdInviteBtn").hidden = !inOne;
+  document.getElementById("householdMoveBtn").hidden = !(inOne && isConnectedDropbox());
   // Dropbox is the other way to sync; one at a time
   document.getElementById("syncConnectBtn").hidden = inOne;
 }
 
 function initHousehold() {
   document.getElementById("householdCreateBtn").addEventListener("click", async () => {
-    const msg = "Lage en husstand?\n\nDataene på denne enheten lastes opp kryptert. Etterpå kan du invitere andre.";
+    const msg = "Lage en husstand?\n\nDataene på denne enheten lastes opp kryptert. Etterpå kan du invitere andre." +
+      (isConnectedDropbox() ? "\n\nSynken flyttes fra Dropbox til husstanden, og kvitteringsbildene flyttes med." : "");
     if (!confirm(msg)) return;
     try {
       await createHousehold();
@@ -423,6 +478,10 @@ function initHousehold() {
   });
   document.getElementById("householdInviteBtn").addEventListener("click", openInvite);
   document.getElementById("householdJoinBtn").addEventListener("click", openPasteInvite);
+  document.getElementById("householdMoveBtn").addEventListener("click", async () => {
+    await moveFromDropbox();
+    renderHousehold();
+  });
   renderHousehold();
   handleInviteLink();
   // A link opened while the app is already open only changes the hash
