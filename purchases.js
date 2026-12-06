@@ -403,7 +403,10 @@ function savePurchase() {
   const spend = parts.filter((p) => !isBill(p));
   const bills = parts.filter(isBill);
   let points = 0;
+  // Already in from the bank: replaced, so it isn't counted twice
+  const fromBank = !purchase.editing && purchase.source !== "bank" ? matchingBankPurchase(total, purchase.date) : null;
   Store.batch(label, () => {
+    if (fromBank) Store.deleteReceipt(fromBank.id, label);
     if (spend.length) {
       Store.saveReceipt(purchase.receiptId, spend.map((p) => ({
         id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
@@ -437,7 +440,7 @@ function savePurchase() {
   const nameList = (ps) => [...new Set(ps.map((p) => Store.itemName(p.item_id)))].join(", ");
   const what = [spend.length ? `på ${nameList(spend)}` : "", bills.length ? `som ${MONTH_NAMES[Number(saved.date.slice(5, 7)) - 1]}-beløpet for ${nameList(bills)}` : ""]
     .filter(Boolean).join(" og ");
-  showToast(`Lagret: ${kr(total)} ${what}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
+  showToast(`Lagret: ${kr(total)} ${what}${fromBank ? " · erstattet kjøpet fra banken" : ""}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
 }
 
 function deletePurchaseFromDialog() {
@@ -591,6 +594,22 @@ function purchasesSince(accountId, date, at) {
 
 // Bank import: the logged purchase (receipt) this card payment most likely is:
 // same total (±1 kr) within 3 days. `used` holds receipts already matched.
+// The other way round: a receipt logged after the bank import. A purchase
+// from the bank with the same total, booked from 3 days before to 4 days
+// after the receipt's date (the bank is often a day or two behind), is the
+// same purchase: the receipt takes its place. The closest date wins.
+function matchingBankPurchase(total, date) {
+  const receipts = new Map();
+  for (const p of Store.purchases({ after: addDays(date, -4) })) {
+    if (p.source !== "bank" || p.date > addDays(date, 4)) continue;
+    const r = receipts.get(p.receipt_id) || { id: p.receipt_id, sum: 0, date: p.date, store: p.store };
+    r.sum += p.amount;
+    receipts.set(p.receipt_id, r);
+  }
+  return [...receipts.values()].filter((r) => Math.abs(r.sum - total) <= 1)
+    .sort((a, b) => Math.abs(daysBetween(date, a.date)) - Math.abs(daysBetween(date, b.date)))[0] || null;
+}
+
 function matchingPurchase(tx, used = new Set()) {
   if (tx.amount >= 0) return null;
   const receipts = new Map();
