@@ -1,0 +1,149 @@
+// Who owes whom. A shared expense paid from one person's own account (or a
+// card on it) is split equally between everyone; the others owe the payer
+// their share. A personal expense paid from someone else's account is owed in
+// full. Paid from a shared account: nobody owes anything.
+// Purchases count one by one; bills by the month's entered amount. Settling up
+// is an event (kind 'settle', ref '<from person>><to person>').
+
+// Only accounts that are actually set count: an item without one could have
+// been paid by anyone, so it isn't guessed
+function itemAccount(item) {
+  return item.account_id && Store.accounts().some((a) => a.id === item.account_id) ? item.account_id : null;
+}
+
+// The account a purchase was paid from: its own, its card's, else the item's
+function purchaseAccount(p, item) {
+  if (p.account_id) return p.account_id;
+  const card = p.card_id && Store.cards().find((c) => c.id === p.card_id);
+  return card?.account_id || itemAccount(item);
+}
+
+function personOfAccount(id) {
+  return Store.accounts().find((a) => a.id === id)?.person_id || null;
+}
+
+// Every expense since the start month that someone paid for others:
+// { date, what, amount, payer, owner (null = shared), item }.
+// unknown: shared expenses whose account isn't known (left out)
+function oweEntries() {
+  const from = startYm() || "0000-00";
+  const today = todayYm();
+  const items = new Map(Store.items().filter((it) => it.kind === "expense").map((it) => [it.id, it]));
+  const entered = new Map(); // item:ym -> amount typed in (bills, or spending without purchases)
+  for (const r of queryAll(Store.db,
+    "SELECT item_id, ym, SUM(amount) AS amount FROM actuals WHERE deleted = 0 AND amount IS NOT NULL AND ym >= ? AND ym <= ? GROUP BY item_id, ym",
+    [from, today])) entered.set(`${r.item_id}:${r.ym}`, r.amount);
+  const bought = new Set();
+  const out = [];
+  out.unknown = 0;
+  const add = (date, what, amount, accountId, item) => {
+    if (!accountId) {
+      if (!item.person_id && amount) out.unknown++;
+      return;
+    }
+    const payer = personOfAccount(accountId);
+    const owner = item.person_id || null;
+    if (!payer || !amount || payer === owner) return;
+    out.push({ date, what, amount, payer, owner, item });
+  };
+  for (const p of Store.purchases({ after: `${from}-00` })) {
+    const item = items.get(p.item_id);
+    if (!item || p.ym > today) continue;
+    bought.add(`${p.item_id}:${p.ym}`);
+    // A bill's entered amount is what was paid; purchases on it don't add to it
+    if (itemMode(item) === "bill" && entered.has(`${p.item_id}:${p.ym}`)) continue;
+    add(p.date, p.store || item.name, p.amount, purchaseAccount(p, item), item);
+  }
+  for (const [key, amount] of entered) {
+    const [itemId, ym] = key.split(":");
+    const item = items.get(itemId);
+    if (!item) continue;
+    if (itemMode(item) !== "bill" && bought.has(key)) continue;
+    const day = String(Math.min(item.due_day || 1, 28)).padStart(2, "0");
+    add(`${ym}-${day}`, item.name, amount, itemAccount(item), item);
+  }
+  const sorted = out.sort((a, b) => b.date.localeCompare(a.date));
+  sorted.unknown = out.unknown;
+  return sorted;
+}
+
+// Net debts between each pair: [{ from, to, amount }], amount > 0
+function oweBalances() {
+  const people = Store.people().map((p) => p.id);
+  const owe = new Map(); // "a>b" -> kr a owes b
+  const bump = (a, b, kr) => owe.set(`${a}>${b}`, (owe.get(`${a}>${b}`) || 0) + kr);
+  for (const e of oweEntries()) {
+    if (e.owner) bump(e.owner, e.payer, e.amount);
+    else for (const q of people) if (q !== e.payer) bump(q, e.payer, e.amount / people.length);
+  }
+  for (const s of Store.events({ kind: "settle" })) {
+    const [a, b] = (s.ref || "").split(">");
+    if (a && b) bump(a, b, -s.amount);
+  }
+  const out = [];
+  for (let i = 0; i < people.length; i++) {
+    for (let j = i + 1; j < people.length; j++) {
+      const [a, b] = [people[i], people[j]];
+      const net = (owe.get(`${a}>${b}`) || 0) - (owe.get(`${b}>${a}`) || 0);
+      if (Math.round(net) > 0) out.push({ from: a, to: b, amount: Math.round(net) });
+      else if (Math.round(net) < 0) out.push({ from: b, to: a, amount: -Math.round(net) });
+    }
+  }
+  return out;
+}
+
+function settleUp(b) {
+  const text = prompt(`Hvor mye har ${personName(b.from)} betalt ${personName(b.to)}?`, String(b.amount));
+  if (text === null) return;
+  const amount = parseAmount(text);
+  if (!Number.isFinite(amount) || amount <= 0) return;
+  const label = `Oppgjør: ${personName(b.from)} betalte ${personName(b.to)} ${kr(amount)}`;
+  Store.batch(label, () => Store.addEvent({ kind: "settle", ref: `${b.from}>${b.to}`, amount }, label));
+  render();
+  showToast(amount >= b.amount ? `${label} · dere er skuls` : label, () => undoSteps(1));
+}
+
+function renderOwe() {
+  const card = document.getElementById("oweCard");
+  const people = Store.people();
+  card.hidden = !featureOn("owe") || people.length < 2;
+  if (card.hidden) return;
+  const box = document.getElementById("oweBox");
+  if (!Store.accounts().some((a) => a.person_id)) {
+    box.replaceChildren(el("p", { class: "muted small",
+      text: "Sett hvem som eier kontoene under Oppsett → Kontoer. Da ser appen hvem som har betalt for hva." }));
+    return;
+  }
+  const balances = oweBalances();
+  const entries = oweEntries();
+  const settles = Store.events({ kind: "settle" });
+  const lines = balances.length
+    ? balances.map((b) => el("div", { class: "owe-line" },
+      el("span", { class: "owe-text" },
+        el("strong", { text: personName(b.from) }), " skylder ", el("strong", { text: personName(b.to) }), " ",
+        el("strong", { class: "owe-amount", text: kr(b.amount) })),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Gjør opp", onclick: () => settleUp(b) })))
+    : [el("p", { class: "owe-even", text: entries.length ? "Dere er skuls." : "Ingen felles utgifter betalt fra egne kontoer ennå." })];
+  // What it comes from: the latest expenses and settlements
+  const nameOf = (e) => (isHiddenPrivate(e.item) ? `Privat – ${personName(e.item.person_id)}` : e.what);
+  const share = (e) => (e.owner ? `${personName(e.owner)} sin` : `delt på ${people.length}`);
+  const rows = [
+    ...entries.map((e) => ({ date: e.date, node: el("div", { class: "owe-row" },
+      el("span", { class: "muted", text: shortDate(e.date) }),
+      el("span", { class: "owe-what", text: `${nameOf(e)} · ${share(e)}` }),
+      el("span", { text: `${personName(e.payer)} betalte ${kr(e.amount)}` })) })),
+    ...settles.map((s) => {
+      const [a, b] = s.ref.split(">");
+      return { date: s.date, node: el("div", { class: "owe-row owe-settle" },
+        el("span", { class: "muted", text: shortDate(s.date) }),
+        el("span", { class: "owe-what", text: "Oppgjør" }),
+        el("span", { text: `${personName(a)} betalte ${personName(b)} ${kr(s.amount)}` })) };
+    }),
+  ].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15).map((r) => r.node);
+  box.replaceChildren(...lines,
+    rows.length ? el("details", { class: "owe-details" },
+      el("summary", { text: "Hva det kommer av" }),
+      ...rows,
+      el("p", { class: "muted small", text: "Felles utgifter betalt fra én persons egen konto eller kort deles likt. Betalt fra en felleskonto teller ikke." })) : null,
+    entries.unknown ? el("p", { class: "muted small", text: `${entries.unknown} felles beløp uten konto er ikke med. Velg konto på posten (eller «Betalt med» på kjøpet), så telles de.` }) : null);
+}

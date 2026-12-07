@@ -53,6 +53,15 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - **Månedsavslutning:** de ti første dagene i måneden står «Avslutt november» i Snart, med hvordan måneden endte («November endte på +11 900 kr · over budsjett: Strøm»). Kortet starter med «Slik gikk november»: inn, ut, resultatet mot budsjettet og postene som gikk mest over og under (minst 100 kr). Sjekklisten krysser av det appen kan se selv (kvitteringskø, manglende beløp og saldo). Bankimport og avsetninger krysser du av selv, og du kan fullføre uten at alt er krysset av. Ubrukt budsjett på varierende poster (aldri mer enn det som faktisk var til overs) deles med en glidebryter mellom kos og sparing på et sparemål.
   - **Kos og småkjøp:** hva som går til godteri, snacks, brus, alkohol, snus og ferdigmat denne måneden, fordelt på type, sammenlignet med snittet de siste månedene, og varene som går igjen (for eksempel «Freia Melkesjokolade · 3 ganger · 120 kr»). Tallene kommer fra merkene på varene i kvitteringene du har tatt bilde av eller delt. Med **Grense for kos** (av som standard, slås på under *Oppsett → Funksjoner*) setter du en grense per måned (500 kr til du endrer den), ser hvor mye som er igjen, og får 15 poeng for en måned under grensen. Kvitteringer lest før merkingen kom, merkes med «Merk dem nå»: da sendes bare varenavnene til Claude (ikke bildene), hvert navn én gang, og det kan angres.
   - **Finn penger:** abonnementer med sum per måned og år (med «Si opp»), prisøkninger det siste året, poster som har gått over eller tydelig under budsjett tre måneder på rad, og de største varierende postene. På postene som har gått over eller under, setter **Sett til 5 200 kr** budsjettet til snittet (rundet til nærmeste hundrelapp) fra denne måneden. Det kan angres, og tidligere måneder beholder det gamle budsjettet. Ellers endrer kortet ingenting.
+- **Hvem skylder hvem** (på *Oversikt* når dere er minst to personer): appen holder regnskap med hvem som har betalt for hva.
+  - **Felles utgift fra egen konto:** betaler én person en felles utgift fra sin egen konto eller sitt eget kort, deles beløpet likt, og de andre skylder sin del.
+  - **Personlig utgift fra en annens konto:** skyldes i sin helhet.
+  - **Felleskonto:** betalt fra en felleskonto, skylder ingen noe.
+  - **Hva som teller:** kjøp teller ett og ett. Regninger teller med månedens førte beløp. Alt fra og med startmåneden er med.
+  - **Gjør opp:** registrerer en betaling (hele eller deler av beløpet), og den kan angres.
+  - **Hva det kommer av:** viser de siste utgiftene og oppgjørene. Private poster vises som «Privat» for de andre.
+  - **Ukjent betaler:** felles beløp der appen ikke vet hvilken konto som ble brukt, telles ikke, og kortet sier hvor mange det er.
+  - **Oppsett:** kontoene må ha eier under *Oppsett → Kontoer*. Funksjonen kan slås av under *Funksjoner*.
 - **Applås** (*Oppsett → Applås*): appen krever PIN-kode før den viser noe, og kan også låses opp med fingeravtrykket på telefonen (en passkey som bare ligger på telefonen, WebAuthn).
   - **Hold appen åpen:** velg hvor lenge appen holder seg åpen etter at du går ut av den: med en gang, 1, 5, 15 eller 60 minutter. Det gjelder også når telefonen har lukket appen i mellomtiden. Med «Lås med en gang» låses den med en gang du går ut, så appvelgeren ikke viser tallene.
   - **Feil PIN:** etter fem feil må du vente, først 30 sekunder, så lenger.
@@ -150,6 +159,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `app.js` | visninger |
 | `vim.js` | tastatur |
 | `export.js` | CSV og databasefil |
+| `owe.js` | hvem skylder hvem: hvem som betalte felles utgifter, og oppgjør |
 | `applock.js` | applås: PIN-kode og fingeravtrykk (WebAuthn) |
 | `backup.js` | sikkerhetskopier og gjenoppretting |
 | `bankimport.js` | import av kontoutskrift (CSV) |

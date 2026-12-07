@@ -2023,6 +2023,7 @@ function renderOverview() {
   renderSpending(acts);
   renderMissing(items, acts, started);
   renderCategoryBars(items, acts, started);
+  renderOwe();
   renderPeopleSummary(budgetItems(), acts, started);
   renderPriceChanges(items);
   renderYear();

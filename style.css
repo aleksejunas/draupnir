@@ -957,3 +957,12 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .household-form .row input { flex: 1; }
 .household-manage { margin-top: 10px; }
 .household-manage summary { cursor: pointer; color: var(--muted, inherit); }
+.owe-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+.owe-text { font-size: 1.05rem; }
+.owe-amount { color: var(--pink); }
+.owe-even { margin: 4px 0; }
+.owe-details { margin-top: 8px; }
+.owe-details summary { cursor: pointer; }
+.owe-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; padding: 4px 0; font-size: 0.9rem; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); }
+.owe-what { min-width: 0; overflow-wrap: anywhere; }
+.owe-settle { font-style: italic; }
