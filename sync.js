@@ -1,6 +1,17 @@
-// Dropbox sync. The SQLite file is mirrored to Apps/draupnir/draupnir.sqlite
-// in the user's Dropbox. IndexedDB holds the local copy, so the app works offline.
-// Dropbox auth (PKCE) and file calls; the merge is row-level (db.js).
+// Sync. The SQLite file is mirrored to a remote store; IndexedDB holds the local
+// copy, so the app works offline. The merge is row-level (db.js).
+//
+// A remote store has the same shape whatever is behind it:
+//   label, where             "Dropbox", "i Dropbox"
+//   connected()
+//   download()               -> { bytes, rev } (bytes null when there is none yet)
+//   upload(bytes, rev)       -> false on conflict (someone wrote it since rev)
+//   putFile(path, data, { autorename }) -> the path it got; null if it exists
+//                               and autorename is off
+//   getFile(path)            -> Blob
+//   listFiles(dir)           -> file names in dir
+//   deleteFile(path)
+// Dropbox is one of them: Apps/draupnir/draupnir.sqlite, auth with PKCE.
 
 // Create an "App folder" app named "draupnir" at dropbox.com/developers/apps
 // and paste its App key here.
@@ -25,7 +36,7 @@ function setTokens(t) {
   if (t) localStorage.setItem(TOKEN_KEY, JSON.stringify(t));
   else localStorage.removeItem(TOKEN_KEY);
 }
-function isConnected() {
+function isConnectedDropbox() {
   return !!getTokens()?.refresh_token;
 }
 
@@ -33,7 +44,7 @@ function setStatus(text) {
   document.getElementById("syncStatus").textContent = text;
 }
 function updateSyncButton() {
-  document.getElementById("syncConnectBtn").textContent = isConnected()
+  document.getElementById("syncConnectBtn").textContent = isConnectedDropbox()
     ? "Koble fra Dropbox"
     : "Koble til Dropbox";
 }
@@ -154,7 +165,7 @@ async function apiError(what, res) {
 
 // ---- File operations ----
 
-async function downloadRemote(token) {
+async function dropboxDownload(token) {
   const res = await fetch("https://content.dropboxapi.com/2/files/download", {
     method: "POST",
     headers: {
@@ -175,7 +186,7 @@ async function downloadRemote(token) {
 }
 
 // Returns false on conflict (someone else wrote the file since we read it)
-async function uploadRemote(token, bytes, rev) {
+async function dropboxUpload(token, bytes, rev) {
   const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
     method: "POST",
     headers: {
@@ -199,46 +210,98 @@ async function uploadRemote(token, bytes, rev) {
 const dropboxArg = (arg) => JSON.stringify(arg).replace(/[\u007f-\uffff]/g,
   (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-// Returns the path the file got (Dropbox renames it if the name is taken)
-async function dropboxUploadFile(path, blob) {
+async function dropboxCall(endpoint, args) {
   const token = await getAccessToken();
-  const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+  const res = await fetch(`https://api.dropboxapi.com/2/${endpoint}`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/octet-stream",
-      "Dropbox-API-Arg": dropboxArg({ path, mode: "add", autorename: true, mute: true }),
-    },
-    body: blob,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
   });
-  if (!res.ok) throw await apiError("opplasting", res);
-  return (await res.json()).path_display;
+  if (res.status === 409) {
+    const err = await res.json().catch(() => ({}));
+    return { notFound: err.error_summary?.includes("not_found"), error: err.error_summary };
+  }
+  if (!res.ok) throw await apiError(endpoint, res);
+  return res.json();
 }
 
-async function dropboxDownloadFile(path) {
-  const token = await getAccessToken();
-  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Dropbox-API-Arg": dropboxArg({ path }) },
-  });
-  if (!res.ok) throw await apiError("nedlasting", res);
-  return res.blob();
+const DropboxRemote = {
+  label: "Dropbox",
+  where: "i Dropbox",
+  connected: isConnectedDropbox,
+  async download() {
+    return dropboxDownload(await getAccessToken());
+  },
+  async upload(bytes, rev) {
+    return dropboxUpload(await getAccessToken(), bytes, rev);
+  },
+  // Dropbox renames the file if the name is taken and autorename is on
+  async putFile(path, data, { autorename = false } = {}) {
+    const token = await getAccessToken();
+    const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/octet-stream",
+        "Dropbox-API-Arg": dropboxArg({ path, mode: "add", autorename, mute: true }),
+      },
+      body: data,
+    });
+    if (res.status === 409 && !autorename) return null;
+    if (!res.ok) throw await apiError("opplasting", res);
+    return (await res.json()).path_display;
+  },
+  async getFile(path) {
+    const token = await getAccessToken();
+    const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Dropbox-API-Arg": dropboxArg({ path }) },
+    });
+    if (!res.ok) throw await apiError("nedlasting", res);
+    return res.blob();
+  },
+  async listFiles(dir) {
+    const names = [];
+    let res = await dropboxCall("files/list_folder", { path: dir });
+    while (res && !res.notFound && !res.error) {
+      for (const e of res.entries) if (e[".tag"] === "file") names.push(e.name);
+      if (!res.has_more) break;
+      res = await dropboxCall("files/list_folder/continue", { cursor: res.cursor });
+    }
+    return names;
+  },
+  async deleteFile(path) {
+    await dropboxCall("files/delete_v2", { path });
+  },
+};
+
+// The stores in order of preference; the first connected one is used
+const REMOTES = [DropboxRemote];
+function activeRemote() {
+  return REMOTES.find((r) => r.connected()) || null;
+}
+function isConnected() {
+  return !!activeRemote();
+}
+// A stored file's path says where it is: "hus:…" in the household, else Dropbox
+function remoteFor(path) {
+  return REMOTES.find((r) => r.owns?.(path)) || DropboxRemote;
 }
 
 // ---- Sync ----
 
 async function sync() {
-  if (!isConnected()) return;
+  const store = activeRemote();
+  if (!store) return;
   if (syncing) {
     syncAgain = true;
     return;
   }
   syncing = true;
-  setStatus("Dropbox: synker…");
+  setStatus(`${store.label}: synker…`);
   try {
-    const token = await getAccessToken();
     for (let attempt = 0; attempt < 3; attempt++) {
-      const remote = await downloadRemote(token);
+      const remote = await store.download();
       let mustUpload = true;
       if (remote.bytes) {
         const result = Store.mergeBytes(remote.bytes);
@@ -246,20 +309,20 @@ async function sync() {
         mustUpload = result.dstHasNewer;
       }
       if (!mustUpload) break;
-      if (await uploadRemote(token, Store.exportBytes(), remote.rev)) break;
+      if (await store.upload(Store.exportBytes(), remote.rev)) break;
       if (attempt === 2) throw new Error("konflikt, prøver igjen senere");
     }
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
-    setStatus(`Dropbox: synket ${hh}:${mm}`);
+    setStatus(`${store.label}: synket ${hh}:${mm}`);
     Backup.auto();
   } catch (e) {
     console.error("Sync failed:", e);
     setStatus(
       navigator.onLine
-        ? `Dropbox: feil – ${e.message}`
-        : "Dropbox: offline – synker senere",
+        ? `${store.label}: feil – ${e.message}`
+        : `${store.label}: offline – synker senere`,
     );
   } finally {
     syncing = false;
@@ -280,7 +343,7 @@ function scheduleSync() {
 function initSync(onChange) {
   onRemoteChange = onChange;
   document.getElementById("syncConnectBtn").addEventListener("click", () => {
-    if (isConnected()) {
+    if (isConnectedDropbox()) {
       const msg = "Koble fra Dropbox? Dataene blir liggende både her og i Dropbox.";
       if (confirm(msg)) disconnect();
     } else {

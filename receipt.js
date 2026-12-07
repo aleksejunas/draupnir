@@ -538,7 +538,7 @@ async function uploadReceiptImages() {
   uploading = true;
   try {
     for (const u of await ReceiptUploads.all()) {
-      const path = await dropboxUploadFile(u.path, u.blob);
+      const path = await activeRemote().putFile(u.path, u.blob, { autorename: true });
       Store.setReceiptImage(u.receiptId, path);
       await ReceiptUploads.remove(u.receiptId);
       scheduleSync();
@@ -555,7 +555,7 @@ async function showStoredReceipt(p) {
   p.status = "loading";
   renderPurchaseDialog();
   try {
-    const blob = await dropboxDownloadFile(p.image_path);
+    const blob = await remoteFor(p.image_path).getFile(p.image_path);
     if (purchase !== p) return;
     if (lastPhotoUrl) URL.revokeObjectURL(lastPhotoUrl);
     p.isPdf = isPdfPath(p.image_path);

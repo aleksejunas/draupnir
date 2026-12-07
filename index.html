@@ -367,6 +367,24 @@
               <button type="button" class="btn-ghost" id="syncConnectBtn">Koble til Dropbox</button>
               <input type="file" id="importDbFile" accept=".sqlite,.db,application/octet-stream" hidden />
             </div>
+            <div class="household" id="householdBox" hidden>
+              <h3>Husstand</h3>
+              <p class="muted small" id="householdIntro"></p>
+              <div class="footer-actions">
+                <button type="button" class="btn-primary" id="householdCreateBtn">Lag husstand</button>
+                <button type="button" class="btn-ghost" id="householdJoinBtn">Bli med med lenke</button>
+                <button type="button" class="btn-primary" id="householdInviteBtn" hidden>Inviter</button>
+                <button type="button" class="btn-ghost" id="householdMoveBtn" hidden>Flytt kvitteringsbilder fra Dropbox</button>
+              </div>
+              <details class="household-manage" id="householdManage" hidden>
+                <summary>Administrer husstanden</summary>
+                <p class="muted small">«Lag ny nøkkel» stenger alle andre ute til de får en ny invitasjon. «Forlat» kobler bare denne enheten fra.</p>
+                <div class="footer-actions">
+                  <button type="button" class="btn-ghost" id="householdRotateBtn">Lag ny nøkkel</button>
+                  <button type="button" class="btn-danger" id="householdLeaveBtn">Forlat husstanden</button>
+                </div>
+              </details>
+            </div>
             <div class="sync-status" id="syncStatus"></div>
             <div class="sync-connect" id="syncConnect" hidden>
               <p>
@@ -528,6 +546,7 @@
         <button type="button" class="btn-ghost" id="lockFingerBtn" hidden>Bruk fingeravtrykk</button>
       </form>
     </dialog>
+    <dialog id="householdDialog"></dialog>
 
     <dialog id="welcomeDialog">
       <form id="welcomeForm" novalidate></form>
@@ -692,6 +711,8 @@
     <script src="vendor/sql-wasm.js"></script>
     <script src="db.js"></script>
     <script src="sync.js"></script>
+    <script src="vendor/qrcode.js"></script>
+    <script src="household.js"></script>
     <script src="export.js"></script>
     <script src="vim.js"></script>
     <script src="backup.js"></script>

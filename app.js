@@ -3194,6 +3194,7 @@ async function main() {
   initItemsView();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
+  initHousehold();
   initSync(renderFromSync);
   Backup.init();
   setTab(["overview", "month", "items", "spar", "settings"].includes(currentTab) ? currentTab : "overview");

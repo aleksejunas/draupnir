@@ -947,3 +947,13 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .lock-form input { width: min(240px, 80vw); text-align: center; font-size: 1.4rem; letter-spacing: 0.3em; }
 .lock-form button { width: min(240px, 80vw); }
 .lock-form input::placeholder { letter-spacing: normal; font-size: 1rem; }
+.household { margin: 12px 0 4px; }
+.household h3 { margin: 0 0 4px; font-size: 1rem; }
+.household-qr { width: min(260px, 70vw); margin: 8px auto; background: #fff; padding: 6px; border-radius: 8px; }
+.household-qr svg { display: block; width: 100%; height: auto; }
+.who-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.who-person { border-left: 4px solid var(--person); }
+.household-form .row { display: flex; gap: 8px; }
+.household-form .row input { flex: 1; }
+.household-manage { margin-top: 10px; }
+.household-manage summary { cursor: pointer; color: var(--muted, inherit); }
