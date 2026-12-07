@@ -24,6 +24,10 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <script>
+      // Hide the app before anything is drawn when the app lock is on
+      try { if (localStorage.getItem("draupnir-lock")) document.body.classList.add("app-locked"); } catch {}
+    </script>
     <div class="layout">
       <nav class="tabs" id="tabs">
         <div class="brand">Draupnir</div>
@@ -246,6 +250,30 @@
             <h2>Startmåned</h2>
             <p class="muted small">Måneden du begynte å føre. Måneder før den telles ikke i året og får ingen månedsavslutning. Ingenting slettes.</p>
             <select id="startMonth" aria-label="Startmåned"></select>
+          </div>
+          <div class="card settings">
+            <h2>Applås</h2>
+            <p class="muted small">PIN-kode, eventuelt fingeravtrykk, før appen viser noe. Gjelder denne enheten. Stopper den som tar telefonen din, men krypterer ikke dataene – det gjør telefonens egen skjermlås.</p>
+            <div id="lockOffBox">
+              <button type="button" class="btn-ghost" id="lockOnBtn">Slå på applås</button>
+            </div>
+            <div id="lockOnBox" hidden>
+              <div class="field">
+                <label for="lockKeep">Hold appen åpen etter at du går ut av den</label>
+                <select id="lockKeep">
+                  <option value="0">Lås med en gang</option>
+                  <option value="1">1 minutt</option>
+                  <option value="5">5 minutter</option>
+                  <option value="15">15 minutter</option>
+                  <option value="60">1 time</option>
+                </select>
+              </div>
+              <div class="footer-actions">
+                <button type="button" class="btn-ghost" id="lockFingerToggle" hidden>Bruk fingeravtrykk også</button>
+                <button type="button" class="btn-ghost" id="lockPinBtn">Endre PIN</button>
+                <button type="button" class="btn-danger" id="lockOffBtn">Slå av applås</button>
+              </div>
+            </div>
           </div>
           <div class="card settings">
             <h2>Hjelp</h2>
@@ -490,6 +518,17 @@
       <div id="tourSpot"></div>
       <div id="tourCard"></div>
     </dialog>
+    <dialog id="lockDialog" class="lock-dialog">
+      <form id="lockForm" class="lock-form">
+        <div class="lock-brand">Draupnir</div>
+        <p class="muted">Appen er låst</p>
+        <input type="password" id="lockPin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="PIN-kode" placeholder="PIN-kode" />
+        <p class="bad-text small" id="lockError" hidden></p>
+        <button type="submit" class="btn-primary">Lås opp</button>
+        <button type="button" class="btn-ghost" id="lockFingerBtn" hidden>Bruk fingeravtrykk</button>
+      </form>
+    </dialog>
+
     <dialog id="welcomeDialog">
       <form id="welcomeForm" novalidate></form>
     </dialog>
@@ -662,6 +701,7 @@
     <script src="receipt.js"></script>
     <script src="spar.js"></script>
     <script src="onboarding.js"></script>
+    <script src="applock.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {

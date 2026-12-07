@@ -937,3 +937,13 @@ button.simple-row:hover { background: var(--surface-2); }
 #tourCard p { margin: 0 0 12px; }
 @media (prefers-reduced-motion: reduce) { #tourSpot { transition: none; } }
 .import-file-info { margin: -4px 0 6px; font-weight: 700; color: var(--violet); }
+/* App lock: nothing of the app shows behind it, other dialogs included */
+body.app-locked .layout,
+body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
+.lock-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 0; }
+.lock-dialog::backdrop { background: var(--bg, #111); }
+.lock-form { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
+.lock-brand { font-size: 1.8rem; font-weight: 800; }
+.lock-form input { width: min(240px, 80vw); text-align: center; font-size: 1.4rem; letter-spacing: 0.3em; }
+.lock-form button { width: min(240px, 80vw); }
+.lock-form input::placeholder { letter-spacing: normal; font-size: 1rem; }

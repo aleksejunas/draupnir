@@ -3109,6 +3109,7 @@ function initTheme() {
 }
 
 async function main() {
+  initAppLock();
   await Store.init();
   Store.onChange = scheduleSync;
 

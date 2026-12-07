@@ -53,6 +53,12 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - **Månedsavslutning:** de ti første dagene i måneden står «Avslutt november» i Snart, med hvordan måneden endte («November endte på +11 900 kr · over budsjett: Strøm»). Kortet starter med «Slik gikk november»: inn, ut, resultatet mot budsjettet og postene som gikk mest over og under (minst 100 kr). Sjekklisten krysser av det appen kan se selv (kvitteringskø, manglende beløp og saldo). Bankimport og avsetninger krysser du av selv, og du kan fullføre uten at alt er krysset av. Ubrukt budsjett på varierende poster (aldri mer enn det som faktisk var til overs) deles med en glidebryter mellom kos og sparing på et sparemål.
   - **Kos og småkjøp:** hva som går til godteri, snacks, brus, alkohol, snus og ferdigmat denne måneden, fordelt på type, sammenlignet med snittet de siste månedene, og varene som går igjen (for eksempel «Freia Melkesjokolade · 3 ganger · 120 kr»). Tallene kommer fra merkene på varene i kvitteringene du har tatt bilde av eller delt. Med **Grense for kos** (av som standard, slås på under *Oppsett → Funksjoner*) setter du en grense per måned (500 kr til du endrer den), ser hvor mye som er igjen, og får 15 poeng for en måned under grensen. Kvitteringer lest før merkingen kom, merkes med «Merk dem nå»: da sendes bare varenavnene til Claude (ikke bildene), hvert navn én gang, og det kan angres.
   - **Finn penger:** abonnementer med sum per måned og år (med «Si opp»), prisøkninger det siste året, poster som har gått over eller tydelig under budsjett tre måneder på rad, og de største varierende postene. På postene som har gått over eller under, setter **Sett til 5 200 kr** budsjettet til snittet (rundet til nærmeste hundrelapp) fra denne måneden. Det kan angres, og tidligere måneder beholder det gamle budsjettet. Ellers endrer kortet ingenting.
+- **Applås** (*Oppsett → Applås*): appen krever PIN-kode før den viser noe, og kan også låses opp med fingeravtrykket på telefonen (en passkey som bare ligger på telefonen, WebAuthn).
+  - **Hold appen åpen:** velg hvor lenge appen holder seg åpen etter at du går ut av den: med en gang, 1, 5, 15 eller 60 minutter. Det gjelder også når telefonen har lukket appen i mellomtiden. Med «Lås med en gang» låses den med en gang du går ut, så appvelgeren ikke viser tallene.
+  - **Feil PIN:** etter fem feil må du vente, først 30 sekunder, så lenger.
+  - **Endre og slå av:** å endre PIN eller slå av låsen krever PIN-koden.
+  - **Lagring:** innstillingene gjelder enheten og synkes ikke.
+  - **Begrensning:** låsen stopper den som tar telefonen og åpner appen. Den krypterer ikke dataene i nettleseren, det gjør telefonens egen skjermlås. Tips: legg Pixel Buds eller klokka inn som pålitelig enhet under Androids *Utvid opplåsing*, så holder telefonen seg åpen mens de er i nærheten.
 - **Funksjoner** (*Oppsett → Funksjoner*): spareforslag, mikrosparing, poeng, premier, feiringer, månedsavslutning, Finn penger, Kos og småkjøp, sjekklisten på lønningsdagen, Dekker regningskontoen?, uvanlige trekk, sparemål i takt med fristen, påminnelse om bankimport og forslag fra navn og bankimport kan slås av hver for seg, og Grense for kos kan slås på. Det som er lagret blir liggende, og valget gjelder alle enhetene.
 - **Oversikt** per måned med:
   - hva som blir til overs,
@@ -142,6 +148,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `app.js` | visninger |
 | `vim.js` | tastatur |
 | `export.js` | CSV og databasefil |
+| `applock.js` | applås: PIN-kode og fingeravtrykk (WebAuthn) |
 | `backup.js` | sikkerhetskopier og gjenoppretting |
 | `bankimport.js` | import av kontoutskrift (CSV) |
 | `purchases.js` | kjøp: arket for å føre dem, listen i *Måned* og forbrukskortet |
