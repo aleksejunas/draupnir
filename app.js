@@ -2960,6 +2960,7 @@ function render() {
   else renderItems();
   if (currentTab !== "overview") renderSoon(); // keeps the app icon badge current
   checkMilestones();
+  scheduleNotifyWrite();
   Vim.afterRender();
 }
 
@@ -3195,6 +3196,7 @@ async function main() {
   initItemsView();
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
+  initNotify();
   initHousehold();
   initSync(renderFromSync);
   Backup.init();

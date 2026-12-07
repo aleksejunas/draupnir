@@ -256,6 +256,18 @@
             <select id="startMonth" aria-label="Startmåned"></select>
           </div>
           <div class="card settings">
+            <h2>Varsler</h2>
+            <p class="muted small">Et varsel dagen før og samme dag som regninger trekkes. Ingenting sendes fra telefonen. Gjelder denne enheten.</p>
+            <button type="button" class="btn-ghost" id="notifyOnBtn">Slå på varsler om regninger</button>
+            <div id="notifyOnBox" hidden>
+              <p class="muted small" id="notifyStatus"></p>
+              <div class="footer-actions">
+                <button type="button" class="btn-ghost" id="notifyTestBtn">Send testvarsel</button>
+                <button type="button" class="btn-danger" id="notifyOffBtn">Slå av varsler</button>
+              </div>
+            </div>
+          </div>
+          <div class="card settings">
             <h2>Applås</h2>
             <p class="muted small">PIN-kode, eventuelt fingeravtrykk, før appen viser noe. Gjelder denne enheten. Stopper den som tar telefonen din, men krypterer ikke dataene – det gjør telefonens egen skjermlås.</p>
             <div id="lockOffBox">
@@ -727,6 +739,7 @@
     <script src="spar.js"></script>
     <script src="onboarding.js"></script>
     <script src="owe.js"></script>
+    <script src="notify.js"></script>
     <script src="applock.js"></script>
     <script src="app.js"></script>
     <script>

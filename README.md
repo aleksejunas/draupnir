@@ -62,6 +62,12 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - **Hva det kommer av:** viser de siste utgiftene og oppgjørene. Private poster vises som «Privat» for de andre.
   - **Ukjent betaler:** felles beløp der appen ikke vet hvilken konto som ble brukt, telles ikke, og kortet sier hvor mange det er.
   - **Oppsett:** kontoene må ha eier under *Oppsett → Kontoer*. Funksjonen kan slås av under *Funksjoner*.
+- **Varsler om regninger** (*Oppsett → Varsler*): et varsel dagen før og samme dag som regninger trekkes, samlet i én melding, for eksempel «I morgen: Strøm ≈ 1 200 kr, Netflix 129 kr». Regninger med eFaktura merkes «godkjenn».
+  - **Ingen server:** appen legger de neste fem ukenes regninger i en liten fil på telefonen, og Android vekker appen omtrent én gang i døgnet (Periodic Background Sync) for å sjekke. Ingenting sendes fra telefonen.
+  - **Krav:** appen må være installert på hjemskjermen i Chrome på Android.
+  - **Tidspunkt:** Chrome bestemmer når på døgnet varselet kommer, og bruker du appen sjelden, kan det gå lenger mellom hver gang.
+  - **Andres poster:** private poster som tilhører andre, varsles ikke.
+  - **Test:** «Send testvarsel» viser hvordan det ser ut.
 - **Applås** (*Oppsett → Applås*): appen krever PIN-kode før den viser noe, og kan også låses opp med fingeravtrykket på telefonen (en passkey som bare ligger på telefonen, WebAuthn).
   - **Hold appen åpen:** velg hvor lenge appen holder seg åpen etter at du går ut av den: med en gang, 1, 5, 15 eller 60 minutter. Det gjelder også når telefonen har lukket appen i mellomtiden. Med «Lås med en gang» låses den med en gang du går ut, så appvelgeren ikke viser tallene.
   - **Feil PIN:** etter fem feil må du vente, først 30 sekunder, så lenger.
@@ -160,6 +166,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `vim.js` | tastatur |
 | `export.js` | CSV og databasefil |
 | `owe.js` | hvem skylder hvem: hvem som betalte felles utgifter, og oppgjør |
+| `notify.js` | varsler om regninger (Periodic Background Sync, uten server) |
 | `applock.js` | applås: PIN-kode og fingeravtrykk (WebAuthn) |
 | `backup.js` | sikkerhetskopier og gjenoppretting |
 | `bankimport.js` | import av kontoutskrift (CSV) |
