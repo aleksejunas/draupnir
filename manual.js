@@ -80,6 +80,18 @@ const MANUAL = [
       </ul>`,
   },
   {
+    title: "Trend per kategori",
+    body: `
+      <p>Kortet <b>Trend per kategori</b> på <i>Oversikt</i> (trykk på overskriften for å åpne det) viser hva hver utgiftskategori har kostet de siste 12 månedene.</p>
+      <ul>
+        <li>Hver kategori har et lite stolpediagram, <b>snitt per måned</b> og en pil: <b>↑ 14 %</b> betyr at de siste tre månedene har kostet 14 % mer enn månedene før. Innenfor ±10 % står det «stabil».</li>
+        <li>Trykk på en kategori for et stort diagram med snittlinje, beløpet for hver måned, postene i kategorien og en tabell.</li>
+        <li>Måneden du er i vises svakere og telles ikke i snittet, siden den ikke er over.</li>
+        <li>Tallene er det som er ført. Følger filteret <b>Hvem</b>, og måneder før startmåneden er ikke med.</li>
+        <li>Kan slås av under <i>Oppsett → Funksjoner</i>.</li>
+      </ul>`,
+  },
+  {
     title: "Kontoer og bankkort",
     body: `
       <p>Under <i>Oppsett → Kontoer</i> legger du inn kontoene. Hver konto har en type:</p>

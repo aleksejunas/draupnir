@@ -2027,6 +2027,7 @@ function renderOverview() {
   renderPeopleSummary(budgetItems(), acts, started);
   renderPriceChanges(items);
   renderYear();
+  renderTrends();
   renderSetAside();
   renderDuePlan(items, acts);
 }
@@ -3016,7 +3017,7 @@ function applyTheme(theme) {
 // used cards start folded; the choice is kept per device ("*": all open).
 
 const OVERVIEW_FOLD_KEY = "draupnir-overview-open";
-const OVERVIEW_FOLDED_BY_DEFAULT = new Set(["year", "due", "price", "peopleCard"]);
+const OVERVIEW_FOLDED_BY_DEFAULT = new Set(["year", "trendCard", "due", "price", "peopleCard"]);
 
 function initOverviewFold() {
   let state = {};

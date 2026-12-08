@@ -997,3 +997,26 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .search-title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-amount { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---- Trend per category (trends.js) ---- */
+.trend-cat { border-bottom: 1px solid var(--border); }
+.trend-cat:last-child { border-bottom: 0; }
+.trend-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 86px 62px; align-items: center; gap: 10px; width: 100%; background: none; color: var(--text); text-align: left; padding: 10px 2px; border-radius: 0; }
+.trend-row:hover { background: var(--surface-2); }
+.trend-name { display: flex; align-items: center; gap: 8px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trend-dot { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.trend-spark { width: 84px; height: 26px; display: block; }
+.trend-avg-text { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trend-badge { justify-self: end; font-size: 12px; font-weight: 700; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
+.trend-badge.up { color: var(--bad); background: color-mix(in srgb, var(--bad) var(--tint), transparent); }
+.trend-badge.down { color: var(--good); background: color-mix(in srgb, var(--good) var(--tint), transparent); }
+.trend-badge.flat { color: var(--text-dim); background: var(--surface-2); }
+.trend-detail { padding: 4px 0 14px; }
+.trend-svg .trend-avg { stroke: var(--text-dim); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.trend-readout { margin: 6px 0 8px; min-height: 1.2em; }
+.trend-items { display: grid; gap: 4px; margin-bottom: 8px; font-size: 14px; }
+.trend-item { display: flex; justify-content: space-between; gap: 10px; }
+.trend-row-t { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+.trend-row-t.planned { color: var(--text-dim); }
+@media (max-width: 420px) { .trend-row { grid-template-columns: minmax(0, 1fr) 64px 78px 56px; gap: 8px; } .trend-spark { width: 64px; } }
+.trend-svg .planned path { opacity: 0.35; }
