@@ -10,7 +10,13 @@
 // synced (setting bankfeed:<account id>), so a joint account is fetched once.
 
 const SB1_AUTHORIZE = "https://api.sparebank1.no/oauth/authorize";
-const SB1_SCOPE = "openid accounts transactions transfer";
+// Copying from the portal can bring invisible characters along (zero-width
+// spaces); the bank then answers only «invalid_request»
+const cleanId = (s) => String(s || "").replace(/[^A-Za-z0-9-]/g, "");
+const cleanSecret = (s) => String(s || "").replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "");
+function cleanConn(conn) {
+  return { ...conn, clientId: cleanId(conn.clientId), clientSecret: cleanSecret(conn.clientSecret), finInst: cleanId(conn.finInst) || null };
+}
 const SB1_DEFAULT_BANK = "fid-ostlandet"; // SpareBank 1 Østlandet
 const BANK_FETCH_EVERY = 3 * 3600e3; // at most every three hours by itself
 
@@ -89,23 +95,24 @@ function bankRedirectUri(conn) {
 // state = random . base64(the app's own address), so the server knows where to send the browser back
 function bankState() {
   const ret = location.href.replace(/#.*/, "");
-  const state = `${crypto.randomUUID().replace(/-/g, "")}.${btoa(ret)}`;
+  const state = `${crypto.randomUUID().replace(/-/g, "")}.${btoa(ret).replace(/=+$/, "")}`;
   sessionStorage.setItem("draupnir-bank-state", state);
   return state;
 }
 
 async function sb1StartLogin(conn) {
+  conn = cleanConn(conn);
   await BankVault.put("sb1", conn);
   const url = new URL(SB1_AUTHORIZE);
   url.search = new URLSearchParams({ client_id: conn.clientId, response_type: "code",
-    redirect_uri: bankRedirectUri(conn), state: bankState(), scope: SB1_SCOPE,
+    redirect_uri: bankRedirectUri(conn), state: bankState(),
     ...(conn.finInst ? { finInst: conn.finInst } : {}) });
   location.href = url.href;
 }
 
 async function sb1Token(conn, params) {
   const res = await bankFetch("sb1/token", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: conn.clientId, client_secret: conn.clientSecret, redirect_uri: bankRedirectUri(conn), ...params }) });
+    body: JSON.stringify({ client_id: cleanId(conn.clientId), client_secret: cleanSecret(conn.clientSecret), redirect_uri: bankRedirectUri(conn), ...params }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
     const expired = data.error === "invalid_grant";
@@ -314,8 +321,8 @@ function sb1SetupForm(conn) {
     oninput: () => {
       try {
         const u = new URL(link.value.trim());
-        if (u.searchParams.get("client_id")) id.value = u.searchParams.get("client_id");
-        if (u.searchParams.get("finInst")) bank.value = u.searchParams.get("finInst");
+        if (u.searchParams.get("client_id")) id.value = cleanId(u.searchParams.get("client_id"));
+        if (u.searchParams.get("finInst")) bank.value = cleanId(u.searchParams.get("finInst"));
       } catch { /* not a whole address yet */ }
     } });
   const paste = el("input", { type: "text", id: "sb1Paste", autocomplete: "off", placeholder: "Lim inn adressen du endte på" });
@@ -333,7 +340,7 @@ function sb1SetupForm(conn) {
       el("p", { class: "muted small", text: "fid-ostlandet er SpareBank 1 Østlandet. Står i lenken fra portalen." })),
     el("p", { class: "muted small", text: "Lagres kryptert bare på denne enheten. Hver person bruker sin egen." }),
     el("button", { type: "button", class: "btn-primary", id: "sb1LoginBtn", text: "Logg inn med BankID", onclick: () => {
-      if (!id.value.trim() || !secret.value.trim()) { (id.value.trim() ? secret : id).focus(); return; }
+      if (!cleanId(id.value) || !cleanSecret(secret.value)) { (cleanId(id.value) ? secret : id).focus(); return; }
       sb1StartLogin(settings());
     } }),
     el("details", { class: "bank-paste" },
