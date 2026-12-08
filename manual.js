@@ -128,6 +128,7 @@ const MANUAL = [
         <li>Velg hvilke kontoer som skal hentes. Kontoer med samme kontonummer er valgt allerede, og andre kan bli nye kontoer i appen.</li>
       </ol>
       <ul>
+        <li>Det er <b>disponibelt beløp</b> som hentes, altså saldo minus kortkjøp som er reservert men ikke bokført. For kredittkort hentes det du skylder.</li>
         <li>Saldoen hentes når appen åpnes (høyst hver tredje time), eller med <b>Hent nå</b>.</li>
         <li>Innloggingen og nøklene ligger kryptert bare på denne enheten. Serveren sender bare kallene videre og lagrer ingenting.</li>
         <li>Hver konto hentes av én enhet. En felleskonto som allerede hentes av en annen, står merket.</li>

@@ -180,7 +180,16 @@ async function sb1Accounts() {
     available: Number(a.availableBalance?.amount ?? a.availableBalance),
     currency: a.currencyCode || a.balance?.currencyCode || "NOK",
     owner: a.owner?.name || "",
+    credit: /credit|kredit/i.test(a.type || "") || /mastercard|visa|kredittkort/i.test(a.name || ""),
   })).filter((a) => a.ext);
+}
+
+// What can be spent: the bank's «disponibelt», where card purchases that are
+// reserved but not booked yet are taken off. A credit card's available amount
+// is the unused credit, so there the balance (what is owed) is used.
+function usableBalance(b) {
+  if (!b.credit && Number.isFinite(b.available)) return b.available;
+  return b.balance;
 }
 
 // ---- Which bank account feeds which app account (synced) ----
@@ -240,8 +249,10 @@ async function bankRefresh({ force = false } = {}) {
       Store.batch("Saldo fra banken", () => {
         for (const { account, feed } of feeds) {
           const b = list.find((x) => x.ext === feed.ext) || list.find((x) => x.number && x.number === feed.number);
-          if (!b || !Number.isFinite(b.balance)) continue;
-          Store.setSetting(`balance:${account.id}`, { amount: Math.round(b.balance), date: today, at: Store.stamp(), source: "bank" });
+          const amount = b && usableBalance(b);
+          if (!Number.isFinite(amount)) continue;
+          Store.setSetting(`balance:${account.id}`, { amount: Math.round(amount), date: today, at: Store.stamp(),
+            source: "bank", fetched: Date.now(), ...(amount !== b.balance && Number.isFinite(b.balance) ? { booked: Math.round(b.balance) } : {}) });
           result.balances++;
         }
       });
@@ -385,7 +396,7 @@ function bankLinkForm() {
       const taken = Store.accounts().find((a) => { const f = bankFeed(a.id); return f && f.ext === b.ext && (f.person !== (me || null) || f.device !== bankDeviceId()); });
       return el("div", { class: "bank-link-row" },
         el("span", { class: "row-text" }, el("span", { class: "row-name", text: b.name || b.number }),
-          el("span", { class: "row-meta", text: [b.number ? formatAccountNumber(b.number) : "", Number.isFinite(b.balance) ? kr(b.balance) : "",
+          el("span", { class: "row-meta", text: [b.number ? formatAccountNumber(b.number) : "", Number.isFinite(usableBalance(b)) ? kr(usableBalance(b)) : "",
             taken ? `hentes allerede av ${Store.people().find((p) => p.id === bankFeed(taken.id).person)?.name || "en annen enhet"}` : ""].filter(Boolean).join(" · ") })),
         el("select", { "aria-label": `Konto i appen for ${b.name}`, onchange: (e) => choices.set(b.ext, e.target.value) },
           el("option", { value: "", text: "Ikke hent", selected: choices.get(b.ext) === "" || null }),

@@ -854,6 +854,12 @@ function paydayFigures(account) {
   return { today, next, until, balance, bills, arrived, billSum, spent, micro, left, days: Math.max(1, daysBetween(today, until)) };
 }
 
+// «Disponibelt 117 kr, hentet fra banken 11:58 · saldo 352 kr»
+function bankBalanceText(b) {
+  const at = b.fetched ? ` ${new Date(b.fetched).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" })}` : " i dag";
+  return `Disponibelt, hentet fra banken${at}${Number.isFinite(b.booked) ? ` · saldo ${kr(b.booked)} (med reserverte kjøp)` : ""}`;
+}
+
 // A balance a few days old still gives a useful figure: the bills, income and
 // purchases since are counted. It is marked as an estimate («≈»).
 const BALANCE_ROUGH_DAYS = 14;
@@ -883,7 +889,7 @@ function paydayContent(a, f, compact = false) {
   });
   const age = f.balance ? daysBetween(f.balance.date, f.today) : null;
   const ageText = age === null ? "Skriv inn det som står på kontoen nå."
-    : age === 0 ? "Oppdatert i dag" : age === 1 ? "Oppdatert i går"
+    : age === 0 ? (f.balance.source === "bank" ? bankBalanceText(f.balance) : "Oppdatert i dag") : age === 1 ? "Oppdatert i går"
       : age > BALANCE_ROUGH_DAYS ? `Over to uker gammel (${shortDate(f.balance.date)}) – anslaget blir usikkert, oppdater saldoen`
         : `Oppdatert for ${age} dager siden – anslått med trekk og kjøp etter det`;
   const nextText = f.next
