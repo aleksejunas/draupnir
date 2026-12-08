@@ -13,6 +13,19 @@
 //   DELETE /h/:id               the whole household
 //
 // R2 keys: h/<id>/meta (JSON: auth hash), h/<id>/db, h/<id>/f/<path>
+//
+// Bank connections (bank.js), only for members of a household
+// (X-Draupnir: <household id>.<access key>). Nothing is stored here: bank
+// tokens and SpareBank 1 client secrets stay on the person's device and only
+// pass through.
+//
+//   POST /bank/sb1/token         { client_id, client_secret, grant_type, code | refresh_token, redirect_uri }
+//                                → SpareBank 1's token endpoint (form-encoded)
+//   GET  /bank/sb1/api/accounts, /transactions…, POST /transfer/debit
+//                                → api.sparebank1.no/personal/banking, Authorization passed on
+//   GET  /bank/sb1/callback      the bank's redirect: back to the app with #sb1code=
+//   ANY  /bank/eb/<path>         → Enable Banking, signed with the app's key (EB_PRIVATE_KEY, EB_APP_ID)
+//   GET  /bank/eb/callback       back to the app with #ebcode=
 
 const MAX_DB = 20 * 1024 * 1024;
 const MAX_FILE = 10 * 1024 * 1024;
@@ -27,8 +40,8 @@ function cors(req, env) {
   const allowed = (env.ORIGINS || "").split(",").map((s) => s.trim());
   return allowed.includes(origin) ? {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match",
+    "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, X-Draupnir",
     "Access-Control-Expose-Headers": "ETag",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -59,8 +72,106 @@ async function listAll(bucket, prefix) {
   return out;
 }
 
+// ---- Bank connections ----
+
+const SB1 = "https://api.sparebank1.no";
+const EB = "https://api.enablebanking.com";
+const USER_AGENT = "draupnir-budget/1.0 (+https://github.com/aleksejunas/draupnir)";
+const SB1_API = [
+  ["GET", /^accounts$/], ["GET", /^accounts\/[A-Za-z0-9_-]{1,100}$/],
+  ["GET", /^transactions$/], ["GET", /^transactions\/classified$/],
+  ["POST", /^transfer\/debit$/],
+];
+const EB_API = [
+  ["GET", /^aspsps$/], ["POST", /^auth$/], ["POST", /^sessions$/],
+  ["GET", /^sessions\/[A-Za-z0-9-]{1,100}$/], ["DELETE", /^sessions\/[A-Za-z0-9-]{1,100}$/],
+  ["GET", /^accounts\/[A-Za-z0-9-]{1,100}\/(balances|transactions|details)$/],
+];
+
+// The caller must belong to a household: X-Draupnir: <id>.<access key>
+async function member(req, env) {
+  const [id, token] = (req.headers.get("X-Draupnir") || "").split(".");
+  if (!ID.test(id || "") || !TOKEN.test(token || "")) return false;
+  const metaObj = await env.BUCKET.get(`h/${id}/meta`);
+  if (!metaObj) return false;
+  return same((await metaObj.json()).auth, await sha256(token));
+}
+
+// The bank sends the browser back here; on to the app (state carries the
+// app's address, which must be one of ours: no open redirect)
+function backToApp(url, env, key) {
+  const state = url.searchParams.get("state") || "";
+  let ret;
+  try { ret = new URL(atob(state.split(".")[1] || "").replace(/#.*/, "")); } catch { return [400, "bad state"]; }
+  const allowed = (env.ORIGINS || "").split(",").map((s) => s.trim());
+  if (!allowed.includes(ret.origin)) return [400, "bad return"];
+  const params = new URLSearchParams({ state });
+  for (const k of ["code", "error", "error_description"]) if (url.searchParams.get(k)) params.set(k === "code" ? key : k, url.searchParams.get(k));
+  return [302, null, { Location: `${ret.href}#${params}` }];
+}
+
+const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+let ebKey = null;
+async function ebJwt(env) {
+  if (!ebKey) {
+    const pem = (env.EB_PRIVATE_KEY || "").replace(/-----[^-]+-----|\s/g, "");
+    ebKey = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(pem), (c) => c.charCodeAt(0)),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const enc = (o) => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const head = enc({ typ: "JWT", alg: "RS256", kid: env.EB_APP_ID });
+  const body = enc({ iss: "enablebanking.com", aud: "api.enablebanking.com", iat: now, exp: now + 3600 });
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", ebKey, new TextEncoder().encode(`${head}.${body}`));
+  return `${head}.${body}.${b64url(sig)}`;
+}
+
+async function pass(res) {
+  const type = res.headers.get("Content-Type") || "application/json";
+  return [res.status, await res.text(), { "Content-Type": type }];
+}
+
+async function bank(req, env, url) {
+  const path = url.pathname.slice("/bank/".length);
+  if (path === "sb1/callback") return backToApp(url, env, "sb1code");
+  if (path === "eb/callback") return backToApp(url, env, "ebcode");
+  if (!(await member(req, env))) return [401, "not in a household"];
+
+  if (path === "sb1/token" && req.method === "POST") {
+    const p = await req.json();
+    const form = new URLSearchParams();
+    for (const k of ["grant_type", "code", "refresh_token", "redirect_uri", "client_id", "client_secret"]) if (p[k]) form.set(k, p[k]);
+    return pass(await fetch(`${env.UPSTREAM_SB1 || SB1}/oauth/token`, {
+      method: "POST", body: form, headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT } }));
+  }
+  if (path.startsWith("sb1/api/")) {
+    const rest = path.slice("sb1/api/".length);
+    if (!SB1_API.some(([m, re]) => m === req.method && re.test(rest))) return [403, "not allowed"];
+    return pass(await fetch(`${env.UPSTREAM_SB1 || SB1}/personal/banking/${rest}${url.search}`, {
+      method: req.method,
+      body: req.method === "POST" ? await req.text() : undefined,
+      headers: {
+        Authorization: req.headers.get("Authorization") || "",
+        Accept: "application/vnd.sparebank1.v1+json; charset=utf-8",
+        ...(req.method === "POST" ? { "Content-Type": "application/vnd.sparebank1.v1+json; charset=utf-8" } : {}),
+        "User-Agent": USER_AGENT,
+      } }));
+  }
+  if (path.startsWith("eb/")) {
+    const rest = path.slice("eb/".length);
+    if (!EB_API.some(([m, re]) => m === req.method && re.test(rest))) return [403, "not allowed"];
+    if (!env.EB_PRIVATE_KEY || !env.EB_APP_ID) return [501, "Enable Banking is not set up"];
+    return pass(await fetch(`${env.UPSTREAM_EB || EB}/${rest}${url.search}`, {
+      method: req.method,
+      body: req.method === "POST" ? await req.text() : undefined,
+      headers: { Authorization: `Bearer ${await ebJwt(env)}`, "Content-Type": "application/json", "User-Agent": USER_AGENT } }));
+  }
+  return [404, "not found"];
+}
+
 async function handle(req, env) {
   const url = new URL(req.url);
+  if (url.pathname.startsWith("/bank/")) return bank(req, env, url);
   const m = /^\/h\/([^/]+)(?:\/(db|f)(?:\/(.+))?)?$/.exec(url.pathname);
   if (!m || !ID.test(m[1])) return [404, "not found"];
   const [, id, kind, rest] = m;
