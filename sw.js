@@ -1,6 +1,6 @@
 importScripts("./receiptqueue.js");
 
-const CACHE_NAME = "draupnir-v96";
+const CACHE_NAME = "draupnir-v98";
 const NOTIFY_CACHE = "draupnir-notify"; // the bills the app wrote for notifications (notify.js)
 const APP_SHELL = [
   "./",
@@ -25,6 +25,7 @@ const APP_SHELL = [
   "./owe.js",
   "./notify.js",
   "./manual.js",
+  "./search.js",
   "./applock.js",
   "./app.js",
   "./manifest.json",
@@ -57,9 +58,11 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Network-first: always fetch a fresh version when online, so HTML and JS are
-// never mixed from different versions. The cache is used offline or when the
-// network takes more than 3 seconds.
+// The app's own files come from this version's cache, all fetched together at
+// install, so HTML and JS always belong to the same version. (Network-first with
+// a timeout could mix them on a slow connection: a new app.js with an old
+// index.html stopped the start-up.) A new version arrives as a new worker, and
+// the page reloads into it (index.html). Anything else: network, cache offline.
 self.addEventListener("fetch", (event) => {
   if (event.request.method === "POST" && new URL(event.request.url).pathname.endsWith("/share-receipt")) {
     event.respondWith(shareReceipt(event.request));
@@ -68,22 +71,21 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   // Never cache other origins (e.g. Dropbox)
   if (new URL(event.request.url).origin !== self.location.origin) return;
-  event.respondWith(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      const network = fetch(event.request, { cache: "no-cache" }).then(
-        (res) => {
-          if (res.ok) cache.put(event.request, res.clone());
-          return res;
-        },
-      );
-      const cached = await cache.match(event.request);
-      if (!cached) return network;
-      const timeout = new Promise((resolve) =>
-        setTimeout(() => resolve(cached), 3000),
-      );
-      return Promise.race([network.catch(() => cached), timeout]);
-    }),
-  );
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Navigations (also ?share=… and the like) get this version's index.html
+    const cached = event.request.mode === "navigate"
+      ? await cache.match("./index.html") || await cache.match("./")
+      : await cache.match(event.request, { ignoreSearch: true });
+    if (cached) return cached;
+    try {
+      const res = await fetch(event.request, { cache: "no-cache" });
+      if (res.ok && event.request.mode !== "navigate") cache.put(event.request, res.clone());
+      return res;
+    } catch (e) {
+      return (await cache.match(event.request)) || Response.error();
+    }
+  })());
 });
 
 // Del → Draupnir on Android: the shared images go into the receipt queue, and

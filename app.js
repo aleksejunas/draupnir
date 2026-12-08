@@ -3115,7 +3115,7 @@ async function main() {
   await Store.init();
   Store.onChange = scheduleSync;
 
-  for (const b of document.querySelectorAll(".tab")) {
+  for (const b of document.querySelectorAll(".tab[data-tab]")) {
     b.addEventListener("click", () => setTab(b.dataset.tab));
   }
   document.getElementById("prevMonthBtn").addEventListener("click", () => goMonth(-1));
@@ -3184,23 +3184,26 @@ async function main() {
   });
   dialog.addEventListener("close", () => { if (pendingRender) render(); });
 
-  initDialog();
-  initPriceEditor();
-  initGoals();
-  initBankImport();
-  initPurchases();
-  initReceipts();
-  initTheme();
-  initSettingsFold();
-  initOverviewFold();
-  initItemsView();
-  Vim.init();
-  initExport({ getYm: () => viewYm, onImported: render, showToast });
-  initNotify();
-  initManual();
-  initHousehold();
-  initSync(renderFromSync);
-  Backup.init();
+  // One part failing must not stop the rest of the app from starting
+  const safely = (name, fn) => { try { fn(); } catch (e) { console.error(`${name} failed to start:`, e); } };
+  safely("dialog", initDialog);
+  safely("price editor", initPriceEditor);
+  safely("goals", initGoals);
+  safely("bank import", initBankImport);
+  safely("purchases", initPurchases);
+  safely("receipts", initReceipts);
+  safely("theme", initTheme);
+  safely("settings fold", initSettingsFold);
+  safely("overview fold", initOverviewFold);
+  safely("items view", initItemsView);
+  safely("keyboard", () => Vim.init());
+  safely("export", () => initExport({ getYm: () => viewYm, onImported: render, showToast }));
+  safely("notifications", initNotify);
+  safely("manual", initManual);
+  safely("search", initSearch);
+  safely("household", initHousehold);
+  safely("sync", () => initSync(renderFromSync));
+  safely("backup", () => Backup.init());
   setTab(["overview", "month", "items", "spar", "settings"].includes(currentTab) ? currentTab : "overview");
 }
 

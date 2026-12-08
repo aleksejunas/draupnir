@@ -43,6 +43,19 @@ const MANUAL = [
       </ul>`,
   },
   {
+    title: "Søk",
+    body: `
+      <p>Trykk <b>⌕ Søk</b> i menyen (eller <kbd>Ctrl-K</kbd>, og <kbd>/</kbd> med vim-taster) for å søke i alt du har ført.</p>
+      <ul>
+        <li>Søket finner <b>kjøp</b> (butikk, post og kategori), <b>varer</b> fra kvitteringene og <b>poster</b>.</li>
+        <li>Skriv flere ord for å snevre inn, for eksempel «rema snacks». Alle ordene må finnes.</li>
+        <li>Et <b>tall</b> finner beløp, for eksempel «149».</li>
+        <li>Toppen viser hvor mange kjøp og hva de kostet til sammen. Treff på varer telles med varens pris, ikke hele handelen.</li>
+        <li>Treffene står med de nyeste først, delt per år. Trykk på et treff for å åpne kjøpet eller posten.</li>
+        <li>Andres private poster er ikke med.</li>
+      </ul>`,
+  },
+  {
     title: "Kjøp og kvitteringer",
     body: `
       <p>Trykk den runde <b>+</b>-knappen nederst til høyre, skriv beløpet og trykk Enter. Matposten er valgt på forhånd. Butikk og dato er valgfritt, og én handel kan deles på flere poster.</p>

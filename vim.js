@@ -236,6 +236,7 @@ const Vim = {
         return true;
       }
       case "?": this.showHelp(); return true;
+      case "/": openSearch(); return true;
       case "Escape": this.pending = ""; return true;
       default: return false;
     }

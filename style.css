@@ -982,3 +982,18 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .manual-legend dd { margin: 0; }
 .manual-dot { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
 .manual-body mark { background: color-mix(in srgb, var(--yellow) 45%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* ---- Search (search.js) ---- */
+.search-dialog { width: min(720px, calc(100vw - 20px)); }
+.search-results { max-height: 65dvh; overflow-y: auto; }
+.search-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin: 14px 0 6px; }
+.search-head:first-child { margin-top: 0; }
+.search-total { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 750; }
+.search-year { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--violet); padding: 10px 2px 4px; border-bottom: 1px solid var(--border); }
+.search-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; color: var(--text); padding: 10px 2px; border-bottom: 1px solid var(--border); border-radius: 0; }
+.search-row:hover, .search-row:focus-visible { background: var(--surface-2); }
+.search-date { flex: none; width: 62px; font-size: 13px; color: var(--text-dim); }
+.search-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.search-title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-amount { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }

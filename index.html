@@ -46,6 +46,9 @@
         <button type="button" class="tab" data-tab="settings">
           <span class="tab-icon">⚙︎</span><span>Oppsett</span>
         </button>
+        <button type="button" class="tab tab-search" id="searchBtn" aria-label="Søk i alt du har ført (Ctrl-K)">
+          <span class="tab-icon">⌕</span><span>Søk</span>
+        </button>
       </nav>
 
       <main class="main">
@@ -709,6 +712,7 @@
             <dt>u / Ctrl-z</dt><dd>angre siste endring</dd>
             <dt>m</dt><dd>⋯-menyen på raden</dd>
             <dt>x</dt><dd>tøm månedens beløp</dd>
+            <dt>/ eller Ctrl-K</dt><dd>søk i alt du har ført</dd>
             <dt>?</dt><dd>denne oversikten</dd>
           </dl>
         </section>
@@ -716,6 +720,16 @@
       <div class="dialog-actions">
         <span class="spacer"></span>
         <button type="button" class="btn-primary" id="closeHelpBtn">Lukk</button>
+      </div>
+    </dialog>
+
+    <dialog id="searchDialog" class="search-dialog" aria-labelledby="searchTitle">
+      <h2 id="searchTitle">Søk</h2>
+      <input type="search" id="searchInput" class="manual-search" placeholder="Kjøp, vare, butikk, post eller beløp" aria-label="Søk i alt du har ført" autocomplete="off" />
+      <div id="searchResults" class="search-results"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-primary" id="closeSearchBtn">Lukk</button>
       </div>
     </dialog>
 
@@ -754,13 +768,29 @@
     <script src="owe.js"></script>
     <script src="notify.js"></script>
     <script src="manual.js"></script>
+    <script src="search.js"></script>
     <script src="applock.js"></script>
     <script src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator) {
+        // A new version takes over: reload into it, but not in the middle of
+        // something (open dialog or a field in use) – then when the app is left
+        const hadController = !!navigator.serviceWorker.controller;
+        let reloading = false;
+        const reloadNow = () => { if (!reloading) { reloading = true; location.reload(); } };
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (!hadController) return;
+          const busy = document.querySelector("dialog[open]:not(#lockDialog)")
+            || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+          if (document.hidden || !busy) reloadNow();
+          else document.addEventListener("visibilitychange", () => { if (document.hidden) reloadNow(); });
+        });
         window.addEventListener("load", () => {
           navigator.serviceWorker
             .register("sw.js")
+            .then((reg) => document.addEventListener("visibilitychange", () => {
+              if (!document.hidden) reg.update().catch(() => {}); // look for a new version on return
+            }))
             .catch((err) => console.error("SW registration failed:", err));
         });
       }
