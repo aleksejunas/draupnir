@@ -128,6 +128,9 @@ const MANUAL = [
         <li>Velg hvilke kontoer som skal hentes. Kontoer med samme kontonummer er valgt allerede, og andre kan bli nye kontoer i appen.</li>
       </ol>
       <ul>
+        <li><b>Transaksjoner</b> hentes også. De appen kjenner igjen (du har valgt post for samme butikk før), føres av seg selv, og du får «Angre» på dem. Resten står i <i>Snart</i> som «… til godkjenning». Trykk, velg post, og neste gang føres de samme av seg selv.</li>
+        <li>Hver transaksjon tas bare én gang, også om begge telefonene henter. Kortkjøp som bare er reservert, venter til de er bokført. Overføringer mellom egne kontoer, mikrosparing og kjøp du alt har tatt bilde av kvitteringen til, føres ikke.</li>
+        <li>Første gang hentes transaksjonene fra starten av måneden, men ikke det en CSV-import allerede har dekket.</li>
         <li>Det er <b>disponibelt beløp</b> som hentes, altså saldo minus kortkjøp som er reservert men ikke bokført. For kredittkort hentes det du skylder.</li>
         <li>Saldoen hentes når appen åpnes (høyst hver tredje time), eller med <b>Hent nå</b>.</li>
         <li>Innloggingen og nøklene ligger kryptert bare på denne enheten. Serveren sender bare kallene videre og lagrer ingenting.</li>

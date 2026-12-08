@@ -192,6 +192,31 @@ function usableBalance(b) {
   return b.balance;
 }
 
+// SpareBank 1's dates come as milliseconds or as "2026-12-08…"
+function sb1Date(v) {
+  if (typeof v === "number") return isoDate(new Date(v));
+  const s = String(v || "");
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+}
+
+// -> [{ id, date, text, amount, booked, from, to }], the format of the CSV import
+async function sb1Transactions(accountKey, fromDate, toDate) {
+  const data = await sb1Api(`transactions?accountKey=${encodeURIComponent(accountKey)}&fromDate=${fromDate}&toDate=${toDate}`);
+  return (data.transactions || []).map((t) => {
+    const amount = Math.round(Number(t.amount?.amount ?? t.amount));
+    const remote = String(t.remoteAccountNumber?.value ?? t.remoteAccountNumber ?? "").replace(/\D/g, "");
+    return {
+      id: String(t.id ?? ""),
+      date: sb1Date(t.date ?? t.bookingDate ?? t.transactionDate),
+      text: String(t.cleanedDescription || t.description || t.merchant?.name || "").trim(),
+      amount,
+      // Reserved card purchases change id when booked: taken when booked
+      booked: !/pending|reserv/i.test(t.bookingStatus || ""),
+      from: amount > 0 ? remote : "", to: amount < 0 ? remote : "",
+    };
+  }).filter((t) => t.id && t.date && t.amount);
+}
+
 // ---- Which bank account feeds which app account (synced) ----
 
 function bankFeed(accountId) {
@@ -242,7 +267,7 @@ async function bankRefresh({ force = false } = {}) {
   if (!feeds.length) return null;
   if (bankBusy) return bankBusy;
   bankBusy = (async () => {
-    const result = { balances: 0, error: null };
+    const result = { balances: 0, auto: 0, pending: 0, error: null };
     try {
       const list = await sb1Accounts();
       const today = isoDate(new Date());
@@ -256,6 +281,7 @@ async function bankRefresh({ force = false } = {}) {
           result.balances++;
         }
       });
+      await bankFetchTransactions(feeds, result);
       localStorage.setItem("draupnir-bank-fetched", String(Date.now()));
       localStorage.removeItem("draupnir-bank-error");
     } catch (e) {
@@ -266,9 +292,184 @@ async function bankRefresh({ force = false } = {}) {
       bankBusy = null;
     }
     render();
+    if (result.auto) {
+      showToast(`${result.auto} ${result.auto === 1 ? "transaksjon" : "transaksjoner"} ført fra banken`, () => bankUndoAuto(result.fresh));
+    }
     return result;
   })();
   return bankBusy;
+}
+
+// ---- Transactions ----
+// Each transaction is taken once: what became of it is remembered (synced,
+// bankseen:<account>, 120 days), so a second fetch or the other phone doesn't
+// count it again. Values: an item id, "" ignored, "?" waiting for approval,
+// "m" micro-saving, "t" between own accounts, "r" already logged from a receipt.
+
+const BANK_SEEN_DAYS = 120;
+const BANK_NOT_ITEM = new Set(["", "?", "m", "t", "r"]);
+
+function bankSeen(accountId) {
+  return Store.setting(`bankseen:${accountId}`) || { since: null, tx: {} };
+}
+
+// Where fetching starts the first time: this month, but not before what a CSV
+// import has covered already
+function bankFirstDay() {
+  const first = `${todayYm()}-01`;
+  const upto = Store.setting("last_import")?.upto;
+  return upto && addDays(upto, 1) > first ? addDays(upto, 1) : first;
+}
+
+// Only a learned rule is sure enough to log a transaction without asking
+function bankRuleItem(tx, items, rules) {
+  const pattern = bankPattern(tx.text);
+  const rule = pattern && rules.find((r) => r.id === pattern);
+  const item = rule && items.find((it) => it.id === rule.item_id);
+  return item && item.kind === (tx.amount > 0 ? "income" : "expense") ? item.id : "";
+}
+
+// New transactions sorted: -> { next (bankseen), auto: [tx ids], pending }
+function bankSort(account, txs) {
+  const seen = bankSeen(account.id);
+  const since = seen.since || bankFirstDay();
+  const tx = { ...seen.tx };
+  const items = Store.items();
+  const rules = Store.importRules();
+  const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
+  const used = new Set();
+  const auto = [];
+  const fresh = {};
+  let pending = 0;
+  for (const t of [...txs].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!t.booked || tx[t.id] || t.date < since) continue;
+    let s = "?";
+    if (typeof isMicroSaveTx === "function" && isMicroSaveTx(t)) s = "m";
+    else if (isOwnTransfer(t, own, account.number || "")) s = "t";
+    else {
+      const logged = typeof matchingPurchase === "function" ? matchingPurchase(t, used) : null;
+      if (logged) { used.add(logged.id); s = "r"; }
+      else s = bankRuleItem(t, items, rules) || "?";
+    }
+    tx[t.id] = fresh[t.id] = { d: t.date, a: t.amount, t: t.text.slice(0, 80), s };
+    if (!BANK_NOT_ITEM.has(s)) auto.push(t.id);
+    else if (s === "?") pending++;
+  }
+  const cut = addDays(isoDate(new Date()), -BANK_SEEN_DAYS);
+  let pruned = false;
+  for (const [id, e] of Object.entries(tx)) if (e.d < cut) { delete tx[id]; pruned = true; }
+  const changed = !seen.since || pruned || Object.keys(fresh).length > 0;
+  return { next: { since, tx }, auto, pending, fresh, changed };
+}
+
+// Log the transactions in `ids` (already in `next`). A bill's month is the sum
+// of all its transactions that month, so the earlier ones are counted again
+// with the new; purchases keep their ids and aren't doubled.
+function bankApply(account, next, ids, opts = {}) {
+  const touched = new Set();
+  for (const id of ids) {
+    const e = next.tx[id];
+    if (e && !BANK_NOT_ITEM.has(e.s)) touched.add(`${e.s}|${e.d.slice(0, 7)}`);
+  }
+  const choices = Object.values(next.tx).filter((e) => touched.has(`${e.s}|${e.d.slice(0, 7)}`))
+    .map((e) => ({ tx: { date: e.d, amount: e.a, text: e.t }, itemId: e.s }));
+  Store.setSetting(`bankseen:${account.id}`, next);
+  return choices.length ? applyBankImport(choices, { accountId: account.id, ...opts }) : 0;
+}
+
+async function bankFetchTransactions(feeds, result) {
+  const today = isoDate(new Date());
+  const sorted = [];
+  for (const { account, feed } of feeds) {
+    const seen = bankSeen(account.id);
+    const since = seen.since || bankFirstDay();
+    // Five weeks back at most: older ones were taken by an earlier fetch
+    const from = since > addDays(today, -35) ? since : addDays(today, -35);
+    const txs = await sb1Transactions(feed.ext, from, today);
+    sorted.push({ account, ...bankSort(account, txs) });
+  }
+  result.fresh = sorted.filter((s) => s.auto.length).map((s) => ({ accountId: s.account.id, fresh: s.fresh }));
+  Store.batch("Transaksjoner fra banken", () => {
+    for (const s of sorted) {
+      if (!s.changed) continue;
+      bankApply(s.account, s.next, s.auto, { label: "Transaksjoner fra banken" });
+      result.auto += s.auto.length;
+      result.pending += s.pending;
+    }
+  });
+}
+
+// «Angre» on what was logged by itself: undone, but the transactions stay
+// taken, the logged ones waiting for approval instead (else the next fetch
+// would log them again)
+function bankUndoAuto(list) {
+  undoSteps(1);
+  Store.batch("Til godkjenning", () => {
+    for (const { accountId, fresh } of list) {
+      const seen = bankSeen(accountId);
+      const tx = { ...seen.tx };
+      for (const [id, e] of Object.entries(fresh)) tx[id] = BANK_NOT_ITEM.has(e.s) ? e : { ...e, s: "?" };
+      Store.setSetting(`bankseen:${accountId}`, { since: seen.since || bankFirstDay(), tx });
+    }
+  });
+  render();
+}
+
+function bankPending(accountId) {
+  return Object.entries(bankSeen(accountId).tx).filter(([, e]) => e.s === "?")
+    .map(([id, e]) => ({ id, date: e.d, amount: e.a, text: e.t, from: "", to: "" }));
+}
+
+// «Til godkjenning»: the import dialog with the waiting transactions
+function openBankReview(accountId) {
+  const txs = bankPending(accountId);
+  if (!txs.length) return;
+  importFeed = { accountId, ids: txs.map((t) => t.id) };
+  importFileName = "";
+  openImportTxs(txs, accountId);
+}
+
+// From the dialog: what each row became; rows without an item are ignored
+function bankApplyReviewed(accountId, rows, opts) {
+  const account = Store.accounts().find((a) => a.id === accountId);
+  if (!account) return 0;
+  const seen = bankSeen(accountId);
+  const tx = { ...seen.tx };
+  const ids = [];
+  for (const r of rows) {
+    const id = r.tx.id;
+    if (!tx[id]) continue;
+    const s = r.itemId || (r.logged ? "r" : r.micro ? "m" : r.internal ? "t" : "");
+    tx[id] = { ...tx[id], s };
+    ids.push(id);
+  }
+  let n = 0;
+  Store.batch(`Godkjent fra banken (${rows.filter((r) => r.itemId).length})`, () => {
+    n = bankApply(account, { ...seen, tx }, ids, { ...opts, label: "Godkjent fra banken" });
+    // The choices teach the rules, so the same shop is logged by itself next time
+    for (const r of rows) {
+      const pattern = bankPattern(r.tx.text);
+      if (r.itemId && pattern) Store.setImportRule(pattern, r.itemId);
+    }
+  });
+  return n;
+}
+
+// For «Snart»: what waits, per account, and a login that has run out
+function bankReminders() {
+  if (!featureOn("bankfeed")) return [];
+  const out = [];
+  for (const a of Store.accounts()) {
+    if (!bankFeed(a.id)) continue;
+    const n = bankPending(a.id).length;
+    if (n) out.push({ kind: "bank", bankReview: a.id, text: `${n} ${n === 1 ? "transaksjon" : "transaksjoner"} fra ${a.name} til godkjenning`,
+      meta: "Velg post én gang, så føres de samme av seg selv senere" });
+  }
+  const err = localStorage.getItem("draupnir-bank-error");
+  if (err && /Logg inn/.test(err) && myFeeds("sb1").length) {
+    out.push({ kind: "bank", bankLogin: true, text: "Logg inn i SpareBank 1 på nytt", meta: "Banken henter ikke før du har logget inn" });
+  }
+  return out;
 }
 
 // ---- Oppsett → Bankkobling ----
@@ -405,10 +606,14 @@ function bankLinkForm() {
     }),
     el("div", { class: "footer-actions" },
       el("button", { type: "button", class: "btn-primary", id: "bankLinkSave", text: "Lagre og hent", onclick: async () => {
+        const mark = Store.history[0];
         const n = linkBankAccounts("sb1", list, choices);
         bankLinking = null;
         const r = await bankRefresh({ force: true });
-        showToast(`${n} ${n === 1 ? "konto" : "kontoer"} koblet${r && !r.error ? ` · saldo hentet` : ""}`, () => undoSteps(r && !r.error ? 2 : 1));
+        // Linking, balances and transactions are separate steps; «Angre» takes them all
+        const steps = Store.history.indexOf(mark) < 0 ? 1 : Store.history.indexOf(mark);
+        const got = r && !r.error ? [" · saldo hentet", r.auto ? ` · ${r.auto} ført` : "", r.pending ? ` · ${r.pending} til godkjenning` : ""].join("") : "";
+        showToast(`${n} ${n === 1 ? "konto" : "kontoer"} koblet${got}`, () => undoSteps(steps));
         renderBank();
       } }),
       el("button", { type: "button", class: "btn-ghost", text: "Avbryt", onclick: () => { bankLinking = null; renderBank(); } })));

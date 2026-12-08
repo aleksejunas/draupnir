@@ -241,7 +241,7 @@ function applyBankImport(choices, opts = {}) {
     if (!sums.has(key)) sums.set(key, { item, ym, day, sum: 0 });
     sums.get(key).sum += item.kind === "expense" ? -tx.amount : tx.amount;
   }
-  Store.batch(`Import fra banken (${choices.filter((c) => c.itemId).length} transaksjoner)`, () => {
+  Store.batch(opts.label || `Import fra banken (${choices.filter((c) => c.itemId).length} transaksjoner)`, () => {
     const account = opts.accountId && Store.accounts().find((a) => a.id === opts.accountId);
     if (account && opts.number && !account.number) Store.saveAccount({ ...account, number: opts.number });
     // New prices on fixed items, from the month the statement shows them
@@ -386,6 +386,7 @@ const importRecurringAdded = new Map(); // "kind:sender key" -> { id, s, kind }:
 // Each applied file is its own undo step; the last toast undoes them all.
 let importBatch = null; // { files, at, applied, amounts, balances, skipped: [], failed: [] }
 let importFileName = "";
+let importFeed = null; // { accountId }: the rows are bank transactions waiting for approval (bank.js)
 
 function openBankImports(files) {
   importBatch = { files: [...files], at: 0, applied: 0, amounts: 0, balances: 0, skipped: [], failed: [] };
@@ -430,12 +431,21 @@ async function openBankImport(file) {
   }
   if (!txs.length) return importFileFailed(file, "Fant ingen transaksjoner i filen.");
   importFileName = file.name || "";
+  importFeed = null;
+  openImportTxs(txs);
+  return true;
+}
+
+// The dialog for a list of transactions. `accountId`: the account they are
+// from, when that is known (the bank feed)
+function openImportTxs(txs, accountId = "") {
   const items = Store.items();
   const rules = Store.importRules();
   const used = new Set();
-  const number = statementAccountNumber(txs);
+  const known = accountId && Store.accounts().find((a) => a.id === accountId);
+  const number = known ? known.number || "" : statementAccountNumber(txs);
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
-  importAccount = { number, id: (number && Store.accounts().find((a) => a.number === number)?.id) || "", balance: "" };
+  importAccount = { number, id: known ? known.id : (number && Store.accounts().find((a) => a.number === number)?.id) || "", balance: "" };
   importMoves.clear();
   importAiState = { status: "", error: "", count: 0 };
   importPriceTicks.clear();
@@ -450,7 +460,6 @@ async function openBankImport(file) {
   });
   renderBankImport();
   document.getElementById("importDialog").showModal();
-  return true;
 }
 
 function renderBankImport() {
@@ -493,11 +502,13 @@ function renderBankImport() {
   info.textContent = batch ? `Fil ${batch.at} av ${batch.files.length} · ${account ? account.name : importFileName}` : "";
   document.getElementById("importCancelBtn").textContent = batch ? "Hopp over" : "Avbryt";
   document.getElementById("importStopBtn").hidden = !batch || batch.at >= batch.files.length;
-  document.getElementById("importIntro").textContent =
-    `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
+  document.getElementById("importTitle").textContent = importFeed ? `Til godkjenning fra ${account?.name || "banken"}` : "Importer fra banken";
+  document.getElementById("importIntro").textContent = importFeed
+    ? `${importRows.length} ${importRows.length === 1 ? "transaksjon" : "transaksjoner"} appen ikke kjente igjen. Velg post, så føres de, og de samme føres av seg selv neste gang. De du ikke velger post for, ignoreres.`
+    : `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
     "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
   document.getElementById("importList").replaceChildren(...[
-    importAccountPicker(),
+    importFeed ? null : importAccountPicker(),
     el("div", { id: "importMoves" }),
     el("div", { id: "importPrices" }),
     el("div", { id: "importMissing" }),
@@ -629,7 +640,8 @@ function renderImportPrices() {
 // Bills on the statement's account that should have been drawn in the
 // period of the file, but no row is chosen for them (±5 days)
 function importMissingBills() {
-  if (!importAccount.id || typeof featureOn !== "function" || !featureOn("autosuggest")) return [];
+  // Waiting transactions are only the unknown few: the rest of the month isn't there
+  if (importFeed || !importAccount.id || typeof featureOn !== "function" || !featureOn("autosuggest")) return [];
   const dates = importRows.map((r) => r.tx.date).sort();
   if (!dates.length) return [];
   const first = dates[0];
@@ -777,9 +789,11 @@ function updateImportSummary() {
   renderImportMissing();
   renderImportUnusual();
   const n = importRows.filter((r) => r.itemId).length;
-  document.getElementById("importApplyBtn").textContent = n ? `Importer ${n}` : "Importer";
+  const verb = importFeed ? "Godkjenn" : "Importer";
+  document.getElementById("importApplyBtn").textContent = n ? `${verb} ${n}` : verb;
   const balance = importAccount.id && String(importAccount.balance || "").trim();
-  document.getElementById("importApplyBtn").disabled = !n && !balance;
+  // Approving none is allowed there: all of them are then ignored
+  document.getElementById("importApplyBtn").disabled = !importFeed && !n && !balance;
 }
 
 function initBankImport() {
@@ -807,11 +821,20 @@ function initBankImport() {
   };
   document.getElementById("importStopBtn").addEventListener("click", stop);
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); stop(); });
+  dialog.addEventListener("close", () => { importFeed = null; });
   document.getElementById("importApplyBtn").addEventListener("click", () => {
     const moves = importMoveSuggestions().map((it) => it.id).filter((id) => importMoves.get(id));
     const balance = parseAmount(importAccount.balance);
     const prices = importPriceSuggestions().filter((p) => importPriceTicks.get(p.item.id))
       .map((p) => ({ itemId: p.item.id, fromYm: p.fromYm, amount: p.amount }));
+    if (importFeed) {
+      const n = bankApplyReviewed(importFeed.accountId, importRows, { moves, prices });
+      importFeed = null;
+      dialog.close();
+      showToast(`Godkjent: ${n} beløp oppdatert`, () => undoSteps(1));
+      render();
+      return;
+    }
     const n = applyBankImport(importRows, { accountId: importAccount.id, number: importAccount.number, moves, prices,
       balance: balance === null || Number.isNaN(balance) ? undefined : balance });
     dialog.close();

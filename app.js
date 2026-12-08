@@ -1794,6 +1794,7 @@ function reminders() {
     out.push({ kind: "receipt", receipt: true,
       text: `${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering venter" : "kvitteringer venter"} på godkjenning` });
   }
+  if (typeof bankReminders === "function") out.push(...bankReminders());
   const imp = importReminder(today);
   if (imp) out.push({ kind: "import", importFile: true, text: imp.text, meta: imp.meta });
   for (const { a, c } of billCoverageWarnings()) {
@@ -1835,6 +1836,14 @@ function renderSoon() {
     type: "button", class: `soon-row is-${r.kind}`, "data-nav": `soon:${i}`,
     onclick: () => {
       if (r.receipt) { openNextQueuedReceipt(); return; }
+      if (r.bankReview) { openBankReview(r.bankReview); return; }
+      if (r.bankLogin) {
+        setTab("settings");
+        const card = document.getElementById("bankCard");
+        card?.classList.remove("folded");
+        card?.scrollIntoView({ block: "start" });
+        return;
+      }
       if (r.cover) { showCoverage(r.cover); return; }
       if (r.importFile) { document.getElementById("bankFile").click(); return; }
       if (r.close) { setTab("spar"); document.getElementById("closeCard")?.scrollIntoView({ block: "start" }); return; }
