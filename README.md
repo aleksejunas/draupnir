@@ -38,6 +38,7 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
 - **Ventet resultat:** måneden du er i viser hva den ventes å ende på. Ført beløp brukes når det finnes, ellers budsjettet. Forbruk teller minst budsjettet. Det som er ført så langt står under. Tidligere måneder viser bare det som er ført, og sier fra hvis beløp mangler.
 - **Usikkert beløp:** kryss av «Beløpet er ikke bekreftet» på en post du ikke har ekte tall for ennå. Den vises med «≈» og teller fortsatt med. Eksempelpostene er merket fra start.
 - **Kom i gang:** en tom app viser et velkomstkort. «Kom i gang» spør om inntekt, faste utgifter og saldo i fire korte steg. Ingenting lagres før siste steg, og ett «Angre» fjerner alt. «Jeg har data i Dropbox» er for en ny enhet.
+- **Brukermanual** (*Oppsett → Hjelp → Brukermanual*): alt appen kan, i lukkede avsnitt per tema, med søk.
 - **Omvisning** (*Oppsett → Hjelp → Vis meg rundt*): sju korte stopp som viser hva som er hvor. Den endrer ingen data. Piltaster og Esc virker.
 - **Få tallene på plass:** en liste øverst på Oversikt til startmåned, en inntekt med dag, saldo og usikre beløp er på plass. Usikre beløp står med de største først; rett tallet og trykk «Stemmer». Kan skjules, og slås av under *Oppsett → Funksjoner*.
 - **Saldo på sparekontoer:** under *Spar* skriver du inn hva som står på hver sparekonto (bankimporten fyller det også). Beløp du fører på kontoens sparemål etterpå, legges til og merkes med «≈». Kortet viser summen, hvor mye som hører til mål, og hvor mye som er ledig. Skjulte kontoer er ikke med.
@@ -167,6 +168,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `export.js` | CSV og databasefil |
 | `owe.js` | hvem skylder hvem: hvem som betalte felles utgifter, og oppgjør |
 | `notify.js` | varsler om regninger (Periodic Background Sync, uten server) |
+| `manual.js` | brukermanualen under *Oppsett → Hjelp* |
 | `applock.js` | applås: PIN-kode og fingeravtrykk (WebAuthn) |
 | `backup.js` | sikkerhetskopier og gjenoppretting |
 | `bankimport.js` | import av kontoutskrift (CSV) |

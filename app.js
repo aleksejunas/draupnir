@@ -3197,6 +3197,7 @@ async function main() {
   Vim.init();
   initExport({ getYm: () => viewYm, onImported: render, showToast });
   initNotify();
+  initManual();
   initHousehold();
   initSync(renderFromSync);
   Backup.init();

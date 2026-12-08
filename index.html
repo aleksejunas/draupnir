@@ -293,8 +293,11 @@
           </div>
           <div class="card settings">
             <h2>Hjelp</h2>
-            <p class="muted small">En kort omvisning i appen. Den endrer ingenting.</p>
-            <button type="button" class="btn-ghost" id="tourBtn">Vis meg rundt</button>
+            <p class="muted small">Brukermanualen forklarer alt appen kan, med søk. Omvisningen viser hva som er hvor. Ingen av dem endrer noe.</p>
+            <div class="footer-actions">
+              <button type="button" class="btn-ghost" id="manualBtn">Brukermanual</button>
+              <button type="button" class="btn-ghost" id="tourBtn">Vis meg rundt</button>
+            </div>
           </div>
           <div class="card settings">
             <h2>Utseende</h2>
@@ -716,6 +719,16 @@
       </div>
     </dialog>
 
+    <dialog id="manualDialog" class="manual-dialog" aria-labelledby="manualTitle">
+      <h2 id="manualTitle">Brukermanual</h2>
+      <input type="search" id="manualSearch" class="manual-search" placeholder="Søk, for eksempel «saldo»" aria-label="Søk i manualen" />
+      <div id="manualBody" class="manual-body"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-primary" id="closeManualBtn">Lukk</button>
+      </div>
+    </dialog>
+
     <div class="vim-mode" id="vimMode">NORMAL</div>
     <div class="row-menu" id="rowMenu" role="menu" hidden></div>
 
@@ -740,6 +753,7 @@
     <script src="onboarding.js"></script>
     <script src="owe.js"></script>
     <script src="notify.js"></script>
+    <script src="manual.js"></script>
     <script src="applock.js"></script>
     <script src="app.js"></script>
     <script>

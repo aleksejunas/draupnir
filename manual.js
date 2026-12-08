@@ -1,0 +1,251 @@
+// User manual: Oppsett → Hjelp → Brukermanual. One collapsible section per
+// topic, with a search field that filters sections and opens the matches.
+// The text is Norwegian (it is shown to the user); keep it in step with README.
+
+const MANUAL = [
+  {
+    title: "Kom i gang",
+    body: `
+      <p>Draupnir er et budsjett for husholdningen. Du legger inn <b>poster</b> (inntekter og utgifter), fører det som faktisk skjer, og appen viser hva som blir igjen.</p>
+      <ol>
+        <li><b>Kom i gang</b> på velkomstkortet spør om inntekt, faste utgifter og saldo i fire korte steg. Ingenting lagres før siste steg, og ett «Angre» fjerner alt.</li>
+        <li><b>Få tallene på plass</b> øverst på Oversikt viser hva som mangler: startmåned, en inntekt med dag, saldo og usikre beløp.</li>
+        <li><b>Vis meg rundt</b> (her under Hjelp) er en kort omvisning som ikke endrer noe.</li>
+      </ol>
+      <p><b>Installer appen</b> på hjemskjermen (Chrome: ⋮ → <i>Installer app</i>, iPhone: Del → <i>Legg til på Hjem-skjerm</i>). Da virker den uten nett, kan ta imot delte kvitteringer og sende varsler.</p>
+      <p>Fanene er <b>Oversikt</b>, <b>Måned</b>, <b>Poster</b>, <b>Spar</b> og <b>Oppsett</b>. Kortene i Oppsett er lukket til du trykker på overskriften.</p>`,
+  },
+  {
+    title: "Poster: inntekter og utgifter",
+    body: `
+      <p>Trykk <b>Ny post</b> under <i>Poster</i>. En post har navn, kategori (for eksempel Abonnement › Strømmetjenester), beløp og hvor ofte den kommer.</p>
+      <ul>
+        <li><b>Fast eller varierende:</b> faste poster fyller seg selv ut hver måned. Varierende (strøm, mobil) står som <b>Mangler beløp</b> til du fører beløpet.</li>
+        <li><b>Hvor ofte:</b> hver måned, kvartal, år, hver uke, annenhver uke eller én gang. Kvartal og år regnes om til et beløp per måned.</li>
+        <li><b>Dag:</b> dagen den trekkes eller utbetales. Den brukes i Betalingsplanen, Snart, varsler og «Igjen til neste utbetaling».</li>
+        <li><b>Føres som:</b> en <b>regning</b> har ett beløp i måneden. <b>Forbruk</b> (mat, husholdning) er et budsjett som fylles av kjøp.</li>
+        <li><b>Betales fra:</b> et bankkort eller en konto, og eventuelt autotrekk eller eFaktura.</li>
+        <li><b>Beløpet er ikke bekreftet:</b> posten vises med «≈» til du har ekte tall.</li>
+        <li><b>Prisendring:</b> «fra januar: 149 kr». Budsjettet bruker gammel pris fram til da.</li>
+        <li><b>Si opp</b> (⋯-menyen): velg siste trekk. Posten havner under «Tidligere» og kan gjenopptas.</li>
+      </ul>
+      <p>Under <i>Poster</i> kan du bytte til <b>Alle utgifter</b>, én liste med de største øverst.</p>`,
+  },
+  {
+    title: "Måned: føre faktiske beløp",
+    body: `
+      <p><i>Måned</i> viser hver post for den valgte måneden. Skriv inn det som faktisk ble trukket eller kom inn. Faste poster er fylt ut, men kan overstyres.</p>
+      <ul>
+        <li>Bytt måned med pilene ‹ ›.</li>
+        <li>Måneden du er i viser hva den <b>ventes å ende på</b>: ført beløp der det finnes, ellers budsjettet.</li>
+        <li>Forbruksposter viser «brukt 3 200 av 8 000 kr» og listen over kjøpene.</li>
+        <li>En regning som er langt over det vanlige, merkes «Uvanlig høyt».</li>
+      </ul>`,
+  },
+  {
+    title: "Kjøp og kvitteringer",
+    body: `
+      <p>Trykk den runde <b>+</b>-knappen nederst til høyre, skriv beløpet og trykk Enter. Matposten er valgt på forhånd. Butikk og dato er valgfritt, og én handel kan deles på flere poster.</p>
+      <ul>
+        <li><b>Betalt med:</b> velg kortet eller kontoen. Appen husker hva du brukte sist.</li>
+        <li><b>Kvittering:</b> trykk kameraknappen og ta bilde, eller bildeknappen for et skjermbilde eller en PDF. Claude leser butikk, dato og varer og fordeler dem på postene. Du ser over og trykker «Lagre».</li>
+        <li><b>Del til appen</b> (Android): <i>Del → Draupnir</i> fra et skjermbilde eller en PDF, eller hold inne app-ikonet og velg <b>Ny kvittering</b>. Delte bilder venter til du godkjenner dem.</li>
+        <li>Lesingen krever en API-nøkkel fra Anthropic (<i>Oppsett → Lese kvitteringer</i>). En kvittering koster rundt 1 øre.</li>
+        <li>Kvitteringer fra 1 000 kr lagres som bilde, og kjøpet får «Vis kvittering» (nyttig for garanti).</li>
+        <li>Fører du kvitteringen etter en bankimport, erstatter den kjøpet fra banken, så det ikke telles to ganger.</li>
+      </ul>`,
+  },
+  {
+    title: "Oversikt og Snart",
+    body: `
+      <ul>
+        <li><b>Snart</b> viser regninger de neste dagene, inntekt som må føres, kvitteringer som venter og gammel saldo.</li>
+        <li><b>Igjen til neste utbetaling:</b> skriv inn saldoen på brukskontoen. Appen trekker fra regningene før neste lønning og viser hva du har til mat og forbruk, og omtrent per dag. Etter noen dager blir tallet et anslag («≈»).</li>
+        <li><b>Forbruk denne måneden</b> viser hva som er igjen av forbruksbudsjettet. Bryteren <b>Uke</b> viser det for uka.</li>
+        <li><b>Sjekkliste på lønningsdagen:</b> overføringene til regningskonto og sparemål, med kontonummer du trykker for å kopiere.</li>
+        <li><b>Betalingsplan</b>, <b>Året</b>, <b>Prisendringer</b> og <b>Per person</b> ligger lenger ned og åpnes ved å trykke på overskriften.</li>
+      </ul>`,
+  },
+  {
+    title: "Kontoer og bankkort",
+    body: `
+      <p>Under <i>Oppsett → Kontoer</i> legger du inn kontoene. Hver konto har en type:</p>
+      <ul>
+        <li><b>Brukskonto:</b> der pengene til mat og forbruk står. Får «Igjen til neste utbetaling».</li>
+        <li><b>Regningskonto:</b> regninger trekkes herfra. «Overføringer og avsetning» viser hva som skal dit hver måned, også til kvartals- og årsregninger.</li>
+        <li><b>Sparekonto:</b> buffer, sparemål og mikrosparing.</li>
+      </ul>
+      <p>Kontonummeret sjekkes for skrivefeil og kan kopieres med ⧉. Kontoer kan <b>skjules</b>. Under <b>Bankkort</b> legger du inn kortene med de fire siste sifrene, så appen kjenner dem igjen på kvitteringer.</p>
+      <p>Har kontoen en <b>eier</b>, brukes det i «Hvem skylder hvem».</p>`,
+  },
+  {
+    title: "Import fra banken",
+    body: `
+      <p>Last ned kontoutskriften som CSV fra nettbanken (laget for SpareBank 1) og velg den under <i>Oppsett → Importer fra banken</i>. Du kan velge filer for flere kontoer på én gang.</p>
+      <ul>
+        <li>Appen foreslår post for hver transaksjon. Du retter før noe lagres, og den lærer av valgene.</li>
+        <li>Kjøp du har ført fra før, hoppes over. Overføringer mellom egne kontoer også.</li>
+        <li>Faste inntekter og trekk uten post foreslås som nye poster, og nye priser som prisendringer.</li>
+        <li>Regninger som skulle vært trukket, men mangler i filen, vises (glemt eFaktura?).</li>
+        <li><b>✨ La Claude foreslå poster</b> for det appen ikke kjenner igjen. Bare dato, tekst og beløp sendes.</li>
+        <li>Saldoen etter siste transaksjon kan fylles inn.</li>
+      </ul>
+      <p>Filen leses bare på enheten, og selve transaksjonene lagres ikke. Hele importen kan angres.</p>`,
+  },
+  {
+    title: "Spar: sparemål, forslag og poeng",
+    body: `
+      <ul>
+        <li><b>Sparemål:</b> mål, hvor mye som er spart og hvor mye du setter av. Med frist regner appen ut hva som trengs per måned. «Sett inn» fører et innskudd.</li>
+        <li><b>Spareforslag:</b> med fersk saldo foreslår appen hva du trygt kan sette av nå, etter forbruk og en buffer.</li>
+        <li><b>Mikrosparing:</b> legg inn bankens mikrosparing (for eksempel 5 kr per kortkjøp), så regnes den med.</li>
+        <li><b>Poeng og rekke:</b> poeng for å føre kjøp, holde budsjettet og spare. Ukesrekka teller uker på rad du har ført noe.</li>
+        <li><b>Premier:</b> egne belønninger du kjøper med poeng.</li>
+        <li><b>Månedsavslutning:</b> de første dagene i måneden: hvordan forrige måned gikk, en sjekkliste, og hva du gjør med det som ble til overs.</li>
+        <li><b>Kos og småkjøp:</b> godteri, snacks, brus, alkohol, snus og ferdigmat fra kvitteringene, med valgfri grense.</li>
+        <li><b>Finn penger:</b> abonnementer, prisøkninger og poster som går over eller under budsjett.</li>
+      </ul>`,
+  },
+  {
+    title: "Personer og private poster",
+    body: `
+      <p>Under <i>Oppsett → Personer</i> legger du inn hvem som er i husholdningen og velger hvem enheten tilhører. Poster uten person regnes som felles.</p>
+      <ul>
+        <li>Filteret <b>Hvem</b> øverst viser én person om gangen.</li>
+        <li>En post kan merkes 🔒 <b>privat</b>. På andres enheter vises den bare som én samlet linje («Privat – Kari: 129 kr»).</li>
+        <li>Dette er diskresjon, ikke sikkerhet: alle data ligger i den delte databasen.</li>
+      </ul>`,
+  },
+  {
+    title: "Hvem skylder hvem",
+    body: `
+      <p>Kortet på <i>Oversikt</i> (når dere er minst to) holder regnskap med hvem som har lagt ut for hva.</p>
+      <ul>
+        <li>En <b>felles</b> utgift betalt fra én persons konto eller kort deles likt.</li>
+        <li>En <b>personlig</b> utgift betalt fra en annens konto skyldes i sin helhet.</li>
+        <li>Betalt fra en <b>felleskonto</b>: ingen skylder noe.</li>
+        <li><b>Gjør opp</b> registrerer en betaling, hel eller delvis, og kan angres.</li>
+      </ul>
+      <p>Kontoene og kortene må ha eier under <i>Oppsett → Kontoer</i>. Kjøp der appen ikke vet hvilken konto som ble brukt, telles ikke.</p>`,
+  },
+  {
+    title: "Varsler om regninger",
+    body: `
+      <p><i>Oppsett → Varsler</i>: ett varsel dagen før og samme dag som regninger trekkes, for eksempel «I morgen: Strøm ≈ 1 200 kr». Regninger med eFaktura merkes «godkjenn».</p>
+      <ul>
+        <li>Krever at appen er <b>installert på hjemskjermen i Chrome på Android</b>.</li>
+        <li>Chrome bestemmer når på døgnet varselet kommer, omtrent én gang i døgnet. Bruker du appen sjelden, kan det gå lenger.</li>
+        <li>Ingenting sendes fra telefonen. Gjelder bare enheten du slår det på.</li>
+        <li><b>Send testvarsel</b> viser hvordan det ser ut.</li>
+      </ul>`,
+  },
+  {
+    title: "Husstand: dele med andre",
+    body: `
+      <p>Under <i>Oppsett → Data og synk</i> lager du en <b>husstand</b>. Da kan flere dele budsjettet uten konto og uten Dropbox. Alt krypteres på enheten før det sendes, og serveren kan ikke lese det.</p>
+      <ol>
+        <li>Trykk <b>Lag husstand</b>.</li>
+        <li>Trykk <b>Inviter</b> og vis QR-koden eller del lenken.</li>
+        <li>Den andre åpner lenken, velger <b>Slå sammen</b> eller <b>Erstatt</b>, og svarer på «Hvem er du?».</li>
+      </ol>
+      <ul>
+        <li>På iPhone: lim inn lenken med <b>Bli med med lenke</b> i appen på hjemskjermen.</li>
+        <li><b>Lag ny nøkkel</b> fjerner tilgangen for alle andre. Bruk den hvis noen ikke skal være med lenger, eller lenken har kommet på avveie.</li>
+        <li><b>Forlat husstanden</b> kobler bare denne enheten fra. Dataene blir liggende.</li>
+      </ul>
+      <p>Synken fletter rad for rad, så flere kan føre samtidig. Appen virker uten nett og synker når nettet er tilbake.</p>`,
+  },
+  {
+    title: "Applås",
+    body: `
+      <p><i>Oppsett → Applås</i>: PIN-kode, og eventuelt fingeravtrykk, før appen viser noe.</p>
+      <ul>
+        <li><b>Hold appen åpen</b> 1–60 minutter etter at du går ut av den, eller lås med en gang.</li>
+        <li>Etter fem feil PIN må du vente litt.</li>
+        <li>Gjelder bare denne enheten. Glemmer du PIN-koden, må appens data slettes i nettleseren og hentes inn igjen fra synken.</li>
+        <li>Tips: Androids <i>Utvid opplåsing</i> holder telefonen åpen mens øreproppene eller klokka er i nærheten.</li>
+      </ul>`,
+  },
+  {
+    title: "Sikkerhetskopi og gjenoppretting",
+    body: `
+      <ul>
+        <li>Hver dag tas en kopi på enheten og i skyen (husstand eller Dropbox).</li>
+        <li>Kopier fra de siste 14 dagene beholdes, og én per måned så lenge du velger.</li>
+        <li><b>Nødkopi</b> tar en kopi med en gang og laster ned databasefilen.</li>
+        <li><b>Gjenopprett:</b> velg en kopi. Appen tar først en kopi merket «før gjenoppretting», så du kan gå tilbake.</li>
+        <li><b>Angrehistorikk</b> øverst i Oppsett viser de siste 50 endringene. Ctrl-Z eller «Angre» i meldingene angrer.</li>
+        <li><b>Eksport</b> til regneark (CSV) og nedlasting av databasefilen ligger under Data og synk.</li>
+      </ul>`,
+  },
+  {
+    title: "Funksjoner, utseende og tastatur",
+    body: `
+      <ul>
+        <li><b>Funksjoner:</b> slå av det du ikke bruker. Det som er lagret, blir liggende. Gjelder alle enhetene.</li>
+        <li><b>Startmåned:</b> måneder før den telles ikke.</li>
+        <li><b>Utseende:</b> lys eller mørk, eller følg telefonen.</li>
+        <li><b>Tastatur:</b> vim-taster på PC. Trykk <kbd>?</kbd> for alle hurtigtastene.</li>
+      </ul>`,
+  },
+  {
+    title: "Farger og tegn",
+    body: `
+      <dl class="manual-legend">
+        <dt><span class="manual-dot" style="background:var(--teal)"></span></dt><dd>Inntekt</dd>
+        <dt><span class="manual-dot" style="background:var(--blue)"></span></dt><dd>Fast utgift</dd>
+        <dt><span class="manual-dot" style="background:var(--yellow)"></span></dt><dd>Varierende post</dd>
+        <dt><span class="manual-dot" style="background:var(--orange)"></span></dt><dd>Mangler beløp</dd>
+        <dt><span class="manual-dot" style="background:var(--violet)"></span></dt><dd>Inneværende måned</dd>
+        <dt>≈</dt><dd>Anslag eller beløp som ikke er bekreftet</dd>
+        <dt>🔒</dt><dd>Privat post</dd>
+        <dt>✨</dt><dd>Foreslått av Claude</dd>
+      </dl>`,
+  },
+];
+
+function renderManual(query = "") {
+  const q = query.trim().toLowerCase();
+  const box = document.getElementById("manualBody");
+  box.innerHTML = MANUAL.map((s, i) => {
+    const text = `${s.title} ${s.body.replace(/<[^>]+>/g, " ")}`.toLowerCase();
+    if (q && !text.includes(q)) return "";
+    return `<details class="manual-section"${q ? " open" : ""} data-i="${i}"><summary>${s.title}</summary><div class="manual-text">${s.body}</div></details>`;
+  }).join("") || `<p class="muted">Fant ingenting om «${query.replace(/[<>&"]/g, "")}».</p>`;
+  if (q) markManual(box, q);
+}
+
+// Wrap each match of the search in <mark> (text nodes only)
+function markManual(box, q) {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) if (walker.currentNode.nodeValue.toLowerCase().includes(q)) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    const lower = text.toLowerCase();
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (let i = lower.indexOf(q); i !== -1; i = lower.indexOf(q, at)) {
+      frag.append(text.slice(at, i));
+      const m = document.createElement("mark");
+      m.textContent = text.slice(i, i + q.length);
+      frag.append(m);
+      at = i + q.length;
+    }
+    frag.append(text.slice(at));
+    node.replaceWith(frag);
+  }
+}
+
+function openManual() {
+  const search = document.getElementById("manualSearch");
+  search.value = "";
+  renderManual();
+  document.getElementById("manualDialog").showModal();
+}
+
+function initManual() {
+  document.getElementById("manualBtn").addEventListener("click", openManual);
+  document.getElementById("manualSearch").addEventListener("input", (e) => renderManual(e.target.value));
+  document.getElementById("closeManualBtn").addEventListener("click", () => document.getElementById("manualDialog").close());
+}

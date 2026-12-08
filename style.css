@@ -79,7 +79,7 @@ h3 { font-size: 15px; font-weight: 700; margin: 0; }
 .small { font-size: 13px; margin: 0 0 12px; }
 [hidden] { display: none !important; }
 
-input[type="text"], input[type="password"], select {
+input[type="text"], input[type="search"], input[type="password"], select {
   width: 100%;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -966,3 +966,19 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .owe-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; padding: 4px 0; font-size: 0.9rem; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); }
 .owe-what { min-width: 0; overflow-wrap: anywhere; }
 .owe-settle { font-style: italic; }
+
+/* ---- User manual (manual.js) ---- */
+.manual-dialog { width: min(720px, calc(100vw - 20px)); }
+.manual-search { width: 100%; margin: 4px 0 12px; }
+.manual-body { max-height: 65dvh; overflow-y: auto; }
+.manual-section { border-bottom: 1px solid var(--border); }
+.manual-section summary { cursor: pointer; padding: 12px 2px; font-weight: 700; }
+.manual-section[open] summary { color: var(--violet); }
+.manual-text { padding: 0 2px 14px; line-height: 1.5; font-size: 15px; }
+.manual-text p { margin: 0 0 8px; }
+.manual-text ul, .manual-text ol { margin: 0 0 8px; padding-left: 20px; }
+.manual-text li { margin-bottom: 4px; }
+.manual-legend { display: grid; grid-template-columns: 28px 1fr; gap: 8px 10px; align-items: center; margin: 0; }
+.manual-legend dd { margin: 0; }
+.manual-dot { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.manual-body mark { background: color-mix(in srgb, var(--yellow) 45%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
