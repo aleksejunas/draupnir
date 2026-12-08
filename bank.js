@@ -83,7 +83,7 @@ async function bankFetch(path, { method = "GET", body, headers = {} } = {}) {
   } catch {
     throw new BankError("Fikk ikke kontakt med serveren. Er du på nett?");
   }
-  if (res.status === 401 && !path.includes("/api/")) throw new BankError("Husstandsnøkkelen er ikke gyldig lenger.", 401);
+  if (res.status === 401 && !path.includes("/api/") && !path.startsWith("eb/")) throw new BankError("Husstandsnøkkelen er ikke gyldig lenger.", 401);
   return res;
 }
 
@@ -97,6 +97,7 @@ function bankState() {
   const ret = location.href.replace(/#.*/, "");
   const state = `${crypto.randomUUID().replace(/-/g, "")}.${btoa(ret).replace(/=+$/, "")}`;
   sessionStorage.setItem("draupnir-bank-state", state);
+  sessionStorage.removeItem("draupnir-bank-provider");
   return state;
 }
 
@@ -128,10 +129,14 @@ async function sb1Token(conn, params) {
 
 // The code from the bank: in the address after the server sent us back
 // (#sb1code=…), or pasted by hand when the redirect is to localhost
-async function sb1FinishLogin(code, state) {
+function bankCheckState(state) {
   const expected = sessionStorage.getItem("draupnir-bank-state");
   sessionStorage.removeItem("draupnir-bank-state");
   if (!expected || state !== expected) throw new BankError("Innloggingen kom ikke fra denne appen. Prøv igjen.");
+}
+
+async function sb1FinishLogin(code, state) {
+  bankCheckState(state);
   const conn = await BankVault.get("sb1");
   if (!conn) throw new BankError("Fant ikke oppsettet for SpareBank 1. Prøv igjen.");
   const next = await sb1Token(conn, { grant_type: "authorization_code", code });
@@ -217,6 +222,154 @@ async function sb1Transactions(accountKey, fromDate, toDate) {
   }).filter((t) => t.id && t.date && t.amount);
 }
 
+// ---- Revolut through Enable Banking ----
+// Enable Banking signs every call with the app's key, which only the server
+// has. The login (consent) lasts up to 180 days; then «Logg inn på nytt».
+
+async function ebApi(path, { method = "GET", body } = {}) {
+  const res = await bankFetch(`eb/${path}`, { method, body: body && JSON.stringify(body),
+    headers: body ? { "Content-Type": "application/json" } : {} });
+  if (res.status === 501) throw new BankError("Revolut er ikke satt opp på serveren ennå.", 501);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data.message || data.error || data.detail || "";
+    const expired = res.status === 401 || /expired|revoked|closed|invalid session/i.test(String(msg));
+    throw new BankError(expired ? "Innloggingen i Revolut har gått ut. Logg inn på nytt."
+      : `Enable Banking svarte ${res.status}${msg ? ` (${String(msg).slice(0, 80)})` : ""}.`, expired ? 401 : res.status);
+  }
+  return data;
+}
+
+// Revolut's entry: Norway first, else Lithuania (Revolut Bank UAB)
+async function ebRevolut() {
+  for (const country of ["NO", "LT"]) {
+    const data = await ebApi(`aspsps?country=${country}&psu_type=personal`);
+    const found = (data.aspsps || []).find((a) => /revolut/i.test(a.name || ""));
+    if (found) return found;
+  }
+  throw new BankError("Fant ikke Revolut hos Enable Banking.");
+}
+
+async function ebStartLogin() {
+  const aspsp = await ebRevolut();
+  // In seconds (or days); the bank caps it anyway. An hour off for safety.
+  const max = Number(aspsp.maximum_consent_validity) || 90 * 86400;
+  const seconds = Math.min(max > 10000 ? max : max * 86400, 180 * 86400);
+  const validUntil = new Date(Date.now() + seconds * 1000 - 3600e3).toISOString();
+  const state = bankState();
+  sessionStorage.setItem("draupnir-bank-provider", "eb");
+  const data = await ebApi("auth", { method: "POST", body: { access: { valid_until: validUntil },
+    aspsp: { name: aspsp.name, country: aspsp.country }, state, redirect_url: `${syncUrl()}/bank/eb/callback`, psu_type: "personal" } });
+  if (!data.url) throw new BankError("Enable Banking ga ingen adresse å logge inn på.");
+  location.href = data.url;
+}
+
+async function ebFinishLogin(code, state) {
+  bankCheckState(state);
+  const data = await ebApi("sessions", { method: "POST", body: { code } });
+  if (!data.session_id) throw new BankError("Enable Banking ga ingen økt tilbake.");
+  await BankVault.put("eb", {
+    sessionId: data.session_id,
+    validUntil: data.access?.valid_until || null,
+    accounts: (data.accounts || []).filter((a) => a.uid).map((a) => ({ uid: a.uid, iban: a.account_id?.iban || "",
+      name: a.name || a.product || a.details || "Revolut", currency: a.currency || "NOK" })),
+    person: me || null,
+    connectedAt: Date.now(),
+  });
+  if (data.access?.valid_until) localStorage.setItem("draupnir-bank-eb-until", data.access.valid_until);
+}
+
+async function ebConn() {
+  const conn = await BankVault.get("eb");
+  if (!conn?.sessionId) return null;
+  if (conn.needsLogin || (conn.validUntil && Date.parse(conn.validUntil) < Date.now())) {
+    throw new BankError("Innloggingen i Revolut har gått ut. Logg inn på nytt.", 401);
+  }
+  return conn;
+}
+
+async function ebCall(path) {
+  try {
+    return await ebApi(path);
+  } catch (e) {
+    if (e.status === 401) {
+      const conn = await BankVault.get("eb");
+      if (conn) await BankVault.put("eb", { ...conn, needsLogin: true });
+    }
+    throw e;
+  }
+}
+
+// Booked or available, by the codes banks use (ISO 20022)
+const EB_AVAILABLE = ["ITAV", "CLAV", "XPCD", "OPAV", "FWAV"];
+const EB_BOOKED = ["CLBD", "ITBD", "OPBD", "XPCD", "OTHR", "INFO"];
+function ebPick(balances, codes) {
+  for (const code of codes) {
+    const b = balances.find((x) => x.balance_type === code);
+    if (b) return Number(b.balance_amount?.amount);
+  }
+  return NaN;
+}
+
+// The same shape as sb1Accounts()
+async function ebAccounts() {
+  const conn = await ebConn();
+  if (!conn) throw new BankError("Revolut er ikke koblet til.");
+  const out = [];
+  for (const a of conn.accounts) {
+    const data = await ebCall(`accounts/${a.uid}/balances`);
+    const list = data.balances || [];
+    const booked = ebPick(list, EB_BOOKED);
+    const available = ebPick(list, EB_AVAILABLE);
+    out.push({ ext: a.uid, number: a.iban, name: a.name, currency: list[0]?.balance_amount?.currency || a.currency,
+      balance: Number.isFinite(booked) ? booked : available, available, owner: "", credit: false });
+  }
+  return out;
+}
+
+async function ebTransactions(uid, fromDate, toDate) {
+  const out = [];
+  let key = null;
+  for (let page = 0; page < 20; page++) {
+    const q = new URLSearchParams({ date_from: fromDate, date_to: toDate });
+    if (key) q.set("continuation_key", key);
+    const data = await ebCall(`accounts/${uid}/transactions?${q}`);
+    for (const t of data.transactions || []) {
+      const sign = t.credit_debit_indicator === "DBIT" ? -1 : 1;
+      const cur = t.transaction_amount?.currency || "NOK";
+      const amount = sign * Math.abs(Number(t.transaction_amount?.amount));
+      const date = sb1Date(t.booking_date || t.value_date || t.transaction_date);
+      const party = sign < 0 ? t.creditor?.name : t.debtor?.name;
+      const text = String(party || (t.remittance_information || []).join(" ") || t.bank_transaction_code?.description || t.note || "").trim();
+      const remote = String((sign < 0 ? t.creditor_account : t.debtor_account)?.iban || "").replace(/\s/g, "");
+      out.push({
+        // entry_reference is the stable key; mostly there when booked
+        id: String(t.entry_reference || t.transaction_id || `${date}:${amount}:${text}`),
+        date, text, amount: Math.round(bankToNok(cur, amount)),
+        booked: (t.status || "BOOK") === "BOOK",
+        from: sign > 0 ? remote : "", to: sign < 0 ? remote : "",
+      });
+    }
+    key = data.continuation_key;
+    if (!key) break;
+  }
+  return out.filter((t) => t.date && t.amount);
+}
+
+// A euro account's figures in kroner, at today's rate (no card markup: the
+// money is already in that currency)
+function bankToNok(currency, amount) {
+  if (!currency || currency === "NOK" || !Number.isFinite(amount)) return amount;
+  const rate = typeof fxRate === "function" ? fxRate(currency) : null;
+  return rate ? amount * rate : amount;
+}
+
+const BANK_PROVIDERS = {
+  sb1: { name: "SpareBank 1", accounts: () => sb1Accounts(), transactions: (ext, from, to) => sb1Transactions(ext, from, to) },
+  eb: { name: "Revolut", accounts: () => ebAccounts(), transactions: (ext, from, to) => ebTransactions(ext, from, to) },
+};
+const bankErrorKey = (p) => (p === "sb1" ? "draupnir-bank-error" : `draupnir-bank-error-${p}`);
+
 // ---- Which bank account feeds which app account (synced) ----
 
 function bankFeed(accountId) {
@@ -263,34 +416,52 @@ async function bankRefresh({ force = false } = {}) {
   if (!featureOn("bankfeed")) return null;
   const last = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
   if (!force && Date.now() - last < BANK_FETCH_EVERY) return null;
-  const feeds = myFeeds("sb1");
-  if (!feeds.length) return null;
+  const byProvider = Object.keys(BANK_PROVIDERS).map((p) => [p, myFeeds(p)]).filter(([, f]) => f.length);
+  if (!byProvider.length) return null;
   if (bankBusy) return bankBusy;
   bankBusy = (async () => {
-    const result = { balances: 0, auto: 0, pending: 0, error: null };
-    try {
-      const list = await sb1Accounts();
-      const today = isoDate(new Date());
-      Store.batch("Saldo fra banken", () => {
-        for (const { account, feed } of feeds) {
-          const b = list.find((x) => x.ext === feed.ext) || list.find((x) => x.number && x.number === feed.number);
-          const amount = b && usableBalance(b);
-          if (!Number.isFinite(amount)) continue;
-          Store.setSetting(`balance:${account.id}`, { amount: Math.round(amount), date: today, at: Store.stamp(),
-            source: "bank", fetched: Date.now(), ...(amount !== b.balance && Number.isFinite(b.balance) ? { booked: Math.round(b.balance) } : {}) });
-          result.balances++;
-        }
-      });
-      await bankFetchTransactions(feeds, result);
-      localStorage.setItem("draupnir-bank-fetched", String(Date.now()));
-      localStorage.removeItem("draupnir-bank-error");
-    } catch (e) {
-      result.error = e.message;
-      localStorage.setItem("draupnir-bank-error", e.message);
-      console.warn("bank:", e.message);
-    } finally {
-      bankBusy = null;
+    const result = { balances: 0, auto: 0, pending: 0, error: null, fresh: [] };
+    // (transactions are fetched per bank, then logged together below)
+    const errors = [];
+    const sorted = [];
+    for (const [p, feeds] of byProvider) {
+      try {
+        const list = await BANK_PROVIDERS[p].accounts();
+        const today = isoDate(new Date());
+        Store.batch("Saldo fra banken", () => {
+          for (const { account, feed } of feeds) {
+            const b = list.find((x) => x.ext === feed.ext) || list.find((x) => x.number && x.number === feed.number);
+            if (!b) continue;
+            const amount = bankToNok(b.currency, usableBalance(b));
+            const booked = bankToNok(b.currency, b.balance);
+            if (!Number.isFinite(amount)) continue;
+            Store.setSetting(`balance:${account.id}`, { amount: Math.round(amount), date: today, at: Store.stamp(),
+              source: "bank", fetched: Date.now(), ...(amount !== booked && Number.isFinite(booked) ? { booked: Math.round(booked) } : {}) });
+            result.balances++;
+          }
+        });
+        sorted.push(...await bankFetchTransactions(feeds, BANK_PROVIDERS[p]));
+        localStorage.removeItem(bankErrorKey(p));
+      } catch (e) {
+        errors.push(e.message);
+        localStorage.setItem(bankErrorKey(p), e.message);
+        console.warn(`bank ${p}:`, e.message);
+      }
     }
+    // All banks' transactions in one step, so «Angre» takes them all
+    result.fresh = sorted.filter((s) => s.auto.length).map((s) => ({ accountId: s.account.id, fresh: s.fresh }));
+    Store.batch("Transaksjoner fra banken", () => {
+      for (const s of sorted) {
+        if (!s.changed) continue;
+        bankApply(s.account, s.next, s.auto, { label: "Transaksjoner fra banken" });
+        result.auto += s.auto.length;
+        result.pending += s.pending;
+      }
+    });
+    // One bank failing doesn't stop the other; tried again at the next opening
+    if (errors.length < byProvider.length) localStorage.setItem("draupnir-bank-fetched", String(Date.now()));
+    result.error = errors.join(" ") || null;
+    bankBusy = null;
     render();
     if (result.auto) {
       showToast(`${result.auto} ${result.auto === 1 ? "transaksjon" : "transaksjoner"} ført fra banken`, () => bankUndoAuto(result.fresh));
@@ -377,7 +548,7 @@ function bankApply(account, next, ids, opts = {}) {
   return choices.length ? applyBankImport(choices, { accountId: account.id, ...opts }) : 0;
 }
 
-async function bankFetchTransactions(feeds, result) {
+async function bankFetchTransactions(feeds, provider) {
   const today = isoDate(new Date());
   const sorted = [];
   for (const { account, feed } of feeds) {
@@ -385,18 +556,10 @@ async function bankFetchTransactions(feeds, result) {
     const since = seen.since || bankFirstDay();
     // Five weeks back at most: older ones were taken by an earlier fetch
     const from = since > addDays(today, -35) ? since : addDays(today, -35);
-    const txs = await sb1Transactions(feed.ext, from, today);
+    const txs = await provider.transactions(feed.ext, from, today);
     sorted.push({ account, ...bankSort(account, txs) });
   }
-  result.fresh = sorted.filter((s) => s.auto.length).map((s) => ({ accountId: s.account.id, fresh: s.fresh }));
-  Store.batch("Transaksjoner fra banken", () => {
-    for (const s of sorted) {
-      if (!s.changed) continue;
-      bankApply(s.account, s.next, s.auto, { label: "Transaksjoner fra banken" });
-      result.auto += s.auto.length;
-      result.pending += s.pending;
-    }
-  });
+  return sorted;
 }
 
 // «Angre» on what was logged by itself: undone, but the transactions stay
@@ -465,9 +628,18 @@ function bankReminders() {
     if (n) out.push({ kind: "bank", bankReview: a.id, text: `${n} ${n === 1 ? "transaksjon" : "transaksjoner"} fra ${a.name} til godkjenning`,
       meta: "Velg post én gang, så føres de samme av seg selv senere" });
   }
-  const err = localStorage.getItem("draupnir-bank-error");
-  if (err && /Logg inn/.test(err) && myFeeds("sb1").length) {
-    out.push({ kind: "bank", bankLogin: true, text: "Logg inn i SpareBank 1 på nytt", meta: "Banken henter ikke før du har logget inn" });
+  // Revolut's login runs out after a while: a week's notice
+  const until = localStorage.getItem("draupnir-bank-eb-until");
+  if (until && myFeeds("eb").length) {
+    const days = daysBetween(isoDate(new Date()), until.slice(0, 10));
+    if (days >= 0 && days <= 7) out.push({ kind: "bank", bankLogin: true, text: `Revolut-innloggingen går ut ${relDay(until.slice(0, 10), isoDate(new Date()))}`,
+      meta: "Logg inn på nytt under Bankkobling, så fortsetter hentingen" });
+  }
+  for (const p of Object.keys(BANK_PROVIDERS)) {
+    const err = localStorage.getItem(bankErrorKey(p));
+    if (err && /Logg inn/.test(err) && myFeeds(p).length) {
+      out.push({ kind: "bank", bankLogin: true, text: `Logg inn i ${BANK_PROVIDERS[p].name} på nytt`, meta: "Banken henter ikke før du har logget inn" });
+    }
   }
   return out;
 }
@@ -486,42 +658,66 @@ async function renderBank() {
     box.replaceChildren(el("p", { class: "muted small", text: "Bankkobling går gjennom husstanden. Lag eller bli med i en husstand under Data og synk først." }));
     return;
   }
-  const conn = await BankVault.get("sb1").catch(() => null);
-  const connected = !!conn?.refreshToken;
-  const parts = [];
-  if (bankLinking) {
-    parts.push(bankLinkForm());
-  } else if (!connected) {
-    parts.push(sb1SetupForm(conn));
-  } else {
-    const feeds = myFeeds("sb1");
-    const err = localStorage.getItem("draupnir-bank-error");
-    const at = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
-    parts.push(el("p", { class: "small" }, el("strong", { text: "SpareBank 1" }),
-      ` · koblet til${conn.needsLogin ? ", men innloggingen har gått ut" : ""}. `,
-      feeds.length ? `Henter ${feeds.map((f) => f.account.name).join(", ")}.` : "Ingen kontoer valgt ennå."));
-    if (at) parts.push(el("p", { class: "muted small", text: `Sist hentet ${new Date(at).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" })}.` }));
-    if (err) parts.push(el("p", { class: "bad-text small", text: err }));
-    parts.push(el("div", { class: "footer-actions" },
-      conn.needsLogin || err?.includes("Logg inn")
-        ? el("button", { type: "button", class: "btn-primary", text: "Logg inn på nytt", onclick: () => sb1StartLogin(conn) }) : null,
-      el("button", { type: "button", class: "btn-ghost", id: "bankFetchBtn", text: "Hent nå", onclick: async (e) => {
-        e.target.disabled = true; e.target.textContent = "Henter …";
-        const r = await bankRefresh({ force: true });
-        if (r && !r.error) showToast(`Hentet saldo for ${r.balances} ${r.balances === 1 ? "konto" : "kontoer"}`);
-        renderBank();
-      } }),
-      el("button", { type: "button", class: "btn-ghost", text: "Velg kontoer", onclick: () => startBankLinking() }),
+  if (bankLinking) { box.replaceChildren(bankLinkForm()); return; }
+  const sb1 = await BankVault.get("sb1").catch(() => null);
+  const eb = await BankVault.get("eb").catch(() => null);
+  const at = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
+  box.replaceChildren(
+    sb1?.refreshToken ? bankStatus("sb1", sb1.needsLogin, () => sb1StartLogin(sb1)) : sb1SetupForm(sb1),
+    el("div", { class: "bank-provider", id: "bankRevolut" },
+      eb?.sessionId ? bankStatus("eb", eb.needsLogin || (eb.validUntil && Date.parse(eb.validUntil) < Date.now()), bankRun(ebStartLogin), eb.validUntil)
+        : ebSetup()),
+    at ? el("p", { class: "muted small", text: `Sist hentet ${new Date(at).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" })}.` }) : null,
+    myFeeds("sb1").length || myFeeds("eb").length ? el("button", { type: "button", class: "btn-ghost", id: "bankFetchBtn", text: "Hent nå", onclick: async (e) => {
+      e.target.disabled = true; e.target.textContent = "Henter …";
+      const r = await bankRefresh({ force: true });
+      if (r && !r.error) showToast(`Hentet saldo for ${r.balances} ${r.balances === 1 ? "konto" : "kontoer"}`);
+      renderBank();
+    } }) : null);
+}
+
+// A button whose action may fail: the message instead of a broken page
+function bankRun(fn) {
+  return async () => {
+    try { await fn(); } catch (e) { alert(e.message); }
+  };
+}
+
+// One connected bank: what it fetches, its error, log in again, choose accounts, disconnect
+function bankStatus(p, expired, relogin, validUntil = null) {
+  const name = BANK_PROVIDERS[p].name;
+  const feeds = myFeeds(p);
+  const err = localStorage.getItem(bankErrorKey(p));
+  const until = validUntil && !expired ? ` Innloggingen varer til ${shortDate(validUntil.slice(0, 10))}.` : "";
+  return el("div", { class: "bank-provider", "data-provider": p },
+    el("p", { class: "small" }, el("strong", { text: name }),
+      ` · koblet til${expired ? ", men innloggingen har gått ut" : ""}. `,
+      feeds.length ? `Henter ${feeds.map((f) => f.account.name).join(", ")}.` : "Ingen kontoer valgt ennå.", until),
+    err ? el("p", { class: "bad-text small", text: err }) : null,
+    el("div", { class: "footer-actions" },
+      expired || err?.includes("Logg inn")
+        ? el("button", { type: "button", class: "btn-primary", text: "Logg inn på nytt", onclick: relogin }) : null,
+      el("button", { type: "button", class: "btn-ghost", text: "Velg kontoer", onclick: () => startBankLinking(p) }),
       el("button", { type: "button", class: "btn-danger", text: "Koble fra", onclick: async () => {
-        if (!confirm("Koble SpareBank 1 fra denne enheten? Saldo og det som er hentet, blir liggende.")) return;
-        await BankVault.remove("sb1");
+        if (!confirm(`Koble ${name} fra denne enheten? Saldo og det som er hentet, blir liggende.`)) return;
+        if (p === "eb") {
+          const conn = await BankVault.get("eb");
+          if (conn?.sessionId) await bankFetch(`eb/sessions/${conn.sessionId}`, { method: "DELETE" }).catch(() => {});
+        }
+        await BankVault.remove(p);
+        localStorage.removeItem(bankErrorKey(p));
         Store.batch("Koblet fra banken", () => {
-          for (const { account } of myFeeds("sb1")) Store.setSetting(`bankfeed:${account.id}`, null);
+          for (const { account } of myFeeds(p)) Store.setSetting(`bankfeed:${account.id}`, null);
         });
         render();
       } })));
-  }
-  box.replaceChildren(...parts);
+}
+
+function ebSetup() {
+  return el("div", { class: "bank-setup" },
+    el("p", { class: "small" }, "Hent saldo og transaksjoner fra ", el("strong", { text: "Revolut" }),
+      " gjennom Enable Banking. Du logger inn i Revolut-appen, og innloggingen varer i opptil 180 dager."),
+    el("button", { type: "button", class: "btn-primary", id: "ebLoginBtn", text: "Koble til Revolut", onclick: bankRun(ebStartLogin) }));
 }
 
 function sb1SetupForm(conn) {
@@ -573,16 +769,16 @@ function sb1SetupForm(conn) {
       } })));
 }
 
-async function startBankLinking() {
+async function startBankLinking(provider = "sb1") {
   try {
-    const list = await sb1Accounts();
+    const list = await BANK_PROVIDERS[provider].accounts();
     const choices = new Map();
     for (const b of list) {
       const feedOwner = Store.accounts().find((a) => bankFeed(a.id)?.ext === b.ext);
       const byNumber = Store.accounts().find((a) => a.number && a.number === b.number);
       choices.set(b.ext, (feedOwner || byNumber)?.id || "");
     }
-    bankLinking = { list, choices };
+    bankLinking = { provider, list, choices };
   } catch (e) {
     alert(e.message);
   }
@@ -590,14 +786,16 @@ async function startBankLinking() {
 }
 
 function bankLinkForm() {
-  const { list, choices } = bankLinking;
+  const { provider, list, choices } = bankLinking;
   return el("div", { class: "bank-link" },
-    el("p", { class: "small", text: "Hvilke kontoer skal hentes? Kontoer med samme kontonummer er valgt allerede." }),
+    el("p", { class: "small" }, el("strong", { text: BANK_PROVIDERS[provider].name }),
+      ": hvilke kontoer skal hentes? Kontoer med samme kontonummer er valgt allerede."),
     ...list.map((b) => {
       const taken = Store.accounts().find((a) => { const f = bankFeed(a.id); return f && f.ext === b.ext && (f.person !== (me || null) || f.device !== bankDeviceId()); });
       return el("div", { class: "bank-link-row" },
         el("span", { class: "row-text" }, el("span", { class: "row-name", text: b.name || b.number }),
-          el("span", { class: "row-meta", text: [b.number ? formatAccountNumber(b.number) : "", Number.isFinite(usableBalance(b)) ? kr(usableBalance(b)) : "",
+          el("span", { class: "row-meta", text: [validAccountNumber(b.number) ? formatAccountNumber(b.number) : b.number || "",
+            Number.isFinite(usableBalance(b)) ? (b.currency && b.currency !== "NOK" ? `${roundFx(usableBalance(b))} ${b.currency} ≈ ${kr(bankToNok(b.currency, usableBalance(b)))}` : kr(usableBalance(b))) : "",
             taken ? `hentes allerede av ${Store.people().find((p) => p.id === bankFeed(taken.id).person)?.name || "en annen enhet"}` : ""].filter(Boolean).join(" · ") })),
         el("select", { "aria-label": `Konto i appen for ${b.name}`, onchange: (e) => choices.set(b.ext, e.target.value) },
           el("option", { value: "", text: "Ikke hent", selected: choices.get(b.ext) === "" || null }),
@@ -607,7 +805,7 @@ function bankLinkForm() {
     el("div", { class: "footer-actions" },
       el("button", { type: "button", class: "btn-primary", id: "bankLinkSave", text: "Lagre og hent", onclick: async () => {
         const mark = Store.history[0];
-        const n = linkBankAccounts("sb1", list, choices);
+        const n = linkBankAccounts(provider, list, choices);
         bankLinking = null;
         const r = await bankRefresh({ force: true });
         // Linking, balances and transactions are separate steps; «Angre» takes them all
@@ -622,16 +820,20 @@ function bankLinkForm() {
 // The bank sent the browser back: #state=…&sb1code=…
 async function bankHashLogin() {
   const hash = new URLSearchParams(location.hash.slice(1));
-  const code = hash.get("sb1code");
+  const provider = hash.get("ebcode") ? "eb" : hash.get("sb1code") ? "sb1" : sessionStorage.getItem("draupnir-bank-provider") || "sb1";
+  const code = hash.get(`${provider}code`);
   const error = hash.get("error");
   if (!code && !error) return;
   history.replaceState(null, "", location.href.replace(/#.*/, ""));
-  if (error) { alert(`SpareBank 1: ${hash.get("error_description") || error}`); return; }
+  sessionStorage.removeItem("draupnir-bank-provider");
+  if (error) { alert(`${BANK_PROVIDERS[provider].name}: ${hash.get("error_description") || error}`); return; }
   try {
-    await sb1FinishLogin(code, hash.get("state"));
+    if (provider === "eb") await ebFinishLogin(code, hash.get("state"));
+    else await sb1FinishLogin(code, hash.get("state"));
+    localStorage.removeItem(bankErrorKey(provider));
     setTab("settings");
     document.getElementById("bankCard")?.classList.remove("folded");
-    await startBankLinking();
+    await startBankLinking(provider);
   } catch (e) {
     alert(e.message);
   }

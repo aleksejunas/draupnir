@@ -119,7 +119,7 @@ const MANUAL = [
       <p>Har kontoen en <b>eier</b>, brukes det i «Hvem skylder hvem».</p>`,
   },
   {
-    title: "Bankkobling: saldo av seg selv",
+    title: "Bankkobling: saldo og transaksjoner av seg selv",
     body: `
       <p>Appen kan hente saldoen fra <b>SpareBank 1</b> selv når du åpner den, så «Igjen til neste utbetaling», «Dekker regningskontoen?» og sparekontoene alltid er ferske.</p>
       <ol>
@@ -136,6 +136,7 @@ const MANUAL = [
         <li>Innloggingen og nøklene ligger kryptert bare på denne enheten. Serveren sender bare kallene videre og lagrer ingenting.</li>
         <li>Hver konto hentes av én enhet. En felleskonto som allerede hentes av en annen, står merket.</li>
         <li>Går innloggingen ut, står det «Logg inn på nytt».</li>
+        <li><b>Revolut</b>: trykk <b>Koble til Revolut</b> og logg inn i Revolut-appen. Det går gjennom Enable Banking og varer i opptil 180 dager. En uke før det går ut, sier <i>Snart</i> fra. Kontoer i euro regnes om til kroner med dagens kurs.</li>
         <li><b>Koble fra</b> sletter innloggingen på enheten. Saldoene blir liggende.</li>
         <li>Krever en husstand (<i>Oppsett → Data og synk</i>), og kan slås av under <i>Funksjoner</i>.</li>
       </ul>`,
