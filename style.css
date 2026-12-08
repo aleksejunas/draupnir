@@ -1025,3 +1025,4 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .currency-field { flex: 0 0 96px; }
 .fx-rates { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
 .fx-markup input { width: 90px; }
+.fx-prefix { flex: none; font-weight: 700; color: var(--text-dim); }

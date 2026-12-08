@@ -1923,7 +1923,12 @@ function unsureRow(it) {
     "data-focus-key": `confirm:${it.id}`, "aria-label": `Beløp for ${it.name}` });
   return el("div", { class: "get-right-amount", "data-nav": `confirm:${it.id}`, "data-item": it.id },
     el("span", { class: "row-text" }, el("span", { class: "row-name", text: it.name }),
-      el("span", { class: "row-meta", text: it.interval_days ? "per utbetaling" : it.once_date ? "én gang" : freqLabel(it) })),
+      el("span", { class: "row-meta", text: [
+        // An item in a foreign currency: the amount is in it, so say which, and what it is in kroner
+        it.currency ? `i ${FX_CURRENCIES[it.currency]?.name || it.currency} (${it.currency})` : "",
+        it.interval_days ? "per utbetaling" : it.once_date ? "én gang" : freqLabel(it),
+        it.currency ? `≈ ${kr(amountAt(it, todayYm()))}` : ""].filter(Boolean).join(" · ") })),
+    it.currency ? el("span", { class: "fx-prefix", text: FX_CURRENCIES[it.currency]?.symbol.trim() || it.currency }) : null,
     input,
     el("button", { type: "button", class: "btn-ghost small-btn", text: "Stemmer",
       onclick: () => {
