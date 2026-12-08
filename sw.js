@@ -1,6 +1,6 @@
 importScripts("./receiptqueue.js");
 
-const CACHE_NAME = "draupnir-v101";
+const CACHE_NAME = "draupnir-v102";
 const NOTIFY_CACHE = "draupnir-notify"; // the bills the app wrote for notifications (notify.js)
 const APP_SHELL = [
   "./",
@@ -28,6 +28,7 @@ const APP_SHELL = [
   "./search.js",
   "./trends.js",
   "./fx.js",
+  "./bank.js",
   "./applock.js",
   "./app.js",
   "./manifest.json",

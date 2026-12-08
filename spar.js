@@ -397,6 +397,7 @@ const FEATURES = [
   ["savingsbalance", "Saldo på sparekontoer", "Hva som står på sparekontoene, og hvor mye som hører til sparemålene."],
   ["goalpace", "Sparemål i takt med fristen", "Mål med frist får beløpet som trengs per måned, regnet ut på nytt hver måned."],
   ["importremind", "Påminnelse om bankimport", "Når det er over ti dager siden sist, eller lønna er kommet etter siste import."],
+  ["bankfeed", "Bankkobling", "Saldo hentes automatisk fra SpareBank 1 når appen åpnes."],
   ["fx", "Valuta", "Poster i dollar, euro og andre valutaer regnes om med dagens kurs fra Norges Bank."],
   ["trends", "Trend per kategori", "Hva hver kategori har kostet måned for måned det siste året, med snitt og retning."],
   ["owe", "Hvem skylder hvem", "Når en felles utgift er betalt fra én persons egen konto: hvem som skylder hvem, og oppgjør."],

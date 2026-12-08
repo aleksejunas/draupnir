@@ -2371,6 +2371,7 @@ function renderSettings() {
   renderAccountSettings();
   renderFeatureSettings();
   renderFxSettings();
+  renderBank();
   renderStartSetting();
   renderHistory();
 }
@@ -3239,6 +3240,7 @@ async function main() {
   safely("manual", initManual);
   safely("search", initSearch);
   safely("exchange rates", initFx);
+  safely("bank", initBank);
   safely("household", initHousehold);
   safely("sync", () => initSync(renderFromSync));
   safely("backup", () => Backup.init());

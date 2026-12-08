@@ -119,6 +119,24 @@ const MANUAL = [
       <p>Har kontoen en <b>eier</b>, brukes det i «Hvem skylder hvem».</p>`,
   },
   {
+    title: "Bankkobling: saldo av seg selv",
+    body: `
+      <p>Appen kan hente saldoen fra <b>SpareBank 1</b> selv når du åpner den, så «Igjen til neste utbetaling», «Dekker regningskontoen?» og sparekontoene alltid er ferske.</p>
+      <ol>
+        <li>Lag en gratis <b>Personlig klient</b> på developer.sparebank1.no med adressen som står i <i>Oppsett → Bankkobling</i> som redirect URI. Hver person lager sin egen.</li>
+        <li>Lim inn client id og client secret, og trykk <b>Logg inn med BankID</b>.</li>
+        <li>Velg hvilke kontoer som skal hentes. Kontoer med samme kontonummer er valgt allerede, og andre kan bli nye kontoer i appen.</li>
+      </ol>
+      <ul>
+        <li>Saldoen hentes når appen åpnes (høyst hver tredje time), eller med <b>Hent nå</b>.</li>
+        <li>Innloggingen og nøklene ligger kryptert bare på denne enheten. Serveren sender bare kallene videre og lagrer ingenting.</li>
+        <li>Hver konto hentes av én enhet. En felleskonto som allerede hentes av en annen, står merket.</li>
+        <li>Går innloggingen ut, står det «Logg inn på nytt».</li>
+        <li><b>Koble fra</b> sletter innloggingen på enheten. Saldoene blir liggende.</li>
+        <li>Krever en husstand (<i>Oppsett → Data og synk</i>), og kan slås av under <i>Funksjoner</i>.</li>
+      </ul>`,
+  },
+  {
     title: "Import fra banken",
     body: `
       <p>Last ned kontoutskriften som CSV fra nettbanken (laget for SpareBank 1) og velg den under <i>Oppsett → Importer fra banken</i>. Du kan velge filer for flere kontoer på én gang.</p>
