@@ -41,7 +41,8 @@ function searchAll(query) {
   }
 
   const itemHits = [...items.values()].filter((it) => visible(it) && !it.deleted && terms.every((t) =>
-    termMatches(t, `${it.name} ${it.category} ${it.subcategory}`.toLowerCase(), [it.amount])));
+    termMatches(t, `${it.name} ${it.category} ${it.subcategory} ${it.currency || ""}`.toLowerCase(),
+      it.currency ? [it.amount, amountAt(it, todayYm())] : [it.amount])));
 
   // What the hits cost: matched lines where the hit is on the lines only, else the whole purchase
   const total = purchases.reduce((s, h) => {
@@ -79,7 +80,7 @@ function renderSearch() {
     el("span", { class: "search-main" },
       el("span", { class: "search-title", text: it.name }),
       el("span", { class: "muted small", text: [it.category, it.subcategory, freqLabel(it), it.end_ym ? "oppsagt" : ""].filter(Boolean).join(" · ") })),
-    el("span", { class: "search-amount", text: kr(it.amount) }))));
+    el("span", { class: "search-amount", text: it.currency ? `${fxText(it.currency, it.amount)} · ≈ ${kr(amountAt(it, todayYm()))}` : kr(it.amount) }))));
   }
   if (purchases.length) {
     const years = new Set(purchases.map((h) => h.p.date.slice(0, 4)));

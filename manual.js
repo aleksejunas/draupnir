@@ -25,11 +25,26 @@ const MANUAL = [
         <li><b>Dag:</b> dagen den trekkes eller utbetales. Den brukes i Betalingsplanen, Snart, varsler og «Igjen til neste utbetaling».</li>
         <li><b>Føres som:</b> en <b>regning</b> har ett beløp i måneden. <b>Forbruk</b> (mat, husholdning) er et budsjett som fylles av kjøp.</li>
         <li><b>Betales fra:</b> et bankkort eller en konto, og eventuelt autotrekk eller eFaktura.</li>
+        <li><b>Valuta:</b> en post kan ha pris i dollar, euro og andre valutaer. Se «Valuta».</li>
         <li><b>Beløpet er ikke bekreftet:</b> posten vises med «≈» til du har ekte tall.</li>
         <li><b>Prisendring:</b> «fra januar: 149 kr». Budsjettet bruker gammel pris fram til da.</li>
         <li><b>Si opp</b> (⋯-menyen): velg siste trekk. Posten havner under «Tidligere» og kan gjenopptas.</li>
       </ul>
       <p>Under <i>Poster</i> kan du bytte til <b>Alle utgifter</b>, én liste med de største øverst.</p>`,
+  },
+  {
+    title: "Valuta: regninger i dollar og euro",
+    body: `
+      <p>Et abonnement som trekkes i dollar eller euro (for eksempel Claude eller en app), kan være en <b>fast</b> post i valutaen.</p>
+      <ul>
+        <li>Velg <b>Valuta</b> ved siden av beløpet på posten ($ USD, € EUR, £ GBP, SEK eller DKK) og skriv prisen slik den står, for eksempel 20 eller 21,99.</li>
+        <li>Appen regner om til kroner med <b>dagens kurs fra Norges Bank</b> (hentes én gang i døgnet) pluss bankens <b>valutapåslag</b>. Beløpet vises med «≈».</li>
+        <li>Påslaget (1,5 % til du endrer det) og dagens kurser står under <i>Oppsett → Valuta</i>.</li>
+        <li><b>Bankimporten</b> fører det faktiske kronebeløpet fra utskriften. At kursen svinger, gir ikke prisendring eller «uvanlig trekk». Går prisen opp i valutaen (for eksempel fra $20 til $25), foreslås en prisendring i dollar.</li>
+        <li><b>Prisendringer</b> på posten skrives i valutaen.</li>
+        <li><b>Kvitteringer</b> i valuta regnes om med kursen på kjøpsdagen. Varene beholder valutabeløpet i teksten, for eksempel «Claude Pro ($20)».</li>
+        <li>Valgfeltet kan skjules under <i>Oppsett → Funksjoner</i>. Poster som allerede har valuta, regnes fortsatt om.</li>
+      </ul>`,
   },
   {
     title: "Måned: føre faktiske beløp",

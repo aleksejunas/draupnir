@@ -161,7 +161,7 @@ function recurringTransactions(rows, kind, items = []) {
     if (amount < (income ? 1000 : 30)) continue; // refunds and small transfers are not a payday
     if (days.some((d) => Math.abs(d - day) > 3) || amounts.some((x) => Math.abs(x - amount) > amount * tolerance)) continue;
     // An item like it exists already
-    if (items.some((it) => Math.abs(it.amount - amount) <= amount * tolerance && (!it.due_day || Math.abs(it.due_day - day) <= 3))) continue;
+    if (items.some((it) => Math.abs(amountAt(it, todayYm()) - amount) <= amount * tolerance && (!it.due_day || Math.abs(it.due_day - day) <= 3))) continue;
     // The bank's own text without dates and numbers: «Lønn ACME AS»
     const name = list.at(-1).text.replace(/\bdato\s*[\d.]+/gi, " ").replace(/\b(varekjøp|visa|avtalegiro|nettgiro|efaktura|e-faktura)\b/gi, " ")
       .replace(/[\d*#:/,]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || key;
@@ -589,6 +589,17 @@ function importPriceSuggestions() {
     // Two charges in the last month look like a double charge, not a new price
     if (counts.get(`${item.id}|${yms.at(-1)}`) > 1) continue;
     const last = yms.at(-1);
+    if (item.currency) {
+      // Kroner vary with the rate: only a clearly different price in the currency counts
+      const old = amountAtFx(item, last);
+      const seen = fromNok(item.currency, months.get(last));
+      const near = (nok) => Math.abs(fromNok(item.currency, nok) - seen) / seen < FX_TOLERANCE;
+      if (!old || Math.abs(seen - old) / old < FX_TOLERANCE) continue;
+      let from = last;
+      for (let i = yms.length - 2; i >= 0 && near(months.get(yms[i])) && yms[i] === shiftYm(from, -1); i--) from = yms[i];
+      out.push({ item, old, amount: roundFx(seen), fromYm: from });
+      continue;
+    }
     const amount = months.get(last);
     const old = amountAt(item, last);
     if (!old || Math.abs(amount - old) < 1) continue;
@@ -611,7 +622,7 @@ function renderImportPrices() {
       return el("label", { class: "type-suggest-row" },
         el("input", { type: "checkbox", checked: importPriceTicks.get(item.id) || null, onchange: (e) => importPriceTicks.set(item.id, e.target.checked) }),
         el("span", { class: "name", text: item.name }),
-        el("span", { class: amount > old === (item.kind === "expense") ? "bad" : "good", text: `${kr(old)} → ${kr(amount)} fra ${monthShort(fromYm)}` }));
+        el("span", { class: amount > old === (item.kind === "expense") ? "bad" : "good", text: `${money(item, old)} → ${money(item, amount)} fra ${monthShort(fromYm)}` }));
     })));
 }
 

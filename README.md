@@ -83,6 +83,11 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - fordeling per kategori og per person.
   - **Året** som søylediagram: inntekt og utgifter per måned, med faktiske tall for månedene som har startet og budsjett (lysere) for resten. Trykk på en måned for å gå dit, eller vis tallene som tabell.
 - **Måned:** før inn faktiske beløp. Faste poster fyller seg selv ut, men du kan overstyre dem.
+- **Valuta** (*Valuta* på posten, kurser og påslag under *Oppsett → Valuta*): et abonnement i dollar, euro, pund, svenske eller danske kroner kan være en fast post i valutaen, for eksempel $20.
+  - **Omregning:** beløpet regnes om med dagens kurs fra Norges Bank (hentes høyst én gang i døgnet, åpent API uten nøkkel, ingen data om deg sendes med) pluss bankens valutapåslag (1,5 % til du endrer det), og vises med «≈».
+  - **Bankimport:** det faktiske kronebeløpet fra utskriften føres. Kurssvingninger under 6 % gir ingen prisendring, men en ny pris i valutaen (for eksempel $20 → $25) foreslås som prisendring i dollar.
+  - **Kvitteringer** i valuta regnes om med kursen på kjøpsdagen, og varene beholder valutabeløpet i teksten («Claude Pro ($20)»).
+  - **Prisendringer** på en valutapost skrives i valutaen. Valgfeltet kan skjules under *Funksjoner*, men poster med valuta regnes fortsatt om.
 - **Trend per kategori** (kort på *Oversikt*, lukket til du åpner det): hva hver utgiftskategori har kostet de siste 12 månedene, med et lite stolpediagram, snitt per hele måned og en pil som sammenligner de siste tre månedene med månedene før (↑/↓ i prosent, «stabil» innenfor ±10 %). Trykk på kategorien for et stort diagram med snittlinje, beløp per måned, postene og en tabell. Måneden du er i er svakere og telles ikke i snittet. Følger personfilteret og startmåneden, og kan slås av under *Oppsett → Funksjoner*.
 - **Prisendringer:** får du varsel om at for eksempel Disney+ øker prisen, legger du inn «fra januar 2027: 149 kr» på posten. Budsjettet bruker den gamle prisen fram til da og den nye fra og med den måneden. Oversikten viser hvilke økninger som kommer og hva som har økt de siste 12 månedene, i kroner per måned og i prosent. Det samme virker for inntekter (for eksempel lønnsøkning): de vises for seg som «Endringer i inntekt», og en økning er grønn.
 - **Datoer:** hver post kan få dagen i måneden den trekkes (utgifter) eller utbetales (inntekter) («siste dag» fungerer også i februar). Kvartals- og årsposter får i tillegg måneden de trekkes. **Betalingsplanen** på Oversikt viser månedens inn- og utbetalinger i rekkefølge, med en «i dag»-strek, hva som gjenstår å betale og hva som kommer inn.
@@ -170,6 +175,7 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 | `export.js` | CSV og databasefil |
 | `owe.js` | hvem skylder hvem: hvem som betalte felles utgifter, og oppgjør |
 | `notify.js` | varsler om regninger (Periodic Background Sync, uten server) |
+| `fx.js` | valuta: kurser fra Norges Bank og omregning til kroner |
 | `trends.js` | trend per kategori på Oversikt |
 | `search.js` | søk i kjøp, varer fra kvitteringer og poster |
 | `manual.js` | brukermanualen under *Oppsett → Hjelp* |

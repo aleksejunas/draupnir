@@ -57,14 +57,25 @@ function todayYm() {
 }
 
 // Price per payment in a given month: the latest price change on or before it
+// Kroner per payment that month. An item in a foreign currency is converted
+// with today's rate and the bank's markup (fx.js)
 function amountAt(item, ym) {
   if (item.members) return monthly(item, ym);
+  const amount = amountAtFx(item, ym);
+  return item.currency ? toNok(item.currency, amount) : amount;
+}
+// The same in the item's own currency (kroner for most items)
+function amountAtFx(item, ym) {
   let amount = item.amount;
   for (const c of Store.priceChangesFor(item.id)) {
     if (c.from_ym <= ym) amount = c.amount;
     else break;
   }
   return amount;
+}
+// An amount in the item's currency, as text: «129 kr» or «$20»
+function money(item, amount) {
+  return item?.currency ? fxText(item.currency, amount) : kr(amount);
 }
 function nextPriceChange(item, ym = todayYm()) {
   return Store.priceChangesFor(item.id).find((c) => c.from_ym > ym) || null;
@@ -274,11 +285,13 @@ function paydaysLabel(item, ym) {
   return `${days.length} ${days.length === 1 ? "utbetaling" : "utbetalinger"}: ${joined}`;
 }
 
-function parseAmount(text) {
-  const clean = String(text).replace(/\s|kr/gi, "").replace(",", ".");
+// decimals: keep øre/cents (amounts in a foreign currency, e.g. 21,99)
+function parseAmount(text, decimals = false) {
+  const clean = String(text).replace(/\s|kr|[$€£]|usd|eur|gbp|sek|dkk/gi, "").replace(",", ".");
   if (clean === "") return null;
   const n = Number(clean);
-  return Number.isFinite(n) ? Math.round(n) : NaN;
+  if (!Number.isFinite(n)) return NaN;
+  return decimals ? Math.round(n * 100) / 100 : Math.round(n);
 }
 
 function categoryColor(name) {
@@ -490,11 +503,13 @@ function priceChangeRows(items) {
   const rows = [];
   for (const it of items) {
     let previous = it.amount;
+    const nok = (a) => (it.currency ? toNok(it.currency, a) : a);
     for (const c of Store.priceChangesFor(it.id)) {
+      const diff = nok(c.amount) - nok(previous);
       rows.push({ item: it, change: c, from: previous, to: c.amount,
         perMonth: it.interval_days
-          ? Math.round(((c.amount - previous) * 365.25) / it.interval_days / 12)
-          : Math.round((c.amount - previous) / (it.frequency || 1)) });
+          ? Math.round((diff * 365.25) / it.interval_days / 12)
+          : Math.round(diff / (it.frequency || 1)) });
       previous = c.amount;
     }
   }
@@ -528,7 +543,7 @@ function renderPriceChanges(items) {
   },
     el("div", { class: "row-text" },
       el("div", { class: "row-name", text: r.item.name }),
-      el("div", { class: "row-meta", text: `${kr(r.from)} → ${kr(r.to)}${percent(r.from, r.to)} · fra ${monthShort(r.change.from_ym)}` })),
+      el("div", { class: "row-meta", text: `${money(r.item, r.from)} → ${money(r.item, r.to)}${percent(r.from, r.to)} · fra ${monthShort(r.change.from_ym)}` })),
     el("div", { class: "row-amount", text: `${signed(r.perMonth)}/mnd` }));
   const parts = [];
   if (upcoming.length) {
@@ -567,11 +582,11 @@ function renderPriceEditor() {
   const changes = Store.priceChangesFor(editingId);
   let previous = item.amount;
   const rows = [el("div", { class: "price-edit-row base" },
-    el("span", { text: income ? "Startbeløp" : "Startpris" }), el("span", { text: kr(item.amount) }), el("span"))];
+    el("span", { text: income ? "Startbeløp" : "Startpris" }), el("span", { text: money(item, item.amount) }), el("span"))];
   for (const c of changes) {
     rows.push(el("div", { class: `price-edit-row ${changeTone(item, previous, c.amount)}` },
       el("span", { text: `Fra ${monthShort(c.from_ym)}` }),
-      el("span", { text: `${kr(c.amount)}${percent(previous, c.amount)}` }),
+      el("span", { text: `${money(item, c.amount)}${percent(previous, c.amount)}` }),
       el("button", {
         type: "button", class: "icon-btn", "aria-label": `Fjern endring fra ${monthShort(c.from_ym)}`, text: "×",
         onclick: () => { Store.deletePriceChange(c.id); renderPriceEditor(); updateDialogHints(); render(); },
@@ -583,7 +598,7 @@ function renderPriceEditor() {
   const next = nextPriceChange(item);
   document.getElementById("priceSummary").textContent = !changes.length ? ""
     : [`${changes.length} ${changes.length === 1 ? "endring" : "endringer"}`,
-      next ? `${kr(next.amount)} fra ${monthShort(next.from_ym)}` : ""].filter(Boolean).join(" · ");
+      next ? `${money(item, next.amount)} fra ${monthShort(next.from_ym)}` : ""].filter(Boolean).join(" · ");
 }
 
 function initPriceEditor() {
@@ -603,7 +618,7 @@ function initPriceEditor() {
   });
   document.getElementById("pcAddBtn").addEventListener("click", () => {
     const amountInput = document.getElementById("pcAmount");
-    const amount = parseAmount(amountInput.value);
+    const amount = parseAmount(amountInput.value, !!Store.item(editingId)?.currency);
     if (amount === null || Number.isNaN(amount)) {
       amountInput.classList.add("invalid");
       amountInput.focus();
@@ -1862,9 +1877,9 @@ function confirmableItems() {
 
 // The amount that applies now: the latest price change, else the item's own
 function confirmAmount(it, amount) {
-  const label = `Bekreftet ${it.name}: ${kr(amount)}`;
+  const label = `Bekreftet ${it.name}: ${money(it, amount)}`;
   Store.batch(label, () => {
-    if (amount !== amountAt(it, todayYm())) {
+    if (amount !== amountAtFx(it, todayYm())) {
       const change = Store.priceChangesFor(it.id).filter((c) => c.from_ym <= todayYm()).at(-1);
       if (change) Store.setPriceChange(it.id, change.from_ym, amount);
       else Store.saveItem({ ...Store.item(it.id), amount });
@@ -1903,7 +1918,8 @@ function unsurePicker(items) {
 }
 
 function unsureRow(it) {
-  const input = el("input", { type: "text", inputmode: "numeric", class: "amount-input", value: String(amountAt(it, todayYm())),
+  const input = el("input", { type: "text", inputmode: it.currency ? "decimal" : "numeric", class: "amount-input",
+    value: String(it.currency ? amountAtFx(it, todayYm()) : amountAt(it, todayYm())).replace(".", ","),
     "data-focus-key": `confirm:${it.id}`, "aria-label": `Beløp for ${it.name}` });
   return el("div", { class: "get-right-amount", "data-nav": `confirm:${it.id}`, "data-item": it.id },
     el("span", { class: "row-text" }, el("span", { class: "row-name", text: it.name }),
@@ -1911,7 +1927,7 @@ function unsureRow(it) {
     input,
     el("button", { type: "button", class: "btn-ghost small-btn", text: "Stemmer",
       onclick: () => {
-        const amount = parseAmount(input.value);
+        const amount = parseAmount(input.value, !!it.currency);
         if (amount === null || Number.isNaN(amount)) { input.classList.add("invalid"); return; }
         confirmAmount(it, amount);
       } }));
@@ -2222,7 +2238,7 @@ function renderMonth() {
     },
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: it.name }),
-        el("div", { class: "row-meta", text: [`budsjett ${it.unsure ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") }),
+        el("div", { class: "row-meta", text: [`budsjett ${it.unsure || it.currency ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.currency ? fxText(it.currency, amountAtFx(it, viewYm)) : "", it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") }),
         has ? unusualBadge(it, acts.get(it.id), usual(it)) : null),
       privateTag(it),
       personTag(it),
@@ -2349,6 +2365,7 @@ function renderSettings() {
   renderPeopleSettings();
   renderAccountSettings();
   renderFeatureSettings();
+  renderFxSettings();
   renderStartSetting();
   renderHistory();
 }
@@ -2467,7 +2484,8 @@ function itemRow(it) {
     : `${it.interval_days || it.unsure ? "≈ " : ""}${kr(averageMonthly(it))}/mnd`;
   const meta = it.synthetic
     ? `${it.members.length} private poster`
-    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`, dueLabel(it), payLabel(it), endedLabel(it), it.unsure ? "usikkert beløp" : ""].filter(Boolean).join(" · ");
+    : [`${it.type === "fixed" ? "Fast" : "Varierer"} · ${kr(amountAt(it, todayYm()))} ${it.interval_days ? "per utbetaling" : freqLabel(it)}`,
+      it.currency ? fxItemNote(it, amountAtFx(it, todayYm())) : "", dueLabel(it), payLabel(it), endedLabel(it), it.unsure ? "usikkert beløp" : ""].filter(Boolean).join(" · ");
   return el("div", {
     class: `item-row ${itemClass(it)}`, "data-nav": `item:${it.id}`, "data-item": it.synthetic ? null : it.id,
   }, el(it.synthetic ? "div" : "button", {
@@ -2543,10 +2561,19 @@ function updateDialogHints() {
   const changes = editingId ? Store.priceChangesFor(editingId) : [];
   document.getElementById("fAmountLabel").textContent = changes.length
     ? (kind === "income" ? "Startbeløp" : "Startpris") : spending ? "Budsjett per måned" : type === "variable" ? "Anslått beløp" : "Beløp";
-  const amount = parseAmount(document.getElementById("fAmount").value);
+  const currency = document.getElementById("fCurrency").value;
+  const fx = currency && currency !== "NOK" ? currency : null;
+  document.getElementById("fAmount").inputMode = fx ? "decimal" : "numeric";
+  const typed = parseAmount(document.getElementById("fAmount").value, !!fx);
+  // Hints below are in kroner
+  const amount = fx && typed ? toNok(fx, typed) : typed;
   const { frequency: freq, interval_days: interval } = readFrequency();
   const anchor = document.getElementById("fAnchor").value;
   const hints = [];
+  if (fx && typed) {
+    const info = fxRateInfo(fx);
+    hints.push(`≈ ${kr(amount)} med ${info ? `dagens kurs (${fxNumber.format(info.rate)})` : "en anslått kurs"} + ${String(fxMarkup()).replace(".", ",")} % påslag`);
+  }
   const once = readFrequency().once;
   if (amount && once) {
     const date = document.getElementById("fAnchor").value;
@@ -2563,7 +2590,7 @@ function updateDialogHints() {
     const item = Store.item(editingId);
     hints.push(`${kind === "income" ? "Beløp" : "Pris"} nå: ${kr(amountAt(item, todayYm()))}`);
     const next = nextPriceChange(item);
-    if (next) hints.push(`${kr(next.amount)} fra ${monthShort(next.from_ym)}`);
+    if (next) hints.push(`${money(item, next.amount)} fra ${monthShort(next.from_ym)}`);
   }
   document.getElementById("perMonthHint").textContent = hints.join(" · ");
   document.getElementById("dueRow").hidden = !!interval || once || spending;
@@ -2606,7 +2633,9 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fName").value = v.name || "";
   document.getElementById("fCategory").value = v.category || "";
   document.getElementById("fSubcategory").value = v.subcategory || "";
-  document.getElementById("fAmount").value = item ? String(item.amount) : "";
+  document.getElementById("fAmount").value = item ? String(item.amount).replace(".", ",") : "";
+  document.getElementById("fCurrency").value = v.currency || "NOK";
+  document.getElementById("currencyField").hidden = !featureOn("fx") && !v.currency;
   document.getElementById("fFrequency").value = v.once_date ? "once"
     : v.interval_days ? `d${v.interval_days}` : String(v.frequency || 1);
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
@@ -2663,7 +2692,7 @@ function initDialog() {
     updatePayFields();
     if (e.target.value === "new") document.getElementById("fNewCardName").focus();
   });
-  for (const id of ["fCategory", "fAmount", "fFrequency", "fAnchor"]) {
+  for (const id of ["fCategory", "fAmount", "fFrequency", "fAnchor", "fCurrency"]) {
     document.getElementById(id).addEventListener("input", updateDialogHints);
   }
   // New subscriptions are reviewed by default, unless the box was changed by hand
@@ -2679,7 +2708,8 @@ function initDialog() {
   document.getElementById("cancelItemBtn").addEventListener("click", () => dialog.close());
   document.getElementById("itemForm").addEventListener("submit", (e) => {
     const name = document.getElementById("fName").value.trim();
-    const amount = parseAmount(document.getElementById("fAmount").value);
+    const currency = document.getElementById("fCurrency").value;
+    const amount = parseAmount(document.getElementById("fAmount").value, currency !== "NOK");
     if (!name || Number.isNaN(amount)) {
       e.preventDefault();
       alert(name ? "Beløpet må være et tall." : "Posten må ha et navn.");
@@ -2739,6 +2769,7 @@ function initDialog() {
       card_id: cardId,
       review: document.getElementById("fReview").checked,
       unsure: document.getElementById("fUnsure").checked,
+      currency: currency === "NOK" ? null : currency,
       due_day: kind === "expense" && segValue("modeSeg") === "spending" ? null : Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
@@ -3202,6 +3233,7 @@ async function main() {
   safely("notifications", initNotify);
   safely("manual", initManual);
   safely("search", initSearch);
+  safely("exchange rates", initFx);
   safely("household", initHousehold);
   safely("sync", () => initSync(renderFromSync));
   safely("backup", () => Backup.init());

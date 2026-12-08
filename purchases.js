@@ -358,7 +358,8 @@ function tagSelect(line) {
   return sel;
 }
 function lineKey(text) {
-  return text.toLowerCase().replace(/[\d%*#.,:/-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  // The original amount added to lines of receipts in another currency, «… ($20)», is not part of the name
+  return text.replace(/\s*\((?:[$€£]|SEK |DKK )[\d\s.,\u00a0]+\)$/, "").toLowerCase().replace(/[\d%*#.,:/-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
 }
 function learnLine(text, itemId) {
   const key = lineKey(text);

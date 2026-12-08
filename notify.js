@@ -18,7 +18,7 @@ function billSchedule() {
   const today = isoDate(new Date());
   const items = Store.items().filter((it) => it.kind === "expense" && !isHiddenPrivate(it));
   return paymentsBetween(items, addDays(today, -1), addDays(today, NOTIFY_DAYS))
-    .map((p) => ({ date: p.date, name: p.it.name, amount: p.amount, estimate: !!p.estimate, efaktura: p.it.pay_method === "efaktura" }));
+    .map((p) => ({ date: p.date, name: p.it.name, amount: p.amount, estimate: !!p.estimate || !!p.it.currency, efaktura: p.it.pay_method === "efaktura" }));
 }
 
 let notifyWritten = "";

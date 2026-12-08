@@ -102,13 +102,14 @@ function receiptSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_receipt", "kind", "store", "date", "total", "lines", "card"],
+    required: ["is_receipt", "kind", "store", "date", "currency", "total", "lines", "card"],
     properties: {
       is_receipt: { type: "boolean" },
       kind: { type: "string", enum: ["handel", "abonnement", "regning", "annet"] },
       card: { type: "string" },
       store: { type: "string" },
       date: { type: "string" },
+      currency: { type: "string", enum: ["NOK", "USD", "EUR", "GBP", "SEK", "DKK"] },
       total: { type: "number" },
       lines: {
         type: "array",
@@ -147,8 +148,9 @@ function receiptPrompt(items, keyOf) {
     "  programvare, app, medlemskap som trekkes jevnlig), regning (faktura, strøm, forsikring, telefon …) eller annet.",
     "- store: kort navn på butikken, f.eks. «Kiwi», «Rema 1000», «Clas Ohlson». Tom streng hvis ukjent.",
     "- date: kjøpsdatoen som ÅÅÅÅ-MM-DD, eller tom streng hvis den ikke står.",
-    "- total: totalbeløpet som ble betalt, i kroner.",
-    "- lines: én linje per vare med varenavnet slik det står og beløpet i kroner for linjen (antall × pris).",
+    "- currency: valutaen beløpene står i: NOK for norske kroner (også når det står kr eller ingenting), ellers USD, EUR, GBP, SEK eller DKK.",
+    "- total: totalbeløpet som ble betalt, i valutaen på kvitteringen (ikke regn om).",
+    "- lines: én linje per vare med varenavnet slik det står og beløpet for linjen (antall × pris), i samme valuta.",
     "  Rabatter og tilbud er egne linjer med negativt beløp. Pant er en linje. Ta ikke med mva-oppsummering,",
     "  betalingslinjer, vekslepenger eller bonus som ikke trekkes fra beløpet.",
     "- item: hvilken budsjettpost varen hører til. Velg ut fra hva VAREN er, ikke hvilken butikk den er kjøpt i:",
@@ -267,6 +269,24 @@ async function readReceipt(tiles, pdf = null) {
 // Kroner with øre, for receipt lines
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// A receipt in another currency: amounts into kroner with the rate on the day
+// of purchase (and the bank's markup), the original amount kept in the line text.
+// Changes data in place; returns { currency, total, rate, warning } or null
+async function receiptInKroner(data) {
+  const cur = data.currency;
+  if (!cur || cur === "NOK" || !FX_CURRENCIES[cur]) return null;
+  const date = receiptDate(data.date);
+  const day = await rateOn(cur, date);
+  const rate = day?.rate || fxRate(cur);
+  const warning = day ? "" : `Fant ikke kursen for ${date}; brukte ${fxKnown(cur) ? "siste kjente kurs" : "en anslått kurs"}. Sjekk beløpet.`;
+  const factor = rate * (1 + fxMarkup() / 100);
+  const total = data.total;
+  data.lines = data.lines.map((l) => (Number.isFinite(l.amount) && l.amount !== 0
+    ? { ...l, text: `${l.text} (${fxText(cur, l.amount)})`, amount: l.amount * factor } : l));
+  if (data.total > 0) data.total *= factor;
+  return { currency: cur, total, rate, warning };
+}
+
 // Turn Claude's answer into parts, one per item; the parts add up to the total
 function receiptParts(data) {
   const items = receiptItems();
@@ -379,6 +399,8 @@ async function readIntoPurchase(current, run) {
   const data = await readReceipt(current.tiles, current.pdf);
   // The sheet was closed, or another photo was taken, while Claude read
   if (run !== receiptRun || purchase !== current) return;
+  const fx = await receiptInKroner(data);
+  if (run !== receiptRun || purchase !== current) return;
   const { parts, total, warning } = receiptParts(data);
   const card = matchCard(data.card);
   Object.assign(current, {
@@ -387,8 +409,9 @@ async function readIntoPurchase(current, run) {
     ...(card ? { payWith: `card:${card.id}`, accountId: payWithAccount(`card:${card.id}`) } : {}),
     store: current.store || data.store || "",
     date: receiptDate(data.date),
-    summary: [data.store, kr(total)].filter(Boolean).join(" · "),
+    summary: [data.store, fx ? `${fxText(fx.currency, fx.total)} → ${kr(total)} (kurs ${fxNumber.format(fx.rate)} + ${String(fxMarkup()).replace(".", ",")} % påslag)` : kr(total)].filter(Boolean).join(" · "),
   });
+  if (fx?.warning) current.warning = [warning, fx.warning].filter(Boolean).join(" ");
   renderPurchaseDialog();
   document.getElementById("pSave").focus();
 }

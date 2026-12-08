@@ -257,6 +257,11 @@
             <p class="muted small">Slå av det du ikke vil bruke. Det som er lagret, blir liggende og kommer tilbake om du slår det på igjen. Gjelder alle enhetene.</p>
             <div id="featureList"></div>
           </div>
+          <div class="card settings" id="fxCard" hidden>
+            <h2>Valuta</h2>
+            <p class="muted small">Poster i dollar, euro og andre valutaer regnes om til kroner med dagens kurs fra Norges Bank, pluss bankens påslag.</p>
+            <div id="fxBox"></div>
+          </div>
           <div class="card settings">
             <h2>Startmåned</h2>
             <p class="muted small">Måneden du begynte å føre. Måneder før den telles ikke i året og får ingen månedsavslutning. Ingenting slettes.</p>
@@ -506,6 +511,17 @@
           <div class="field">
             <label for="fAmount" id="fAmountLabel">Beløp</label>
             <input type="text" id="fAmount" inputmode="numeric" placeholder="0" autocomplete="off" />
+          </div>
+          <div class="field currency-field" id="currencyField" hidden>
+            <label for="fCurrency">Valuta</label>
+            <select id="fCurrency">
+              <option value="NOK">kr</option>
+              <option value="USD">$ USD</option>
+              <option value="EUR">€ EUR</option>
+              <option value="GBP">£ GBP</option>
+              <option value="SEK">SEK</option>
+              <option value="DKK">DKK</option>
+            </select>
           </div>
           <div class="field" id="frequencyField">
             <label for="fFrequency">Betales</label>
@@ -774,6 +790,7 @@
     <script src="manual.js"></script>
     <script src="search.js"></script>
     <script src="trends.js"></script>
+    <script src="fx.js"></script>
     <script src="applock.js"></script>
     <script src="app.js"></script>
     <script>
