@@ -993,7 +993,7 @@ function renderPayday() {
     ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add(a.id); else paydayAccountsOpen.delete(a.id); } },
   el("summary", { "data-nav": `payday:${a.id}` },
     el("span", { class: "name", text: a.name }),
-    el("span", { class: "muted small", text: f.next ? `til ${shortDate(f.next.date)}` : "" }),
+    el("span", { class: "muted small payday-row-meta", text: [f.balance ? `saldo ${kr(f.balance.amount)}` : "", f.next ? `til ${shortDate(f.next.date)}` : ""].filter(Boolean).join(" · ") }),
     el("strong", { class: f.left === null ? "muted" : f.left >= 0 ? "good" : "bad", text: f.left === null ? "skriv inn saldo" : paydayAmountText(f) })),
   ...paydayContent(a, f, true).filter(Boolean));
   const idleOpen = idle.some(({ a }) => paydayAccountsOpen.has(a.id)) || paydayAccountsOpen.has("idle");

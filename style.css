@@ -858,7 +858,8 @@ button:disabled, .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .payday-account { border-top: 1px solid var(--border); padding: 8px 0; }
 .payday-account > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
 .payday-account > summary::-webkit-details-marker { display: none; }
-.payday-account > summary .name { flex: 1; font-weight: 650; }
+.payday-account > summary .name { flex: 1; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payday-account > summary .payday-row-meta { white-space: nowrap; }
 .payday-account > summary strong { font-size: 17px; }
 .payday-account > summary strong.good { color: var(--good); }
 .payday-account > summary strong.bad { color: var(--bad); }
