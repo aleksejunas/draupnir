@@ -124,7 +124,7 @@ const MANUAL = [
       <p>Appen kan hente saldoen fra <b>SpareBank 1</b> selv når du åpner den, så «Igjen til neste utbetaling», «Dekker regningskontoen?» og sparekontoene alltid er ferske.</p>
       <ol>
         <li>Lag en gratis <b>Personlig klient</b> på developer.sparebank1.no med adressen som står i <i>Oppsett → Bankkobling</i> som redirect URI. Hver person lager sin egen.</li>
-        <li>Lim inn client id og client secret, og trykk <b>Logg inn med BankID</b>.</li>
+        <li>Lim inn innloggingslenken fra portalen (den fyller ut client id og bank), og client secret. Trykk <b>Logg inn med BankID</b>.</li>
         <li>Velg hvilke kontoer som skal hentes. Kontoer med samme kontonummer er valgt allerede, og andre kan bli nye kontoer i appen.</li>
       </ol>
       <ul>

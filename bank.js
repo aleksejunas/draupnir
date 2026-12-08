@@ -11,6 +11,7 @@
 
 const SB1_AUTHORIZE = "https://api.sparebank1.no/oauth/authorize";
 const SB1_SCOPE = "openid accounts transactions transfer";
+const SB1_DEFAULT_BANK = "fid-ostlandet"; // SpareBank 1 Østlandet
 const BANK_FETCH_EVERY = 3 * 3600e3; // at most every three hours by itself
 
 // ---- Storage on the device (IndexedDB, encrypted) ----
@@ -97,7 +98,8 @@ async function sb1StartLogin(conn) {
   await BankVault.put("sb1", conn);
   const url = new URL(SB1_AUTHORIZE);
   url.search = new URLSearchParams({ client_id: conn.clientId, response_type: "code",
-    redirect_uri: bankRedirectUri(conn), state: bankState(), scope: SB1_SCOPE });
+    redirect_uri: bankRedirectUri(conn), state: bankState(), scope: SB1_SCOPE,
+    ...(conn.finInst ? { finInst: conn.finInst } : {}) });
   location.href = url.href;
 }
 
@@ -306,25 +308,40 @@ async function renderBank() {
 function sb1SetupForm(conn) {
   const id = el("input", { type: "text", id: "sb1ClientId", autocomplete: "off", value: conn?.clientId || "", placeholder: "Client ID" });
   const secret = el("input", { type: "password", id: "sb1ClientSecret", autocomplete: "off", value: conn?.clientSecret || "", placeholder: "Client secret" });
+  const bank = el("input", { type: "text", id: "sb1FinInst", autocomplete: "off", value: conn?.finInst || SB1_DEFAULT_BANK, placeholder: SB1_DEFAULT_BANK });
+  // The portal's own login link holds both the client id and the bank
+  const link = el("input", { type: "url", id: "sb1Link", autocomplete: "off", placeholder: "https://api.sparebank1.no/oauth/authorize?…",
+    oninput: () => {
+      try {
+        const u = new URL(link.value.trim());
+        if (u.searchParams.get("client_id")) id.value = u.searchParams.get("client_id");
+        if (u.searchParams.get("finInst")) bank.value = u.searchParams.get("finInst");
+      } catch { /* not a whole address yet */ }
+    } });
   const paste = el("input", { type: "text", id: "sb1Paste", autocomplete: "off", placeholder: "Lim inn adressen du endte på" });
+  const settings = () => ({ ...(conn || {}), clientId: id.value.trim(), clientSecret: secret.value.trim(), finInst: bank.value.trim() || null });
   return el("div", { class: "bank-setup" },
     el("p", { class: "small" }, "Hent saldo fra ", el("strong", { text: "SpareBank 1" }), " automatisk. Du trenger en egen ",
       el("a", { href: "https://developer.sparebank1.no/", target: "_blank", rel: "noopener", text: "Personlig klient" }),
       " (gratis). Lag den med denne adressen som redirect URI:"),
     el("p", {}, el("code", { class: "bank-redirect", text: bankRedirectUri(conn) })),
+    el("div", { class: "field" }, el("label", { for: "sb1Link", text: "Innloggingslenken fra portalen (valgfri)" }), link,
+      el("p", { class: "muted small", text: "Fyller ut client id og bank for deg." })),
     el("div", { class: "field" }, el("label", { for: "sb1ClientId", text: "Client ID" }), id),
     el("div", { class: "field" }, el("label", { for: "sb1ClientSecret", text: "Client secret" }), secret),
+    el("div", { class: "field" }, el("label", { for: "sb1FinInst", text: "Bank (finInst)" }), bank,
+      el("p", { class: "muted small", text: "fid-ostlandet er SpareBank 1 Østlandet. Står i lenken fra portalen." })),
     el("p", { class: "muted small", text: "Lagres kryptert bare på denne enheten. Hver person bruker sin egen." }),
     el("button", { type: "button", class: "btn-primary", id: "sb1LoginBtn", text: "Logg inn med BankID", onclick: () => {
       if (!id.value.trim() || !secret.value.trim()) { (id.value.trim() ? secret : id).focus(); return; }
-      sb1StartLogin({ ...(conn || {}), clientId: id.value.trim(), clientSecret: secret.value.trim() });
+      sb1StartLogin(settings());
     } }),
     el("details", { class: "bank-paste" },
       el("summary", { text: "Godtok ikke banken adressen over?" }),
       el("p", { class: "muted small", text: "Bruk http://localhost:12345/callback som redirect URI i stedet. Etter innloggingen havner du på en side som ikke virker: kopier adressen derfra og lim den inn her." }),
       el("div", { class: "footer-actions" },
         el("button", { type: "button", class: "btn-ghost", text: "Bruk localhost", onclick: async () => {
-          await BankVault.put("sb1", { ...(conn || {}), clientId: id.value.trim(), clientSecret: secret.value.trim(), redirectUri: "http://localhost:12345/callback" });
+          await BankVault.put("sb1", { ...settings(), redirectUri: "http://localhost:12345/callback" });
           renderBank();
         } })),
       paste,
