@@ -42,7 +42,7 @@ function cors(req, env) {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, X-Draupnir",
-    "Access-Control-Expose-Headers": "ETag",
+    "Access-Control-Expose-Headers": "ETag, Retry-After",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   } : { Vary: "Origin" };
@@ -143,7 +143,8 @@ async function upstream(url, init) {
 
 async function pass(res) {
   const type = res.headers.get("Content-Type") || "application/json";
-  return [res.status, await res.text(), { "Content-Type": type }];
+  const wait = res.headers.get("Retry-After"); // with 429: how long the bank wants to be left alone
+  return [res.status, await res.text(), { "Content-Type": type, ...(wait ? { "Retry-After": wait } : {}) }];
 }
 
 async function bank(req, env, url) {

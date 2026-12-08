@@ -72,7 +72,20 @@ class BankError extends Error {
   constructor(message, status = 0) { super(message); this.status = status; }
 }
 
+// A bank that says «too many requests» (429) is left alone for a while: the
+// banks' terms forbid hammering them, and SpareBank 1 can close the access
+const BANK_WAIT_DEFAULT = 15 * 60e3;
+const bankWaitKey = (p) => `draupnir-bank-wait-${p}`;
+const bankDataCall = (path) => path.startsWith("sb1/api/") || path.startsWith("eb/accounts/");
+function bankWaitError(p, until) {
+  const at = new Date(until).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" });
+  return new BankError(`${BANK_PROVIDERS[p].name} ber appen vente litt (for mange hentinger). Prøv igjen etter kl. ${at}.`, 429);
+}
+
 async function bankFetch(path, { method = "GET", body, headers = {} } = {}) {
+  const p = path.startsWith("eb/") ? "eb" : "sb1";
+  const wait = Number(localStorage.getItem(bankWaitKey(p)) || 0);
+  if (bankDataCall(path) && wait > Date.now()) throw bankWaitError(p, wait);
   const s = householdState();
   if (!s || !syncUrl()) throw new BankError("Bankkobling krever en husstand (Oppsett → Data og synk).");
   const k = await keys();
@@ -84,6 +97,12 @@ async function bankFetch(path, { method = "GET", body, headers = {} } = {}) {
     throw new BankError("Fikk ikke kontakt med serveren. Er du på nett?");
   }
   if (res.status === 401 && !path.includes("/api/") && !path.startsWith("eb/")) throw new BankError("Husstandsnøkkelen er ikke gyldig lenger.", 401);
+  if (res.status === 429) {
+    const after = Number(res.headers.get("Retry-After"));
+    const until = Date.now() + (after > 0 ? Math.max(after * 1000, 60e3) : BANK_WAIT_DEFAULT);
+    localStorage.setItem(bankWaitKey(p), String(until));
+    throw bankWaitError(p, until);
+  }
   return res;
 }
 
@@ -204,13 +223,19 @@ function sb1Date(v) {
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
 }
 
-// -> [{ id, date, text, amount, booked, from, to }], the format of the CSV import
-async function sb1Transactions(accountKey, fromDate, toDate) {
-  const data = await sb1Api(`transactions?accountKey=${encodeURIComponent(accountKey)}&fromDate=${fromDate}&toDate=${toDate}`);
-  return (data.transactions || []).map((t) => {
+// All accounts in one call (the bank limits how often it may be asked)
+// -> { [accountKey]: [{ id, date, text, amount, booked, from, to }] }, the format of the CSV import
+async function sb1Transactions(accountKeys, fromDate, toDate) {
+  const q = new URLSearchParams({ fromDate, toDate, rowLimit: "2000" });
+  for (const k of accountKeys) q.append("accountKey", k);
+  const data = await sb1Api(`transactions?${q}`);
+  const out = Object.fromEntries(accountKeys.map((k) => [k, []]));
+  for (const t of data.transactions || []) {
+    const k = accountKeys.length === 1 ? accountKeys[0] : t.accountKey;
+    if (!out[k]) continue;
     const amount = Math.round(Number(t.amount?.amount ?? t.amount));
     const remote = String(t.remoteAccountNumber?.value ?? t.remoteAccountNumber ?? "").replace(/\D/g, "");
-    return {
+    out[k].push({
       id: String(t.id ?? ""),
       date: sb1Date(t.date ?? t.bookingDate ?? t.transactionDate),
       text: String(t.cleanedDescription || t.description || t.merchant?.name || "").trim(),
@@ -218,8 +243,10 @@ async function sb1Transactions(accountKey, fromDate, toDate) {
       // Reserved card purchases change id when booked: taken when booked
       booked: !/pending|reserv/i.test(t.bookingStatus || ""),
       from: amount > 0 ? remote : "", to: amount < 0 ? remote : "",
-    };
-  }).filter((t) => t.id && t.date && t.amount);
+    });
+  }
+  for (const k of accountKeys) out[k] = out[k].filter((t) => t.id && t.date && t.amount);
+  return out;
 }
 
 // ---- Revolut through Enable Banking ----
@@ -365,8 +392,12 @@ function bankToNok(currency, amount) {
 }
 
 const BANK_PROVIDERS = {
-  sb1: { name: "SpareBank 1", accounts: () => sb1Accounts(), transactions: (ext, from, to) => sb1Transactions(ext, from, to) },
-  eb: { name: "Revolut", accounts: () => ebAccounts(), transactions: (ext, from, to) => ebTransactions(ext, from, to) },
+  sb1: { name: "SpareBank 1", accounts: () => sb1Accounts(), transactions: (exts, from, to) => sb1Transactions(exts, from, to) },
+  eb: { name: "Revolut", accounts: () => ebAccounts(), transactions: async (exts, from, to) => {
+    const out = {};
+    for (const ext of exts) out[ext] = await ebTransactions(ext, from, to);
+    return out;
+  } },
 };
 const bankErrorKey = (p) => (p === "sb1" ? "draupnir-bank-error" : `draupnir-bank-error-${p}`);
 
@@ -415,7 +446,8 @@ let bankBusy = null;
 async function bankRefresh({ force = false } = {}) {
   if (!featureOn("bankfeed")) return null;
   const last = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
-  if (!force && Date.now() - last < BANK_FETCH_EVERY) return null;
+  const tried = Number(localStorage.getItem("draupnir-bank-tried") || 0);
+  if (!force && (Date.now() - last < BANK_FETCH_EVERY || Date.now() - tried < BANK_WAIT_DEFAULT)) return null;
   const byProvider = Object.keys(BANK_PROVIDERS).map((p) => [p, myFeeds(p)]).filter(([, f]) => f.length);
   if (!byProvider.length) return null;
   if (bankBusy) return bankBusy;
@@ -460,6 +492,7 @@ async function bankRefresh({ force = false } = {}) {
     });
     // One bank failing doesn't stop the other; tried again at the next opening
     if (errors.length < byProvider.length) localStorage.setItem("draupnir-bank-fetched", String(Date.now()));
+    localStorage.setItem("draupnir-bank-tried", String(Date.now()));
     result.error = errors.join(" ") || null;
     bankBusy = null;
     render();
@@ -550,16 +583,15 @@ function bankApply(account, next, ids, opts = {}) {
 
 async function bankFetchTransactions(feeds, provider) {
   const today = isoDate(new Date());
-  const sorted = [];
-  for (const { account, feed } of feeds) {
-    const seen = bankSeen(account.id);
-    const since = seen.since || bankFirstDay();
-    // Five weeks back at most: older ones were taken by an earlier fetch
-    const from = since > addDays(today, -35) ? since : addDays(today, -35);
-    const txs = await provider.transactions(feed.ext, from, today);
-    sorted.push({ account, ...bankSort(account, txs) });
-  }
-  return sorted;
+  // Five weeks back at most: older ones were taken by an earlier fetch
+  const froms = feeds.map(({ account }) => {
+    const since = bankSeen(account.id).since || bankFirstDay();
+    return since > addDays(today, -35) ? since : addDays(today, -35);
+  });
+  const from = froms.reduce((a, b) => (a < b ? a : b));
+  const byExt = await provider.transactions(feeds.map(({ feed }) => feed.ext), from, today);
+  return feeds.map(({ account, feed }, i) =>
+    ({ account, ...bankSort(account, (byExt[feed.ext] || []).filter((t) => t.date >= froms[i])) }));
 }
 
 // «Angre» on what was logged by itself: undone, but the transactions stay

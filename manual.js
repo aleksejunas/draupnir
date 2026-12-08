@@ -133,6 +133,7 @@ const MANUAL = [
         <li>Første gang hentes transaksjonene fra starten av måneden, men ikke det en CSV-import allerede har dekket.</li>
         <li>Det er <b>disponibelt beløp</b> som hentes, altså saldo minus kortkjøp som er reservert men ikke bokført. For kredittkort hentes det du skylder.</li>
         <li>Saldoen hentes når appen åpnes (høyst hver tredje time), eller med <b>Hent nå</b>.</li>
+        <li>Bankene begrenser hvor ofte de kan spørres. Sier banken «for mange hentinger», venter appen til tiden banken oppgir (ellers et kvarter), også om du trykker <b>Hent nå</b>. Feltet viser når du kan prøve igjen. Revolut tillater bare noen få hentinger i døgnet når du ikke selv er innlogget.</li>
         <li>Innloggingen og nøklene ligger kryptert bare på denne enheten. Serveren sender bare kallene videre og lagrer ingenting.</li>
         <li>Hver konto hentes av én enhet. En felleskonto som allerede hentes av en annen, står merket.</li>
         <li>Går innloggingen ut, står det «Logg inn på nytt».</li>
