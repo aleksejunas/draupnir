@@ -126,6 +126,21 @@ async function ebJwt(env) {
   return `${head}.${body}.${b64url(sig)}`;
 }
 
+// Cloudflare sometimes reaches the bank over a connection the bank won't
+// serve and gets 421 Misdirected Request. By definition the request was not
+// processed, so a retry is safe (even for transfers).
+async function upstream(url, init) {
+  for (let i = 0; ; i++) {
+    const res = await fetch(url, init);
+    if (res.status !== 421 || i >= 3) {
+      if (res.status === 421) console.log("421 from", new URL(url).host, "after", i + 1, "tries");
+      return res;
+    }
+    await res.body?.cancel();
+    await new Promise((r) => setTimeout(r, 150 * (i + 1)));
+  }
+}
+
 async function pass(res) {
   const type = res.headers.get("Content-Type") || "application/json";
   return [res.status, await res.text(), { "Content-Type": type }];
@@ -141,15 +156,16 @@ async function bank(req, env, url) {
     const p = await req.json();
     const form = new URLSearchParams();
     for (const k of ["grant_type", "code", "refresh_token", "redirect_uri", "client_id", "client_secret"]) if (p[k]) form.set(k, p[k]);
-    return pass(await fetch(`${env.UPSTREAM_SB1 || SB1}/oauth/token`, {
+    return pass(await upstream(`${env.UPSTREAM_SB1 || SB1}/oauth/token`, {
       method: "POST", body: form, headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT } }));
   }
   if (path.startsWith("sb1/api/")) {
     const rest = path.slice("sb1/api/".length);
     if (!SB1_API.some(([m, re]) => m === req.method && re.test(rest))) return [403, "not allowed"];
-    return pass(await fetch(`${env.UPSTREAM_SB1 || SB1}/personal/banking/${rest}${url.search}`, {
+    const body = req.method === "POST" ? await req.text() : undefined;
+    return pass(await upstream(`${env.UPSTREAM_SB1 || SB1}/personal/banking/${rest}${url.search}`, {
       method: req.method,
-      body: req.method === "POST" ? await req.text() : undefined,
+      body,
       headers: {
         Authorization: req.headers.get("Authorization") || "",
         Accept: "application/vnd.sparebank1.v1+json; charset=utf-8",
@@ -161,9 +177,10 @@ async function bank(req, env, url) {
     const rest = path.slice("eb/".length);
     if (!EB_API.some(([m, re]) => m === req.method && re.test(rest))) return [403, "not allowed"];
     if (!env.EB_PRIVATE_KEY || !env.EB_APP_ID) return [501, "Enable Banking is not set up"];
-    return pass(await fetch(`${env.UPSTREAM_EB || EB}/${rest}${url.search}`, {
+    const body = req.method === "POST" ? await req.text() : undefined;
+    return pass(await upstream(`${env.UPSTREAM_EB || EB}/${rest}${url.search}`, {
       method: req.method,
-      body: req.method === "POST" ? await req.text() : undefined,
+      body,
       headers: { Authorization: `Bearer ${await ebJwt(env)}`, "Content-Type": "application/json", "User-Agent": USER_AGENT } }));
   }
   return [404, "not found"];
