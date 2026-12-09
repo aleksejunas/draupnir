@@ -330,6 +330,7 @@ const Store = {
     }
     this.db = bytes ? new this.SQL.Database(bytes) : new this.SQL.Database();
     ensureSchema(this.db);
+    this.watchWrites(this.db);
     // Last chance to save when the app is hidden or closed
     const flush = () => { if (this.saveTimer) this.persistNow(); };
     addEventListener("pagehide", flush);
@@ -441,7 +442,26 @@ const Store = {
     return queryAll(this.db, "SELECT name FROM items WHERE id = ?", [id])[0]?.name || "post";
   },
 
+  // Lists read many times per screen (accounts once per item and account) are
+  // kept until anything is written: every write goes through run, exec or a
+  // non-SELECT prepare, which empty the cache
+  readCache: new Map(),
+  watchWrites(db) {
+    const clear = () => this.readCache.clear();
+    for (const fn of ["run", "exec"]) {
+      const orig = db[fn].bind(db);
+      db[fn] = (...args) => { clear(); return orig(...args); };
+    }
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql, ...rest) => { if (!/^\s*SELECT\b/i.test(sql)) clear(); return prepare(sql, ...rest); };
+  },
+  cached(key, read) {
+    if (!this.readCache.has(key)) this.readCache.set(key, read());
+    return this.readCache.get(key);
+  },
+
   changed() {
+    this.readCache.clear();
     this.priceCache = null;
     this.persist();
     if (this.onChange) this.onChange();
@@ -503,12 +523,12 @@ const Store = {
   },
 
   items() {
-    return queryAll(
+    return this.cached("items", () => queryAll(
       this.db,
       `SELECT * FROM items WHERE deleted = 0
        ORDER BY kind DESC, category COLLATE NOCASE, subcategory COLLATE NOCASE,
                 sort, name COLLATE NOCASE`,
-    );
+    )).map((r) => ({ ...r }));
   },
 
   item(id) {
@@ -571,6 +591,13 @@ const Store = {
   // item_id -> amount for one month. Single payments of weekly/biweekly items
   // are in map.payments: item_id -> Map(day of month -> amount)
   actualsFor(ym) {
+    const c = this.cached(`actuals:${ym}`, () => this.readActuals(ym));
+    const map = new Map(c);
+    map.payments = new Map([...c.payments].map(([k, v]) => [k, new Map(v)]));
+    map.purchases = new Map([...c.purchases].map(([k, v]) => [k, { ...v }]));
+    return map;
+  },
+  readActuals(ym) {
     const map = new Map();
     map.payments = new Map();
     for (const r of queryAll(
@@ -662,7 +689,8 @@ const Store = {
   },
 
   people() {
-    return queryAll(this.db, "SELECT * FROM people WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE");
+    return this.cached("people", () => queryAll(this.db, "SELECT * FROM people WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE"))
+      .map((r) => ({ ...r }));
   },
 
   savePerson(person) {
@@ -691,9 +719,9 @@ const Store = {
   // rows only have the `spending` flag, which is still written for old app copies.
   accounts() {
     const order = { spending: 0, bills: 1, savings: 2 };
-    return queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")
+    return this.cached("accounts", () => queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")
       .map((a) => ({ ...a, type: a.type || (a.spending ? "spending" : "bills") }))
-      .sort((a, b) => order[a.type] - order[b.type]);
+      .sort((a, b) => order[a.type] - order[b.type])).map((a) => ({ ...a }));
   },
 
   saveAccount(account) {
@@ -928,8 +956,10 @@ const Store = {
 
   // Small synced values stored as JSON (null when unset)
   setting(id) {
-    const row = queryAll(this.db, "SELECT value FROM settings WHERE id = ? AND deleted = 0", [id])[0];
-    return row ? JSON.parse(row.value) : null;
+    // The JSON text is kept, so each caller gets its own copy to change
+    const value = this.cached(`setting:${id}`, () =>
+      queryAll(this.db, "SELECT value FROM settings WHERE id = ? AND deleted = 0", [id])[0]?.value ?? null);
+    return value === null ? null : JSON.parse(value);
   },
 
   setSetting(id, value, label) {
