@@ -3130,6 +3130,10 @@ function openSettingsCardOf(node) {
 }
 
 function initSettingsFold() {
+  // Cards in alphabetical order by their heading (Norwegian: Æ, Ø, Å last)
+  const view = document.getElementById("view-settings");
+  const title = (c) => c.querySelector(":scope > h2").textContent.trim();
+  settingsCards().sort((a, b) => title(a).localeCompare(title(b),"nb")).forEach((c) => view.appendChild(c));
   for (const card of settingsCards()) {
     const h2 = card.querySelector(":scope > h2");
     const title = h2.textContent.trim();
