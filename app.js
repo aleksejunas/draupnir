@@ -1062,7 +1062,8 @@ function renderAccountSettings() {
     ...people.map((p) => el("option", { value: p.id, text: p.name })));
   personSel.value = keep;
   personSel.hidden = people.length === 0;
-  const accounts = Store.accounts();
+  const order = { spending: 0, bills: 1, savings: 2 };
+  const accounts = Store.accounts().sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name, "nb"));
   document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox()].filter(Boolean));
   document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
     el("div", { class: `account-row${a.hidden ? " is-hidden" : ""}`, "data-nav": `account:${a.id}` },
@@ -1099,6 +1100,11 @@ function renderAccountSettings() {
           onclick: () => {
             if (a.hidden) { Store.saveAccount({ ...a, hidden: 0 }); render(); } else hideAccounts([a]);
           } })))));
+  // A heading before the first account of each type
+  document.querySelectorAll("#accountList .account-row").forEach((row, i) => {
+    const type = accounts[i].type;
+    if (type !== accounts[i - 1]?.type) row.before(el("h3", { class: "settings-sub", text: ACCOUNT_TYPES[type] + "er" }));
+  });
   renderCardSettings(accounts);
 }
 

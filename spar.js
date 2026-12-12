@@ -419,7 +419,7 @@ function renderFeatureSettings() {
   const box = document.getElementById("featureList");
   if (!box) return;
   const current = Store.setting("features") || {};
-  box.replaceChildren(...FEATURES.map(([key, name, hint]) => el("label", { class: "feature-row" },
+  box.replaceChildren(...[...FEATURES].sort((a, b) => a[1].localeCompare(b[1], "nb")).map(([key, name, hint]) => el("label", { class: "feature-row" },
     el("input", { type: "checkbox", checked: featureOn(key) || null, "data-feature": key,
       onchange: (e) => {
         Store.setSetting("features", { ...(Store.setting("features") || {}), [key]: e.target.checked }, `${e.target.checked ? "Slo på" : "Slo av"} ${name.toLowerCase()}`);
