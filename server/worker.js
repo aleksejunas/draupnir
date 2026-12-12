@@ -14,8 +14,8 @@
 //
 // R2 keys: h/<id>/meta (JSON: auth hash), h/<id>/db, h/<id>/f/<path>
 //
-// Bank connections (bank.js), only for members of a household
-// (X-Draupnir: <household id>.<access key>). Nothing is stored here: bank
+// Bank connections (js/bank.js), only for members of a household
+// (X-Draupnir: <household id>.<access key>) listed in BANK_HOUSEHOLDS. Nothing is stored here: bank
 // tokens and SpareBank 1 client secrets stay on the person's device and only
 // pass through.
 //
@@ -152,6 +152,14 @@ async function bank(req, env, url) {
   if (path === "sb1/callback") return backToApp(url, env, "sb1code");
   if (path === "eb/callback") return backToApp(url, env, "ebcode");
   if (!(await member(req, env))) return [401, "not in a household"];
+  // Only the households listed in BANK_HOUSEHOLDS (a secret, comma-separated
+  // ids) may use the banks: anyone can make a household, and the calls go
+  // out with this app's Enable Banking key and name. Unset: open, and the id
+  // is logged so it can be listed.
+  const id = (req.headers.get("X-Draupnir") || "").split(".")[0];
+  const banked = (env.BANK_HOUSEHOLDS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (banked.length && !banked.includes(id)) return [403, "bank not enabled for this household"];
+  if (!banked.length) console.log("bank household", id);
 
   if (path === "sb1/token" && req.method === "POST") {
     const p = await req.json();

@@ -97,6 +97,9 @@ async function bankFetch(path, { method = "GET", body, headers = {} } = {}) {
     throw new BankError("Fikk ikke kontakt med serveren. Er du på nett?");
   }
   if (res.status === 401 && !path.includes("/api/") && !path.startsWith("eb/")) throw new BankError("Husstandsnøkkelen er ikke gyldig lenger.", 401);
+  if (res.status === 403 && (await res.clone().text()).startsWith("bank not enabled")) {
+    throw new BankError("Serveren har ikke slått på bankkobling for denne husstanden.", 403);
+  }
   if (res.status === 429) {
     const after = Number(res.headers.get("Retry-After"));
     const until = Date.now() + (after > 0 ? Math.max(after * 1000, 60e3) : BANK_WAIT_DEFAULT);

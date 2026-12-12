@@ -237,11 +237,14 @@ npx wrangler deploy
 
 Lim deretter Worker-adressen inn i `SYNC_URL` i `js/household.js`.
 
-**Bankkobling** (`/bank/*` i samme Worker, bare for medlemmer av en husstand) lagrer ingenting: SpareBank 1-hemmeligheter og banktokens ligger på enheten og sendes bare videre. For Revolut via Enable Banking trengs appens private nøkkel og id som secrets:
+**Bankkobling** (`/bank/*` i samme Worker, bare for husstandene i `BANK_HOUSEHOLDS`) lagrer ingenting: SpareBank 1-hemmeligheter og banktokens ligger på enheten og sendes bare videre. For Revolut via Enable Banking trengs appens private nøkkel og id som secrets:
+
+Hvem som helst kan lage en husstand, så bankdelen er bare åpen for husstandene i `BANK_HOUSEHOLDS` (andre får 403). Står den tom, er den åpen, og id-en logges (`npx wrangler tail`).
 
 ```sh
 npx wrangler secret put EB_PRIVATE_KEY   # PKCS#8 PEM (openssl genpkey -algorithm RSA)
 npx wrangler secret put EB_APP_ID
+npx wrangler secret put BANK_HOUSEHOLDS  # husstands-id-ene som får bruke bankene, kommaseparert
 ``` Står den tom, vises ikke husstand i appen.
 
 For å kjøre den lokalt: `npx wrangler dev --port 8787`, og sett `localStorage["draupnir-sync-url"] = "http://localhost:8787"` i appen.
