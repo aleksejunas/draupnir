@@ -9,7 +9,6 @@ Funksjoner som er bestemt, men ikke laget ennå. Stryk dem når de er ferdige, o
 - [ ] **Varsel om lav saldo.** Bygger på varslene som finnes (`js/notify.js`): varsle når «Igjen til neste utbetaling» går under en grense du setter. Grensen skrives inn i varselplanen, så service workeren kan sjekke den.
 - [ ] **Ubrukt budsjett til neste måned.** Månedsavslutningen deler i dag det som ble til overs mellom kos og sparing. Det som mangler, er et tredje valg: la det følge posten som et ekstra budsjett neste måned (for eksempel mat +500 kr).
 - [ ] **Bankkobling: overføringer fra sjekklisten på lønningsdagen.** Knappen «Overfør» ved hver rad sender overføringen mellom egne SpareBank 1-kontoer (`transfer/debit`) etter en bekreftelse, og krysser av raden.
-- [ ] **Regning fra faktura.** Legge inn en regning fra et skjermbilde eller en PDF av fakturaen, slik kvitteringer leses i dag: beløp, forfallsdato, kontonummer og KID.
 
 ## Valgfritt
 

@@ -181,6 +181,8 @@
             <h2 class="view-title">Poster</h2>
             <span class="spacer"></span>
             <button type="button" class="btn-ghost" id="foldAllBtn" hidden>Skjul alle</button>
+            <button type="button" class="btn-ghost" id="invoiceBtn" title="Legg inn en regning fra et skjermbilde eller en PDF av fakturaen">Faktura</button>
+            <input type="file" id="invoiceFile" accept="image/*,application/pdf,.pdf" hidden />
             <button type="button" class="btn-primary" id="addItemBtn">+ Ny post</button>
           </div>
           <div class="seg seg-small items-view-seg" id="itemsViewSeg" role="radiogroup" aria-label="Visning">
@@ -645,6 +647,16 @@
       </form>
     </dialog>
 
+    <dialog id="invoiceDialog" class="invoice-dialog">
+      <h2>Regning fra faktura</h2>
+      <div id="invoiceBody"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" id="invoiceCancelBtn">Avbryt</button>
+        <button type="button" class="btn-primary" id="invoiceSaveBtn" hidden>Lagre</button>
+      </div>
+    </dialog>
+
     <dialog id="importDialog" class="import-dialog">
       <h2 id="importTitle">Importer fra banken</h2>
       <p class="import-file-info" id="importFileInfo" hidden></p>
@@ -788,6 +800,7 @@
     <script src="js/purchases.js"></script>
     <script src="js/receiptqueue.js"></script>
     <script src="js/receipt.js"></script>
+    <script src="js/invoice.js"></script>
     <script src="js/spar.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/owe.js"></script>

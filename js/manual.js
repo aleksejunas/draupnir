@@ -84,6 +84,18 @@ const MANUAL = [
       </ul>`,
   },
   {
+    title: "Regning fra faktura",
+    body: `
+      <p>Trykk <b>Faktura</b> øverst under <i>Poster</i> og velg et skjermbilde eller en PDF av fakturaen. Claude leser avsender, beløp, forfallsdato, kontonummer og KID.</p>
+      <ul>
+        <li><b>Før på</b> en regning du har (for eksempel Strøm): beløpet blir det faktiske beløpet for posten i måneden fakturaen forfaller. Budsjettet endres ikke, og «Angre» tar det bort.</li>
+        <li><b>Ny regning:</b> skjemaet for ny post åpnes med navn, kategori, beløp, trekkdag og eFaktura fylt inn. Du ser over og lagrer.</li>
+        <li>Kontonummer og KID kan kopieres med ett trykk, til nettbanken. De lagres ikke.</li>
+        <li>Fakturaer i valuta regnes om til kroner.</li>
+        <li>Bruker den samme API-nøkkelen som kvitteringene. Fakturaen sendes til Claude, men lagres ikke.</li>
+      </ul>`,
+  },
+  {
     title: "Oversikt og Snart",
     body: `
       <ul>
