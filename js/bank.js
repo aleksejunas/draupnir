@@ -409,6 +409,61 @@ const bankErrorKey = (p) => (p === "sb1" ? "draupnir-bank-error" : `draupnir-ban
 function bankFeed(accountId) {
   return Store.setting(`bankfeed:${accountId}`);
 }
+
+// ---- What the others in the household see, per account ----
+// all: everything. private: purchases from the bank show only as a sum per
+// item and month for the others (purchases.private_person). balance: only
+// the balance is fetched, no transactions. Discretion, like private items:
+// the shared database still holds the rows. Synced: bankshare:<account>.
+const BANK_SHARES = { all: "Alt", private: "Private kjøp", balance: "Bare saldo" };
+const BANK_SHARE_HINTS = {
+  all: "De andre ser hvert kjøp fra banken.",
+  private: "De andre ser bare summen per post og måned.",
+  balance: "Bare saldoen hentes, ingen transaksjoner.",
+};
+
+function bankShare(accountId) {
+  const v = Store.setting(`bankshare:${accountId}`);
+  if (BANK_SHARES[v]) return v;
+  // Someone's own account is private unless they say otherwise; a shared one isn't
+  return Store.accounts().find((a) => a.id === accountId)?.person_id ? "private" : "all";
+}
+// Whose the account's purchases are when they're not for everyone
+function bankShareOwner(accountId) {
+  return bankFeed(accountId)?.person || Store.accounts().find((a) => a.id === accountId)?.person_id || null;
+}
+function bankPrivatePerson(accountId) {
+  return bankShare(accountId) === "all" ? null : bankShareOwner(accountId);
+}
+// May this device see the account's transactions (pending ones too)?
+function bankShareVisible(accountId) {
+  const owner = bankShareOwner(accountId);
+  return bankShare(accountId) === "all" || !owner || owner === (me || null);
+}
+// The choice on the account's row in Oppsett → Kontoer; only the owner changes it
+function bankShareControl(account) {
+  if (!featureOn("bankfeed") || !bankFeed(account.id)) return null;
+  const owner = bankShareOwner(account.id);
+  const mine = !owner || owner === (me || null);
+  const share = bankShare(account.id);
+  const sel = el("select", { class: "bank-share", "aria-label": `Hva de andre ser fra banken for ${account.name}`, disabled: mine ? null : true,
+    title: mine ? "" : `Bare ${personName(owner)} kan endre dette`,
+    onchange: (e) => { setBankShare(account, e.target.value); render(); } },
+  ...Object.entries(BANK_SHARES).map(([v, t]) => el("option", { value: v, text: t })));
+  sel.value = share;
+  return el("div", { class: "bank-share-row" },
+    el("span", { class: "muted small", text: "De andre ser fra banken:" }), sel,
+    el("span", { class: "muted small bank-share-hint", text: BANK_SHARE_HINTS[share] }));
+}
+
+function setBankShare(account, share) {
+  const label = `${account.name}: ${BANK_SHARES[share].toLowerCase()}`;
+  Store.batch(label, () => {
+    Store.setSetting(`bankshare:${account.id}`, share, label);
+    // Purchases fetched earlier follow the choice
+    Store.setBankPurchasesPrivate(account.id, share === "all" ? null : bankShareOwner(account.id), label);
+  });
+}
 function myFeeds(provider) {
   return Store.accounts().map((a) => ({ account: a, feed: bankFeed(a.id) }))
     .filter(({ feed }) => feed && feed.provider === provider && feed.person === (me || null) && feed.device === bankDeviceId());
@@ -475,7 +530,9 @@ async function bankRefresh({ force = false } = {}) {
             result.balances++;
           }
         });
-        sorted.push(...await bankFetchTransactions(feeds, BANK_PROVIDERS[p]));
+        // «Bare saldo»: no transactions
+        const withTx = feeds.filter(({ account }) => bankShare(account.id) !== "balance");
+        if (withTx.length) sorted.push(...await bankFetchTransactions(withTx, BANK_PROVIDERS[p]));
         localStorage.removeItem(bankErrorKey(p));
       } catch (e) {
         errors.push(e.message);
@@ -524,7 +581,7 @@ function bankSeen(accountId) {
 // import has covered already
 function bankFirstDay() {
   const first = `${todayYm()}-01`;
-  const upto = Store.setting("last_import")?.upto;
+  const upto = Store.setting("last_import")?.csvUpto;
   return upto && addDays(upto, 1) > first ? addDays(upto, 1) : first;
 }
 
@@ -581,7 +638,7 @@ function bankApply(account, next, ids, opts = {}) {
   const choices = Object.values(next.tx).filter((e) => touched.has(`${e.s}|${e.d.slice(0, 7)}`))
     .map((e) => ({ tx: { date: e.d, amount: e.a, text: e.t }, itemId: e.s }));
   Store.setSetting(`bankseen:${account.id}`, next);
-  return choices.length ? applyBankImport(choices, { accountId: account.id, ...opts }) : 0;
+  return choices.length ? applyBankImport(choices, { accountId: account.id, privatePerson: bankPrivatePerson(account.id), feed: true, ...opts }) : 0;
 }
 
 async function bankFetchTransactions(feeds, provider) {
@@ -620,6 +677,7 @@ function bankPending(accountId) {
 
 // «Til godkjenning»: the import dialog with the waiting transactions
 function openBankReview(accountId) {
+  if (!bankShareVisible(accountId)) return;
   const txs = bankPending(accountId);
   if (!txs.length) return;
   importFeed = { accountId, ids: txs.map((t) => t.id) };
@@ -658,7 +716,7 @@ function bankReminders() {
   if (!featureOn("bankfeed")) return [];
   const out = [];
   for (const a of Store.accounts()) {
-    if (!bankFeed(a.id)) continue;
+    if (!bankFeed(a.id) || bankShare(a.id) === "balance" || !bankShareVisible(a.id)) continue;
     const n = bankPending(a.id).length;
     if (n) out.push({ kind: "bank", bankReview: a.id, text: `${n} ${n === 1 ? "transaksjon" : "transaksjoner"} fra ${a.name} til godkjenning`,
       meta: "Velg post én gang, så føres de samme av seg selv senere" });

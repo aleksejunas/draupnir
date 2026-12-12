@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS purchases(
   image_path TEXT,               -- Dropbox path of the stored receipt photo
   account_id TEXT,               -- NULL = the item's own account
   card_id TEXT,                  -- the card it was paid with, if any
+  private_person TEXT,           -- from a bank account shared as «private»: only this person sees the details
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -153,7 +154,7 @@ const SYNCED_TABLES = {
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "account_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
-    "image_path", "account_id", "card_id", "updated_at", "deleted"],
+    "image_path", "account_id", "card_id", "private_person", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -168,6 +169,7 @@ function ensureSchema(db) {
   if (!actualCols.includes("pay_date")) db.exec("ALTER TABLE actuals ADD COLUMN pay_date TEXT");
   const purchaseCols = queryAll(db, "PRAGMA table_info(purchases)").map((c) => c.name);
   if (!purchaseCols.includes("card_id")) db.exec("ALTER TABLE purchases ADD COLUMN card_id TEXT");
+  if (!purchaseCols.includes("private_person")) db.exec("ALTER TABLE purchases ADD COLUMN private_person TEXT");
   const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
   if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
   if (!accountCols.includes("type")) db.exec("ALTER TABLE accounts ADD COLUMN type TEXT");
@@ -938,12 +940,27 @@ const Store = {
         item_id: r.item_id, amount: Math.round(r.amount), lines: r.lines ? JSON.stringify(r.lines) : null,
         source: r.source || "manual", image_path: r.image_path || null, account_id: r.account_id || null,
         card_id: r.card_id || null,
+        // Kept when an edit doesn't say (the owner editing a private purchase)
+        private_person: r.private_person !== undefined ? r.private_person || null : old.find((o) => o.id === r.id)?.private_person || null,
         updated_at: this.stamp(), deleted: 0,
       };
       this.db.run(`INSERT OR REPLACE INTO purchases(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
         cols.map((c) => row[c]));
     }
     this.changed();
+  },
+
+  // A bank account's purchases made private to `person` (or shown to all
+  // with null): those already fetched follow the choice. One undo step.
+  setBankPurchasesPrivate(accountId, person, label) {
+    const rows = queryAll(this.db, "SELECT id FROM purchases WHERE account_id = ? AND source = 'bank' AND deleted = 0 AND COALESCE(private_person, '') != ?",
+      [accountId, person || ""]);
+    if (!rows.length) return 0;
+    this.remember(label, rows.map((r) => ["purchases", r.id]));
+    this.db.run("UPDATE purchases SET private_person = ?, updated_at = ? WHERE account_id = ? AND source = 'bank' AND deleted = 0 AND COALESCE(private_person, '') != ?",
+      [person || null, this.stamp(), accountId, person || ""]);
+    this.changed();
+    return rows.length;
   },
 
   deleteReceipt(receiptId, label) {

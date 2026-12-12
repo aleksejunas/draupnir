@@ -52,7 +52,7 @@ function oweEntries() {
     bought.add(`${p.item_id}:${p.ym}`);
     // A bill's entered amount is what was paid; purchases on it don't add to it
     if (itemMode(item) === "bill" && entered.has(`${p.item_id}:${p.ym}`)) continue;
-    add(p.date, p.store || item.name, p.amount, purchaseAccount(p, item), item);
+    add(p.date, isHiddenPurchase(p) ? `Privat – ${personName(p.private_person)}` : p.store || item.name, p.amount, purchaseAccount(p, item), item);
   }
   for (const [key, amount] of entered) {
     const [itemId, ym] = key.split(":");

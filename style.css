@@ -1037,3 +1037,9 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .bank-link-row select { flex: 0 0 44%; min-width: 0; }
 .bank-link-row .row-text { display: flex; flex-direction: column; gap: 2px; }
 .bank-provider + .bank-provider, .bank-setup + .bank-provider { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* Oppsett → Kontoer: what the others see from the bank */
+.bank-share-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.bank-share-row .bank-share { width: auto; flex: none; padding: 3px 6px; font-size: 13px; }
+.bank-share-row .bank-share-hint { flex-basis: 100%; }
+.purchase-row.is-private .name { color: var(--text-dim); font-style: italic; }
