@@ -3266,6 +3266,7 @@ async function main() {
   safely("bank import", initBankImport);
   safely("purchases", initPurchases);
   safely("receipts", initReceipts);
+  safely("invoices", initInvoices);
   safely("theme", initTheme);
   safely("settings fold", initSettingsFold);
   safely("overview fold", initOverviewFold);

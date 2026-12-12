@@ -284,6 +284,7 @@ label { font-size: 12px; color: var(--text-dim); }
 
 .items-head { display: flex; align-items: center; gap: 8px; }
 .items-head .spacer { flex: 1; }
+.items-head button { white-space: nowrap; }
 .items-head .view-title { margin: 0; font-size: 22px; }
 .settings-title { margin: 4px 0 14px; font-size: 22px; }
 @media (min-width: 860px) {
@@ -1043,3 +1044,12 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .bank-share-row .bank-share { width: auto; flex: none; padding: 3px 6px; font-size: 13px; }
 .bank-share-row .bank-share-hint { flex-basis: 100%; }
 .purchase-row.is-private .name { color: var(--text-dim); font-style: italic; }
+
+/* Bill from an invoice */
+.invoice-dialog { width: min(460px, calc(100vw - 20px)); }
+.invoice-summary { display: grid; gap: 6px; margin-bottom: 14px; }
+.invoice-row { display: flex; align-items: center; gap: 10px; }
+.invoice-row > .muted { min-width: 96px; }
+.invoice-value { flex: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.invoice-row .btn-ghost { padding: 4px 10px; font-size: 0.85em; }
+.invoice-error { color: var(--bad); }
