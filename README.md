@@ -100,7 +100,7 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - **Kontoer:** bankens kontoer kobles til appens etter kontonummer, eller blir nye kontoer (type ut fra navnet). Hvilken enhet som henter hvilken konto, synkes, så en felleskonto hentes bare én gang.
   - **Transaksjoner:** hentes sammen med saldoen. En lært regel (samme butikk valgt før) fører dem av seg selv, med *Angre*. Ukjente venter i *Snart* («… til godkjenning») og åpner importdialogen. Hva som ble av hver transaksjon, huskes i `bankseen:<konto>` (synket, 120 dager), så ingenting telles to ganger. Reserverte kjøp tas når de er bokført, og egne overføringer, mikrosparing og kvitteringer du allerede har, hoppes over.
   - **Begrensninger:** transaksjonene for alle SpareBank 1-kontoene hentes i ett kall. Svarer en bank 429 («for mange forespørsler»), lar appen den være til `Retry-After` (ellers 15 min), også ved *Hent nå*, og feiler alt, prøver den ikke igjen av seg selv før det har gått et kvarter. Får serveren 421 fra banken, prøver den på nytt opptil tre ganger.
-  - **Revolut** går gjennom Enable Banking (Revolut har ikke API for privatpersoner): *Koble til Revolut* → innlogging i Revolut → kontovalg. Økten varer opptil 180 dager, og *Snart* varsler en uke før. Valutakontoer regnes om med dagens kurs (`fx.js`). Krever en Enable Banking-app (produksjon, «restricted» ved å koble egne kontoer) med `EB_PRIVATE_KEY` og `EB_APP_ID` som Worker-secrets, og `…/bank/eb/callback` som redirect URL.
+  - **Revolut** går gjennom Enable Banking (Revolut har ikke API for privatpersoner): *Koble til Revolut* → innlogging i Revolut → kontovalg. Økten varer opptil 180 dager, og *Snart* varsler en uke før. Valutakontoer regnes om med dagens kurs (`js/fx.js`). Krever en Enable Banking-app (produksjon, «restricted» ved å koble egne kontoer) med `EB_PRIVATE_KEY` og `EB_APP_ID` som Worker-secrets, og `…/bank/eb/callback` som redirect URL.
   - **Sikkerhet:** client secret og tokens lagres kryptert i IndexedDB på enheten (AES-GCM med en nøkkel som ikke kan leses ut) og synkes aldri. Serveren sender kallene videre og lagrer ingenting.
 - **Import fra banken:** last ned kontoutskriften som CSV fra nettbanken (laget for SpareBank 1, men kolonnene finnes ut fra overskriftene, så lignende filer virker også) og velg den under *Oppsett → Importer fra banken*. Du kan velge filene for alle kontoene på én gang: de vises én etter én («Fil 2 av 5 · BUFFER»), og hver kan importeres eller hoppes over. «Avbryt resten» stopper, og det som er importert blir liggende. Til slutt kommer én melding, og «Angre» der tar bort alle filene. Saldoen etter siste transaksjon kan skrives inn for alle kontotyper, også regnings- og sparekontoer. Appen foreslår post for hver transaksjon, ut fra det du har valgt før eller ut fra navnet på posten. Du ser gjennom og retter før noe lagres. Summen per post og måned blir det faktiske beløpet. Filen leses bare på enheten, og selve transaksjonene lagres ikke, bare hvilken tekst som hører til hvilken post. Kortbetalinger du allerede har ført som kjøp (samme beløp innen tre dager), markeres «allerede ført» og hoppes over. Fører du kvitteringen etter importen, erstatter den kjøpet fra banken (samme sum, bankdato fra tre dager før til fire dager etter kvitteringen), så det ikke telles to ganger. På poster som føres kjøp for kjøp, blir transaksjonen et nytt kjøp i stedet for å erstatte summen. Har filen kolonnene «Fra konto» og «Til konto» (SpareBank 1), finner appen ut hvilken konto utskriften er fra ved hjelp av kontonummeret. Er nummeret ikke lagt inn, velger du kontoen øverst i dialogen, og nummeret lagres på den. Neste gang kjennes den igjen av seg selv. Kjøp fra utskriften føres på den kontoen, og overføringer mellom egne kontoer hoppes over. Trekkes en regning fra en annen konto enn den står på i appen, foreslår dialogen å flytte posten (avkrysset, kan endres). Alt er ett angresteg. Kommer det en inntekt fra samme avsender hver måned, på omtrent samme dag og med omtrent samme beløp (minst to måneder i filen), foreslår dialogen den som inntektspost, for eksempel «Lønn ACME AS, rundt den 20., 32 100 kr». Med **Legg til** vet appen når neste utbetaling kommer, og månedens innbetalinger føres på posten. På samme måte foreslås **faste trekk** som ingen post har: et trekk som kommer én gang i måneden fra samme avsender (for eksempel «NETFLIX.COM, fast, rundt den 5., 199 kr» eller «FJORDKRAFT AS, varierer, ca. 1 480 kr»). Med **Legg til** blir det en regning med kategori ut fra navnet (Abonnement, Forsikring, Bolig, Kommunikasjon eller Faste utgifter), og trekkene i filen føres på den. Butikker du handler i flere ganger i måneden, blir aldri foreslått. Forslagene kan angres rett i dialogen. Trekkes en fast post med en annen pris enn budsjettet (for eksempel Netflix 149 kr i stedet for 129 kr), foreslår dialogen en **prisendring** fra den første måneden med ny pris. Den er avkrysset og lagres med importen, så budsjettet stemmer framover. Når kontoen er kjent, viser dialogen også regninger på kontoen som skulle vært trukket i perioden filen dekker, men som ikke finnes i den («Strøm, 15. nov., 1 000 kr»). Det kan være en glemt eFaktura, en avtale som har stoppet, eller en regning som trekkes fra en annen konto. De to siste dagene i filen telles ikke med, siden banken kan ligge litt etter. Transaksjoner appen ikke kjenner igjen, kan Claude se på (**✨ La Claude foreslå poster**, krever API-nøkkelen). Bare dato, tekst og beløp sendes, ikke kontonumre. Claude velger post ut fra hva det er («CIRCLE K» blir drivstoff, «REMA» blir mat), eller foreslår en ny post som du lager med **Opprett**. Forslagene merkes ✨, og valgene læres som vanlige regler, så neste import trenger ikke Claude for de samme butikkene.
 - **Sikkerhetskopi:** se under.
@@ -173,27 +173,27 @@ Navigeringen følger det du ser på skjermen. På PC er Oversikt, Måned og Post
 
 | Fil | Innhold |
 |---|---|
-| `db.js` | skjema, lokal lagring og fletting |
-| `sync.js` | synk og felles grensesnitt for lagring (Dropbox er én av dem) |
-| `household.js` | husstand: kryptert synk mot egen server |
+| `js/db.js` | skjema, lokal lagring og fletting |
+| `js/sync.js` | synk og felles grensesnitt for lagring (Dropbox er én av dem) |
+| `js/household.js` | husstand: kryptert synk mot egen server |
 | `server/worker.js` | synkserveren for husstand (Cloudflare Worker + R2) |
-| `app.js` | visninger |
-| `vim.js` | tastatur |
-| `export.js` | CSV og databasefil |
-| `owe.js` | hvem skylder hvem: hvem som betalte felles utgifter, og oppgjør |
-| `notify.js` | varsler om regninger (Periodic Background Sync, uten server) |
-| `bank.js` | bankkobling: innlogging i SpareBank 1, kobling av kontoer og henting av saldo |
-| `fx.js` | valuta: kurser fra Norges Bank og omregning til kroner |
-| `trends.js` | trend per kategori på Oversikt |
-| `search.js` | søk i kjøp, varer fra kvitteringer og poster |
-| `manual.js` | brukermanualen under *Oppsett → Hjelp* |
-| `applock.js` | applås: PIN-kode og fingeravtrykk (WebAuthn) |
-| `backup.js` | sikkerhetskopier og gjenoppretting |
-| `bankimport.js` | import av kontoutskrift (CSV) |
-| `purchases.js` | kjøp: arket for å føre dem, listen i *Måned* og forbrukskortet |
-| `receipt.js` | leser kvitteringer med Claude Haiku 5.5 |
-| `receiptqueue.js` | bilder som venter på enheten: delte kvitteringer og opplastinger til Dropbox (IndexedDB, også brukt av `sw.js`) |
-| `spar.js` | Spar-fanen: spareforslag, mikrosparing, poeng, rekker, merker, premier, månedsavslutning, Finn penger og bryterne for funksjonene |
+| `js/app.js` | visninger |
+| `js/vim.js` | tastatur |
+| `js/export.js` | CSV og databasefil |
+| `js/owe.js` | hvem skylder hvem: hvem som betalte felles utgifter, og oppgjør |
+| `js/notify.js` | varsler om regninger (Periodic Background Sync, uten server) |
+| `js/bank.js` | bankkobling: innlogging i SpareBank 1, kobling av kontoer og henting av saldo |
+| `js/fx.js` | valuta: kurser fra Norges Bank og omregning til kroner |
+| `js/trends.js` | trend per kategori på Oversikt |
+| `js/search.js` | søk i kjøp, varer fra kvitteringer og poster |
+| `js/manual.js` | brukermanualen under *Oppsett → Hjelp* |
+| `js/applock.js` | applås: PIN-kode og fingeravtrykk (WebAuthn) |
+| `js/backup.js` | sikkerhetskopier og gjenoppretting |
+| `js/bankimport.js` | import av kontoutskrift (CSV) |
+| `js/purchases.js` | kjøp: arket for å føre dem, listen i *Måned* og forbrukskortet |
+| `js/receipt.js` | leser kvitteringer med Claude Haiku 5.5 |
+| `js/receiptqueue.js` | bilder som venter på enheten: delte kvitteringer og opplastinger til Dropbox (IndexedDB, også brukt av `sw.js`) |
+| `js/spar.js` | Spar-fanen: spareforslag, mikrosparing, poeng, rekker, merker, premier, månedsavslutning, Finn penger og bryterne for funksjonene |
 | `vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), QR-koden i invitasjonen |
 | `vendor/anthropic-sdk.mjs` | `@anthropic-ai/sdk` 1.8.0 samlet til én ES-modul med esbuild |
 | `sw.js` | offline |
@@ -235,7 +235,7 @@ npx wrangler r2 bucket create draupnir
 npx wrangler deploy
 ```
 
-Lim deretter Worker-adressen inn i `SYNC_URL` i `household.js`.
+Lim deretter Worker-adressen inn i `SYNC_URL` i `js/household.js`.
 
 **Bankkobling** (`/bank/*` i samme Worker, bare for medlemmer av en husstand) lagrer ingenting: SpareBank 1-hemmeligheter og banktokens ligger på enheten og sendes bare videre. For Revolut via Enable Banking trengs appens private nøkkel og id som secrets:
 
@@ -252,5 +252,5 @@ Før en offentlig lansering bør oppretting av husstander beskyttes mot spam, fo
 
 1. Gå til <https://www.dropbox.com/developers/apps> og velg **Create app → Scoped access → App folder**, med navnet `draupnir`.
 2. Under *Permissions* krysser du av for `files.metadata.read`, `files.content.read` og `files.content.write`. Den første trengs for å liste opp sikkerhetskopiene.
-3. Lim inn **App key** i `DROPBOX_APP_KEY` i `sync.js`.
+3. Lim inn **App key** i `DROPBOX_APP_KEY` i `js/sync.js`.
 4. I appen går du til *Oppsett → Koble til Dropbox* på hver enhet. Alle enhetene bruker den samme Dropbox-kontoen.

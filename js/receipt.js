@@ -16,7 +16,7 @@ function setReceiptApiKey(key) {
 // The SDK is a single vendored ES module, loaded the first time it is needed
 let sdkPromise = null;
 function loadSdk() {
-  sdkPromise ||= import("./vendor/anthropic-sdk.mjs").then((m) => m.default)
+  sdkPromise ||= import("../vendor/anthropic-sdk.mjs").then((m) => m.default)
     .catch((e) => { sdkPromise = null; throw e; });
   return sdkPromise;
 }
