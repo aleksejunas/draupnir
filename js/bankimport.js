@@ -260,7 +260,7 @@ function applyBankImport(choices, opts = {}) {
       // Same id on a second import of the same file, so nothing is counted twice
       const id = `bank:${tx.date}:${tx.amount}:${bankPattern(tx.text)}`;
       Store.saveReceipt(id, [{ id, date: tx.date, store: tx.text.slice(0, 60), item_id: item.id,
-        amount: -tx.amount, source: "bank", account_id: opts.accountId || null }], "Kjøp fra banken");
+        amount: -tx.amount, source: "bank", account_id: opts.accountId || null, private_person: opts.privatePerson || null }], "Kjøp fra banken");
     }
     if (account && Number.isFinite(opts.balance)) {
       const date = choices.map((c) => c.tx.date).sort().at(-1);
@@ -275,10 +275,14 @@ function applyBankImport(choices, opts = {}) {
       const pattern = bankPattern(tx.text);
       if (itemId && pattern) Store.setImportRule(pattern, itemId);
     }
-    // For the import reminder and the month close
+    // For the import reminder and the month close. csvUpto: how far a file
+    // reached, where the bank feed starts on accounts linked later (bank.js);
+    // the feed itself doesn't move it, or a later account would miss the month
     const upto = choices.map((c) => c.tx.date).sort().at(-1);
     const prev = Store.setting("last_import");
-    if (upto) Store.setSetting("last_import", { date: isoToday(), upto: prev?.upto > upto ? prev.upto : upto });
+    const max = (a, b) => (a && a > b ? a : b);
+    if (upto) Store.setSetting("last_import", { date: isoToday(), upto: max(prev?.upto, upto),
+      csvUpto: opts.feed ? prev?.csvUpto || null : max(prev?.csvUpto, upto) });
   });
   return sums.size + asPurchases.length;
 }

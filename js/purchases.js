@@ -204,7 +204,7 @@ function renderPurchaseDialog() {
   accSel.value = purchase.payWith;
   document.getElementById("pAccountField").hidden = accounts.length < 2 && !cards.length;
   fillOptions("storeList", [...new Set(Store.purchases({ after: addDays(isoDate(new Date()), -365) })
-    .map((p) => p.store).filter(Boolean))].slice(0, 40));
+    .filter((p) => !isHiddenPurchase(p)).map((p) => p.store).filter(Boolean))].slice(0, 40));
 
   const box = document.getElementById("pParts");
   if (!items.length) {
@@ -406,13 +406,15 @@ function savePurchase() {
   let points = 0;
   // Already in from the bank: replaced, so it isn't counted twice
   const fromBank = !purchase.editing && purchase.source !== "bank" ? matchingBankPurchase(total, purchase.date) : null;
+  // A receipt replacing a private purchase from the bank stays private
+  const privatePerson = fromBank ? Store.receipt(fromBank.id)[0]?.private_person || null : undefined;
   Store.batch(label, () => {
     if (fromBank) Store.deleteReceipt(fromBank.id, label);
     if (spend.length) {
       Store.saveReceipt(purchase.receiptId, spend.map((p) => ({
         id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
         lines: p.lines?.length ? p.lines : null, source: purchase.source, image_path: purchase.image_path,
-        account_id: accountId, card_id: cardId,
+        account_id: accountId, card_id: cardId, private_person: privatePerson,
       })), label);
     } else if (purchase.editing) {
       Store.deleteReceipt(purchase.receiptId, label);
@@ -504,7 +506,14 @@ const purchasesOpen = new Set(); // item ids whose purchase list is unfolded in 
 function purchaseRowExtras(it, acts) {
   const info = acts.purchases?.get(it.id);
   if (!info) return null;
-  const list = Store.purchases({ ym: viewYm, itemId: it.id });
+  const all = Store.purchases({ ym: viewYm, itemId: it.id });
+  const list = all.filter((p) => !isHiddenPurchase(p));
+  // Someone else's private bank purchases: one line per person, the sum only
+  const hidden = [...groupBy(all.filter(isHiddenPurchase), (p) => p.private_person)].map(([person, ps]) =>
+    el("div", { class: "purchase-row is-private" },
+      el("span", { class: "due-day", text: "" }),
+      el("span", { class: "name", text: `Privat – ${personName(person)} (${ps.length} kjøp)` }),
+      el("span", { class: "amt", text: kr(ps.reduce((s, p) => s + p.amount, 0)) })));
   const open = purchasesOpen.has(it.id);
   return el("details", { class: "month-purchases", open: open || null,
     ontoggle: (e) => { if (e.target.open) purchasesOpen.add(it.id); else purchasesOpen.delete(it.id); } },
@@ -515,6 +524,7 @@ function purchaseRowExtras(it, acts) {
   el("span", { class: "name", text: p.store || (p.source === "bank" ? "Fra banken" : "Kjøp") }),
   p.image_path ? el("span", { class: "receipt-flag", title: "Kvittering lagret", text: "kvittering" }) : null,
   el("span", { class: "amt", text: kr(p.amount) }))),
+  ...hidden,
   el("button", { type: "button", class: "btn-ghost small-btn", text: "+ Nytt kjøp",
     onclick: () => openPurchaseDialog(null, { itemId: it.id }) }));
 }
@@ -602,7 +612,8 @@ function purchasesSince(accountId, date, at) {
 function matchingBankPurchase(total, date) {
   const receipts = new Map();
   for (const p of Store.purchases({ after: addDays(date, -4) })) {
-    if (p.source !== "bank" || p.date > addDays(date, 4)) continue;
+    // Someone else's private purchase is never taken by this person's receipt
+    if (p.source !== "bank" || p.date > addDays(date, 4) || isHiddenPurchase(p)) continue;
     const r = receipts.get(p.receipt_id) || { id: p.receipt_id, sum: 0, date: p.date, store: p.store };
     r.sum += p.amount;
     receipts.set(p.receipt_id, r);

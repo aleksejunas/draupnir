@@ -25,7 +25,7 @@ function searchAll(query) {
   const purchases = [];
   for (const p of Store.purchases()) {
     const item = items.get(p.item_id);
-    if (!visible(item)) continue;
+    if (!visible(item) || isHiddenPurchase(p)) continue;
     let lines = [];
     try { lines = p.lines ? JSON.parse(p.lines) : []; } catch {}
     if (!Array.isArray(lines)) lines = [];

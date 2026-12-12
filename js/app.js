@@ -177,6 +177,12 @@ function isHiddenPrivate(it) {
   return !!it.private && !!it.person_id && it.person_id !== me;
 }
 
+// Purchases from a bank account shared as «private» (bank.js): others see
+// them only summed, per item and month
+function isHiddenPurchase(p) {
+  return !!p.private_person && p.private_person !== me;
+}
+
 function budgetItems() {
   const items = Store.items();
   const visible = items.filter((it) => !isHiddenPrivate(it));
@@ -1099,7 +1105,8 @@ function renderAccountSettings() {
           text: a.hidden ? "Vis" : "Skjul",
           onclick: () => {
             if (a.hidden) { Store.saveAccount({ ...a, hidden: 0 }); render(); } else hideAccounts([a]);
-          } })))));
+          } })),
+      bankShareControl(a))));
   // A heading before the first account of each type
   document.querySelectorAll("#accountList .account-row").forEach((row, i) => {
     const type = accounts[i].type;

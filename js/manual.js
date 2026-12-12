@@ -136,6 +136,7 @@ const MANUAL = [
         <li>Bankene begrenser hvor ofte de kan spørres. Sier banken «for mange hentinger», venter appen til tiden banken oppgir (ellers et kvarter), også om du trykker <b>Hent nå</b>. Feltet viser når du kan prøve igjen. Revolut tillater bare noen få hentinger i døgnet når du ikke selv er innlogget.</li>
         <li>Innloggingen og nøklene ligger kryptert bare på denne enheten. Serveren sender bare kallene videre og lagrer ingenting.</li>
         <li>Hver konto hentes av én enhet. En felleskonto som allerede hentes av en annen, står merket.</li>
+        <li><b>Hva de andre ser</b> velger du per konto i <i>Oppsett → Kontoer</i>: <b>Alt</b>, <b>Private kjøp</b> (de andre ser bare summen per post og måned, som «Privat – Ola (3 kjøp)») eller <b>Bare saldo</b> (ingen transaksjoner hentes). Egne kontoer er private og felleskontoer «Alt» til du velger noe annet, og kjøp som alt er hentet, følger valget. Budsjettet og summene stemmer for alle uansett. Bare den som eier kontoen, kan endre valget, og transaksjoner til godkjenning fra en privat konto vises bare for eieren. Som private poster er dette diskresjon, ikke kryptering.</li>
         <li>Går innloggingen ut, står det «Logg inn på nytt».</li>
         <li><b>Revolut</b>: trykk <b>Koble til Revolut</b> og logg inn i Revolut-appen. Det går gjennom Enable Banking og varer i opptil 180 dager. En uke før det går ut, sier <i>Snart</i> fra. Kontoer i euro regnes om til kroner med dagens kurs.</li>
         <li><b>Koble fra</b> sletter innloggingen på enheten. Saldoene blir liggende.</li>
