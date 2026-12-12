@@ -247,7 +247,7 @@ npx wrangler secret put EB_APP_ID
 npx wrangler secret put BANK_HOUSEHOLDS  # husstands-id-ene som får bruke bankene, kommaseparert
 ``` Står den tom, vises ikke husstand i appen.
 
-For å kjøre den lokalt: `npm run dev` i `server/` (den slipper til `localhost:8765` og `:8766`, som den publiserte serveren ikke godtar), og sett `localStorage["draupnir-sync-url"] = "http://localhost:8787"` i appen.
+Appen på `localhost:8765` og `:8766` kan synke med den publiserte serveren (`ORIGINS`), men bankinnlogginger sendes bare tilbake til den publiserte appen (`RETURN_ORIGINS`). For å kjøre serveren lokalt: `npm run dev` i `server/` (den godtar også localhost som tilbakeadresse), og sett `localStorage["draupnir-sync-url"] = "http://localhost:8787"` i appen.
 
 Før en offentlig lansering bør oppretting av husstander beskyttes mot spam, for eksempel med Cloudflare Turnstile.
 

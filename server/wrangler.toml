@@ -3,8 +3,12 @@ main = "worker.js"
 compatibility_date = "2026-11-01"
 
 [vars]
-# Only the published app; local testing adds localhost with --var (npm run dev)
-ORIGINS = "https://aleksejunas.github.io"
+# Pages that may call the server (CORS). Every call needs the household's
+# key anyway, so the local app may sync with the real household too.
+ORIGINS = "https://aleksejunas.github.io,http://localhost:8765,http://localhost:8766"
+# Where a bank login may send the browser back with its code: only the
+# published app (npm run dev adds localhost for testing)
+RETURN_ORIGINS = "https://aleksejunas.github.io"
 
 [[r2_buckets]]
 binding = "BUCKET"

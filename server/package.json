@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port 8787 --var ORIGINS:http://localhost:8765,http://localhost:8766",
+    "dev": "wrangler dev --port 8787 --var RETURN_ORIGINS:https://aleksejunas.github.io,http://localhost:8765,http://localhost:8766",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

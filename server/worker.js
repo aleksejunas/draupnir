@@ -103,7 +103,7 @@ function backToApp(url, env, key) {
   const state = url.searchParams.get("state") || "";
   let ret;
   try { ret = new URL(atob(state.split(".")[1] || "").replace(/#.*/, "")); } catch { return [400, "bad state"]; }
-  const allowed = (env.ORIGINS || "").split(",").map((s) => s.trim());
+  const allowed = (env.RETURN_ORIGINS || env.ORIGINS || "").split(",").map((s) => s.trim());
   if (!allowed.includes(ret.origin)) return [400, "bad return"];
   const params = new URLSearchParams({ state });
   for (const k of ["code", "error", "error_description"]) if (url.searchParams.get(k)) params.set(k === "code" ? key : k, url.searchParams.get(k));
