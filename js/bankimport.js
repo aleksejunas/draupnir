@@ -277,12 +277,14 @@ function applyBankImport(choices, opts = {}) {
     }
     // For the import reminder and the month close. csvUpto: how far a file
     // reached, where the bank feed starts on accounts linked later (bank.js);
-    // the feed itself doesn't move it, or a later account would miss the month
+    // the feed itself doesn't move it, or a later account would miss the month.
+    // csvDate: when a file was last imported, for the reminder
     const upto = choices.map((c) => c.tx.date).sort().at(-1);
     const prev = Store.setting("last_import");
     const max = (a, b) => (a && a > b ? a : b);
     if (upto) Store.setSetting("last_import", { date: isoToday(), upto: max(prev?.upto, upto),
-      csvUpto: opts.feed ? prev?.csvUpto || null : max(prev?.csvUpto, upto) });
+      csvUpto: opts.feed ? prev?.csvUpto || null : max(prev?.csvUpto, upto),
+      csvDate: opts.feed ? prev?.csvDate || null : isoToday() });
   });
   return sums.size + asPurchases.length;
 }

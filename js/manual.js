@@ -154,6 +154,7 @@ const MANUAL = [
         <li>Regninger som skulle vært trukket, men mangler i filen, vises (glemt eFaktura?).</li>
         <li><b>✨ La Claude foreslå poster</b> for det appen ikke kjenner igjen. Bare dato, tekst og beløp sendes.</li>
         <li>Saldoen etter siste transaksjon kan fylles inn.</li>
+        <li><i>Snart</i> minner deg på å importere når det er over ti dager siden sist, eller lønna er kommet. Hentes alle brukskontoene du ser fra banken, kommer ikke påminnelsen.</li>
       </ul>
       <p>Filen leses bare på enheten, og selve transaksjonene lagres ikke. Hele importen kan angres.</p>`,
   },

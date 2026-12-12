@@ -1823,19 +1823,23 @@ function reminders() {
   return out;
 }
 
-// Once the bank import is in use: a nudge when the last one is more than
+// Once the bank import is in use: a nudge when the last file is more than
 // ten days old, or the pay has come since. The button opens the file picker.
+// Silent when the bank feed fetches every spending account this device shows.
 const IMPORT_REMIND_DAYS = 10;
 function importReminder(today) {
   if (typeof featureOn === "function" && !featureOn("importremind")) return null;
   const last = Store.setting("last_import");
   if (!last) return null;
-  const age = daysBetween(last.date, today);
+  const accounts = spendingAccounts().filter(accountVisible);
+  if (typeof bankFeed === "function" && accounts.every((a) => !a.implicit && bankFeed(a.id))) return null;
+  const date = last.csvDate || last.date;
+  const age = daysBetween(date, today);
   const pay = currentPayday();
-  const paid = pay && pay.date > last.date;
+  const paid = pay && pay.date > date;
   if (age <= IMPORT_REMIND_DAYS && !paid) return null;
   return { text: paid ? `${pay.it.name} er kommet – importer fra banken` : `Importer fra banken – ${age} dager siden sist`,
-    meta: `Sist importert ${shortDate(last.date)}, med trekk til ${shortDate(last.upto)}` };
+    meta: `Sist importert ${shortDate(date)}, med trekk til ${shortDate(last.csvUpto || last.upto)}` };
 }
 
 function renderSoon() {
