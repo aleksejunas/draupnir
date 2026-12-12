@@ -116,6 +116,85 @@ function invoiceSums(existing, rows) {
   return sums;
 }
 
+// ---- Many documents at once: what to pay (plain logic) ----
+// When things have piled up: invoices and reminders read together are matched
+// to the same invoices, and each open invoice is paid once, by the newest
+// reminder that has it, else its own giro. An invoice that is missing from the
+// creditor's newest reminder, though due before it, was most likely paid.
+
+const docDate = (d) => (isIsoDate(d.data.issue_date) ? d.data.issue_date : "");
+
+// docs: [{ name, data }]; existing: stored invoices; allocations: stored payments
+// -> { payments: [{ doc, amount, lines, note }], skipped: [{ doc, reason }],
+//      likelyPaid: [line], paid: [line], unclear: [line], total }
+function paymentList(docs, existing, allocations, today) {
+  const rows = new Map(existing.map((r) => [r.id, r]));
+  const seen = new Set();
+  const read = [];
+  const skipped = [];
+  // Oldest first, so a reminder finds the giros it is about
+  const ordered = [...docs].sort((a, b) => docDate(a).localeCompare(docDate(b)) || (a.data.doc_type === "reminder") - (b.data.doc_type === "reminder"));
+  for (const doc of ordered) {
+    const plan = planInvoiceImport(doc.data, [...rows.values()], (fp) => seen.has(fp), today);
+    if (plan.status === "duplicate") { skipped.push({ doc, reason: "Samme dokument to ganger" }); continue; }
+    seen.add(plan.fingerprint);
+    for (const r of invoiceRows(plan, "")) rows.set(r.id, { ...rows.get(r.id), ...r });
+    read.push({ ...doc, plan, ids: plan.lines.map((l) => l.id), reminder: doc.data.doc_type === "reminder" });
+  }
+  const line = (id) => rows.get(id);
+  const open = invoiceOpen([...rows.values()], allocations);
+  const paid = new Set([...rows.keys()].filter((id) => open.get(id) <= 0 && existing.some((r) => r.id === id)));
+  // The newest reminder per creditor: an invoice due before it, but not in it, is likely paid
+  const newest = new Map();
+  for (const d of read.filter((x) => x.reminder)) {
+    const n = newest.get(d.plan.creditor);
+    if (!n || docDate(d) > docDate(n) || (docDate(d) === docDate(n) && d.ids.length > n.ids.length)) newest.set(d.plan.creditor, d);
+  }
+  const likelyPaid = new Map(); // id -> the reminder it is missing from
+  for (const d of read) {
+    const r = newest.get(d.plan.creditor);
+    if (!r || !docDate(r)) continue;
+    for (const id of d.ids) {
+      const due = line(id).due;
+      if (!r.ids.includes(id) && !paid.has(id) && due && due < docDate(r)) likelyPaid.set(id, r);
+    }
+  }
+  const isOpen = (id) => !paid.has(id) && !likelyPaid.has(id);
+  // Newest reminders first, then the rest, newest first
+  const candidates = [...read].sort((a, b) => b.reminder - a.reminder || docDate(b).localeCompare(docDate(a)) || b.ids.length - a.ids.length);
+  const coveredBy = new Map();
+  const payments = [];
+  for (const d of candidates) {
+    const mine = d.ids.filter(isOpen);
+    if (!mine.length) {
+      skipped.push({ doc: d, reason: d.ids.every((id) => paid.has(id)) ? "Er betalt" : "Er trolig betalt" });
+      continue;
+    }
+    const by = mine.map((id) => coveredBy.get(id)).find(Boolean);
+    if (by) {
+      skipped.push({ doc: d, reason: by.reminder ? `Er med i purringen ${by.name}` : `Dekkes av giroen ${by.name}` });
+      continue;
+    }
+    for (const id of mine) coveredBy.set(id, d);
+    // A reminder with an invoice that is paid since: pay what is left of it
+    const notOpen = d.ids.filter((id) => !isOpen(id));
+    const amount = d.plan.total - notOpen.reduce((s, id) => s + line(id).amount, 0) - mine.reduce((s, id) => s + line(id).amount - open.get(id), 0);
+    payments.push({ doc: d, amount, lines: mine.map(line),
+      note: notOpen.length ? `Purringen tar også med ${notOpen.map((id) => (line(id).invoice_no ? `faktura ${line(id).invoice_no}` : `fakturaen for ${line(id).ym}`)).join(", ")}, som er betalt: betal ${amount} kr, ikke hele beløpet.` : "" });
+  }
+  // Due first: a reminder without a date of its own («Snarest») before all
+  const dueOf = (p) => (p.doc.reminder && !isIsoDate(p.doc.data.due) ? "" : p.doc.data.due || p.lines.map((l) => l.due).filter(Boolean).sort()[0] || "9999");
+  payments.sort((a, b) => dueOf(a).localeCompare(dueOf(b)));
+  const unclear = [...rows.values()].filter((r) => read.some((d) => d.ids.includes(r.id)) && isOpen(r.id) && !coveredBy.has(r.id));
+  return {
+    payments, skipped, unclear,
+    likelyPaid: [...likelyPaid].map(([id, r]) => ({ ...line(id), missingFrom: r })),
+    paid: [...paid].filter((id) => read.some((d) => d.ids.includes(id))).map(line),
+    total: payments.reduce((s, p) => s + p.amount, 0),
+    dueOf,
+  };
+}
+
 // ---- Payments (plain logic) ----
 // A bank payment is linked to invoices only when it pays them exactly:
 //   a. a KID in it is one of theirs, or
@@ -197,11 +276,12 @@ function invoiceSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_invoice", "doc_type", "sender", "amount", "currency", "due", "account_number", "kid", "line_items", "item", "name", "category", "confidence"],
+    required: ["is_invoice", "doc_type", "sender", "issue_date", "amount", "currency", "due", "account_number", "kid", "line_items", "item", "name", "category", "confidence"],
     properties: {
       is_invoice: { type: "boolean" },
       doc_type: { type: "string", enum: ["invoice", "reminder"] },
       sender: { type: "string" },
+      issue_date: { type: "string" },
       amount: { type: "number" },
       currency: { type: "string", enum: ["NOK", "USD", "EUR", "GBP", "SEK", "DKK"] },
       due: { type: "string" },
@@ -238,6 +318,7 @@ function invoicePrompt(items, keyOf) {
     "- is_invoice: false hvis dokumentet ikke er en faktura, en giro, en purring eller en betalingsoppfordring, ellers true.",
     "- doc_type: reminder for en purring eller betalingspåminnelse som gjelder én eller flere tidligere fakturaer, ellers invoice.",
     "- sender: hvem dokumentet er fra, kort (f.eks. «Fjordkraft», «Gjensidige», «Telenor»).",
+    "- issue_date: datoen dokumentet er laget (fakturadato, purredato) som ÅÅÅÅ-MM-DD, eller tom streng hvis den ikke står.",
     "- amount: totalbeløpet som skal betales, i valutaen på dokumentet.",
     "- currency: NOK for norske kroner (også når det står kr eller ingenting), ellers USD, EUR, GBP, SEK eller DKK.",
     "- due: forfallsdatoen for hele dokumentet som ÅÅÅÅ-MM-DD. Har en purring ingen egen forfallsdato,",
@@ -520,6 +601,7 @@ async function startInvoice(file) {
   const body = document.getElementById("invoiceBody");
   const setBody = (...nodes) => { if (run === invoiceRun) body.replaceChildren(...nodes); };
   document.getElementById("invoiceSaveBtn").hidden = true;
+  invoiceDialog().querySelector("h2").textContent = "Regning fra faktura";
   if (invoicePreviewUrl) URL.revokeObjectURL(invoicePreviewUrl);
   invoicePreviewUrl = URL.createObjectURL(file);
   invoiceDialog().showModal();
@@ -671,13 +753,13 @@ function renderInvoice(data, preview = {}) {
   }
   select.addEventListener("change", update);
 
-  body.replaceChildren(
+  body.replaceChildren(...[
     el("div", { class: "invoice-head" }, thumb, summary),
     el("div", { class: "invoice-lines" }, ...lineRows),
     warn,
     fresh ? el("div", { class: `field${unsure("item") ? " is-unsure" : ""}` }, el("label", { for: "invoiceItem", text: "Før på" }), select,
       unsure("item") ? el("span", { class: "invoice-unsure", text: "Claude var usikker på posten" }) : null) : null,
-    effect);
+    effect].filter(Boolean));
   update();
   save.hidden = false;
   save.onclick = () => storeInvoice(plan, data, select.value, edits);
@@ -709,13 +791,151 @@ function storeInvoice(plan, data, itemId, edits) {
   if (created) openItemDialog(Store.item(created));
 }
 
+// ---- Many at once: the payment list ----
+
+const INVOICE_PARALLEL = 3;
+
+async function startInvoiceBatch(files) {
+  const run = ++invoiceRun;
+  const body = document.getElementById("invoiceBody");
+  const title = invoiceDialog().querySelector("h2");
+  title.textContent = "Betalingsliste";
+  document.getElementById("invoiceSaveBtn").hidden = true;
+  invoiceDialog().showModal();
+  if (!receiptApiKey()) {
+    body.replaceChildren(el("p", { text: "Fakturaene leses av Claude, som kvitteringene. Legg inn API-nøkkelen under Oppsett → Lese kvitteringer først." }));
+    return;
+  }
+  const progress = el("p", { class: "muted" });
+  body.replaceChildren(progress);
+  const docs = [];
+  const errors = [];
+  let done = 0;
+  const show = () => { progress.textContent = `Claude leser ${files.length} dokumenter … ${done} av ${files.length} ferdig`; };
+  show();
+  const queue = [...files];
+  const worker = async () => {
+    for (let file = queue.shift(); file; file = queue.shift()) {
+      try {
+        const data = await invoiceInKroner(isPdf(file) ? await readInvoice([], await blobBase64(file)) : await readInvoice((await prepareReceiptImage(file)).tiles));
+        docs.push({ file, data, url: URL.createObjectURL(file), pdf: isPdf(file) });
+      } catch (e) {
+        if (!(e instanceof ReceiptError)) console.warn("invoice", e);
+        errors.push({ file, message: e instanceof ReceiptError ? e.message : "Kunne ikke leses." });
+      }
+      done++;
+      if (run === invoiceRun) show();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(INVOICE_PARALLEL, files.length) }, worker));
+  if (run !== invoiceRun) return;
+  // Named by their date, for «Er med i purringen fra 5. nov. 2026»
+  for (const d of docs) d.name = isIsoDate(d.data.issue_date) ? `fra ${longDate(d.data.issue_date)}` : `«${d.file.name}»`;
+  renderPaymentList(docs, errors);
+}
+
+function renderPaymentList(docs, errors) {
+  const today = isoToday();
+  const list = paymentList(docs, Store.invoices(), Store.allocations(), today);
+  const body = document.getElementById("invoiceBody");
+  const kind = (d) => (d.reminder || d.data?.doc_type === "reminder" ? "Purring" : "Faktura");
+  const thumb = (d) => el("a", { class: "pay-thumb", href: d.url, target: "_blank", rel: "noopener", text: d.pdf ? "PDF" : "Bilde" });
+  const overdue = list.payments.filter((p) => { const due = list.dueOf(p); return due === "" || due < today; });
+  const cards = list.payments.map((p) => {
+    const d = p.doc;
+    const due = list.dueOf(p);
+    return el("div", { class: "pay-card" },
+      el("div", { class: "pay-card-head" }, el("span", {}, el("b", { text: d.data.sender || "Ukjent" }), el("span", { class: "muted small", text: ` ${kind(d).toLowerCase()} ${d.name}` })),
+        el("span", { class: "pay-amount", text: kr(p.amount) })),
+      el("div", { class: "invoice-summary" },
+        invoiceField("Forfall", due === "" ? el("span", { class: "invoice-overdue", text: "Snarest" }) : due === "9999" ? "Står ikke" : dueText(due, today)),
+        copyField("Kontonummer", d.data.account_number, (d.data.confidence?.account_number ?? 1) < INVOICE_UNSURE),
+        copyField("KID", d.data.kid, (d.data.confidence?.kid ?? 1) < INVOICE_UNSURE)),
+      el("p", { class: "muted small", text: `Dekker ${p.lines.map((l) => `${monthYear(l.ym)}${l.invoice_no ? ` (faktura ${l.invoice_no})` : ""}`).join(", ")}` }),
+      p.note ? el("p", { class: "invoice-warn", text: p.note }) : null,
+      thumb(d));
+  });
+  const drop = [
+    ...list.skipped.map((x) => el("li", {}, el("b", { text: `${x.doc.data.sender || "Ukjent"}, ${kind(x.doc).toLowerCase()} ${x.doc.name}` }), `: ${x.reason}`)),
+    ...list.likelyPaid.map((l) => el("li", {}, el("b", { text: `${l.invoice_no ? `Faktura ${l.invoice_no}` : "Fakturaen"} for ${monthYear(l.ym)}` }),
+      `: trolig betalt – den er ikke med i purringen ${l.missingFrom.name}, selv om den forfalt før. Sjekk i nettbanken.`)),
+  ];
+  // Onto the budget: one choice per creditor
+  const groups = new Map();
+  for (const d of docs) {
+    const key = creditorKey(d.data);
+    if (!groups.has(key)) groups.set(key, { docs: [], sender: d.data.sender, item: "", name: "", category: "" });
+    const g = groups.get(key);
+    g.docs.push(d);
+    g.item ||= d.data.item;
+    g.name ||= d.data.name || d.data.sender;
+    g.category ||= d.data.category;
+  }
+  const items = invoiceItems();
+  const choices = [...groups.values()].map((g) => {
+    const select = el("select", {},
+      ...items.map((it) => el("option", { value: it.id, text: it.name, selected: it.id === g.item })),
+      el("option", { value: "new", text: `Ny regning: ${g.name || "Regning"}`, selected: !g.item }),
+      el("option", { value: "", text: "Ikke før på budsjettet" }));
+    return { g, select, node: el("div", { class: "field" }, el("label", { text: g.sender || "Ukjent" }), select) };
+  });
+  body.replaceChildren(...[
+    el("div", { class: "pay-total" }, el("span", { text: list.payments.length ? `Skal betales: ${list.payments.length} ${list.payments.length === 1 ? "betaling" : "betalinger"}` : "Ingenting å betale" }),
+      el("b", { text: kr(list.total) })),
+    overdue.length ? el("p", { class: "invoice-error", text: `${kr(overdue.reduce((s, p) => s + p.amount, 0))} er forfalt eller skal betales snarest. Betal den øverste først.` }) : null,
+    ...cards,
+    drop.length ? el("h3", { class: "settings-sub", text: "Trenger ikke betales" }) : null,
+    drop.length ? el("ul", { class: "pay-drop" }, ...drop) : null,
+    list.unclear.length ? el("p", { class: "invoice-warn", text: `Sjekk selv: ${list.unclear.map((l) => `${l.invoice_no ? `faktura ${l.invoice_no}` : "en faktura"} for ${monthYear(l.ym)} (${kr(l.amount)})`).join(", ")} er med i dokumenter som overlapper, så appen vet ikke hvilket du skal betale.` }) : null,
+    errors.length ? el("h3", { class: "settings-sub", text: "Kunne ikke leses" }) : null,
+    errors.length ? el("ul", { class: "pay-drop" }, ...errors.map((e) => el("li", {}, el("b", { text: e.file.name }), `: ${e.message}`))) : null,
+    docs.length ? el("h3", { class: "settings-sub", text: "Før på budsjettet" }) : null,
+    docs.length ? el("p", { class: "muted small", text: "Hver faktura føres i sin måned på regningen du velger. Fakturaer som finnes fra før, føres ikke på nytt." }) : null,
+    ...choices.map((c) => c.node)].filter(Boolean));
+  const save = document.getElementById("invoiceSaveBtn");
+  save.hidden = !docs.length;
+  save.disabled = false;
+  save.textContent = "Før på budsjettet";
+  save.onclick = () => storePaymentList(docs, choices.map((c) => ({ g: c.g, value: c.select.value })));
+}
+
+// Every document onto the budget, oldest first, on the bill chosen for its creditor
+function storePaymentList(docs, choices) {
+  invoiceDialog().close();
+  let added = 0;
+  Store.batch("Fakturaer fra betalingslisten", () => {
+    for (const { g, value } of choices) {
+      if (!value) continue;
+      let itemId = value;
+      for (const d of [...g.docs].sort((a, b) => docDate(a).localeCompare(docDate(b)))) {
+        const plan = planInvoiceImport(d.data, Store.invoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), isoToday());
+        if (plan.status === "duplicate") continue;
+        if (itemId === "new" && plan.lines.some((l) => !l.match)) {
+          const first = plan.lines.find((l) => !l.match);
+          itemId = Store.saveItem({ kind: "expense", name: g.name || "Regning", category: g.category || "", type: "fixed", mode: "bill", frequency: 1,
+            amount: first.amount, due_day: first.due ? Number(first.due.slice(8)) : null, pay_method: "efaktura", person_id: defaultPerson(), sort: Store.items().length });
+        }
+        if (itemId === "new") continue;
+        const rows = invoiceRows(plan, itemId);
+        for (const r of rows) Store.saveInvoice(r);
+        added += plan.lines.filter((l) => !l.match).length;
+        Store.setSetting(`invoicedoc:${plan.fingerprint}`, { date: isoToday() }, "Faktura lest");
+      }
+    }
+    relinkTransactions();
+  });
+  render();
+  showToast(added ? `${added} ${added === 1 ? "faktura" : "fakturaer"} ført på budsjettet` : "Ingen nye fakturaer", () => undoSteps(1));
+}
+
 function initInvoices() {
   const input = document.getElementById("invoiceFile");
   document.getElementById("invoiceBtn").addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
-    const file = input.files[0];
+    const files = [...input.files];
     input.value = "";
-    startInvoice(file);
+    if (files.length > 1) startInvoiceBatch(files);
+    else startInvoice(files[0]);
   });
   document.getElementById("invoiceCancelBtn").addEventListener("click", () => { invoiceRun++; invoiceDialog().close(); });
   document.getElementById("txCancelBtn").addEventListener("click", () => txDialog().close());

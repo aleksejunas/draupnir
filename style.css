@@ -1091,3 +1091,10 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .tx-list-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; text-align: left; padding: 8px 10px;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .tx-list-row .tx-amount { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pay-total { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.1em; margin-bottom: 6px; }
+.pay-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 10px; }
+.pay-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.pay-amount { font-size: 1.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pay-thumb { font-size: 0.85em; }
+.pay-drop { margin: 4px 0 10px; padding-left: 18px; }
+.pay-drop li { margin-bottom: 4px; }

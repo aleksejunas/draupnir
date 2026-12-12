@@ -8,7 +8,6 @@ Funksjoner som er bestemt, men ikke laget ennå. Stryk dem når de er ferdige, o
 - [ ] **Formue over tid.** Saldo på sparekontoer og eiendeler (bolig, bil, aksjer) minus gjeld, med en kurve per måned. Krever lån og gjeld, og et øyeblikksbilde av saldoene per måned.
 - [ ] **Varsel om lav saldo.** Bygger på varslene som finnes (`js/notify.js`): varsle når «Igjen til neste utbetaling» går under en grense du setter. Grensen skrives inn i varselplanen, så service workeren kan sjekke den.
 - [ ] **Ubrukt budsjett til neste måned.** Månedsavslutningen deler i dag det som ble til overs mellom kos og sparing. Det som mangler, er et tredje valg: la det følge posten som et ekstra budsjett neste måned (for eksempel mat +500 kr).
-- [ ] **Betalingsliste fra mange fakturaer.** Velg mange fakturaer og purringer på en gang (når ting har gått i surr). Appen slår sammen det som gjelder de samme fakturaene og viser hva som faktisk skal betales: hvilken purring eller giro, KID, kontonummer og beløp, forfalte først, og hva som kan droppes (giroer en purring dekker, eldre purringer, fakturaer som trolig er betalt fordi de mangler i den nyeste purringen). Krever dokumentdato i det Claude leser ut. Til slutt: før alt på budsjettet med ett trykk.
 - [ ] **Bankkobling: overføringer fra sjekklisten på lønningsdagen.** Knappen «Overfør» ved hver rad sender overføringen mellom egne SpareBank 1-kontoer (`transfer/debit`) etter en bekreftelse, og krysser av raden.
 
 ## Valgfritt
