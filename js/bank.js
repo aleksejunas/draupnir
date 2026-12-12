@@ -228,17 +228,11 @@ function sb1Date(v) {
 
 // All accounts in one call (the bank limits how often it may be asked)
 // -> { [accountKey]: [{ id, date, text, amount, booked, from, to, ref }] }, the format of the CSV import
-let sb1FieldsLogged = false;
 async function sb1Transactions(accountKeys, fromDate, toDate) {
   const q = new URLSearchParams({ fromDate, toDate, rowLimit: "2000" });
   for (const k of accountKeys) q.append("accountKey", k);
   const data = await sb1Api(`transactions?${q}`);
   const out = Object.fromEntries(accountKeys.map((k) => [k, []]));
-  // Which fields SpareBank 1 sends (names only, never values): is there a KID field?
-  if (data.transactions?.[0] && !sb1FieldsLogged) {
-    sb1FieldsLogged = true;
-    console.info("SpareBank 1 transaction fields:", Object.keys(data.transactions[0]).join(", "));
-  }
   for (const t of data.transactions || []) {
     const k = accountKeys.length === 1 ? accountKeys[0] : t.accountKey;
     if (!out[k]) continue;
@@ -252,8 +246,8 @@ async function sb1Transactions(accountKeys, fromDate, toDate) {
       // Reserved card purchases change id when booked: taken when booked
       booked: !/pending|reserv/i.test(t.bookingStatus || ""),
       from: amount > 0 ? remote : "", to: amount < 0 ? remote : "",
-      // Text fields that may hold a KID (invoice.js looks for known ones in it)
-      ref: Object.entries(t).filter(([key, v]) => /kid|message|melding|remittance|reference/i.test(key) && typeof v === "string")
+      // kidOrMessage and melding may hold a KID (invoice.js looks for known ones in it)
+      ref: Object.entries(t).filter(([key, v]) => /kid|message|melding|remittance|reference/i.test(key) && (typeof v === "string" || typeof v === "number"))
         .map(([, v]) => v).join(" "),
     });
   }
