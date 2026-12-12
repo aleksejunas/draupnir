@@ -86,13 +86,17 @@ const MANUAL = [
   {
     title: "Regning fra faktura",
     body: `
-      <p>Trykk <b>Faktura</b> øverst under <i>Poster</i> og velg et skjermbilde eller en PDF av fakturaen. Claude leser avsender, beløp, forfallsdato, kontonummer og KID.</p>
+      <p>Trykk <b>Faktura</b> øverst under <i>Poster</i> og velg et skjermbilde eller en PDF av en faktura eller en purring. Claude leser avsender, totalbeløp, forfall, kontonummer og KID, og hver faktura dokumentet gjelder (fakturanummer, periode, forfall og beløp).</p>
       <ul>
-        <li><b>Før på</b> en regning du har (for eksempel Strøm): beløpet blir det faktiske beløpet for posten i måneden fakturaen forfaller. Budsjettet endres ikke, og «Angre» tar det bort.</li>
-        <li><b>Ny regning:</b> skjemaet for ny post åpnes med navn, kategori, beløp, trekkdag og eFaktura fylt inn. Du ser over og lagrer.</li>
-        <li>Kontonummer og KID kan kopieres med ett trykk, til nettbanken. De lagres ikke.</li>
-        <li>Fakturaer i valuta regnes om til kroner.</li>
-        <li>Bruker den samme API-nøkkelen som kvitteringene. Fakturaen sendes til Claude, men lagres ikke.</li>
+        <li><b>En purring</b> for flere fakturaer blir én rad per faktura, hver i sin måned. Du kan endre måned og beløp. Stemmer ikke summen med totalen, får du en advarsel.</li>
+        <li><b>Før på</b> en regning du har: beløpet for posten i en måned blir summen av fakturaene for den måneden. Det <i>erstatter</i> det som var ført der fra før, og dialogen viser hva det blir («allerede ført 150 kr → erstattes med 211 kr»). Budsjettet endres ikke, og «Angre» tar det bort.</li>
+        <li><b>Finnes fra før:</b> en faktura som alt er lest inn (samme kreditor og fakturanummer, giroens KID, eller samme periode og beløp), føres ikke en gang til. En purring for fakturaer du har, fyller bare inn det som manglet. Leser du det samme dokumentet to ganger, avvises det.</li>
+        <li><b>Ny regning …</b> lager posten med navn, kategori, beløp, trekkdag og eFaktura, fører fakturaene på den og åpner den, så du kan se over.</li>
+        <li><b>Forfalt</b> vises i rødt når forfallsdatoen er passert. En purring uten egen forfallsdato viser <b>Snarest</b>.</li>
+        <li>Kontonummer og KID står i blokker for å være lette å lese, men «Kopier» kopierer bare sifrene. Felt Claude var usikker på, er merket med ⚠.</li>
+        <li>Et lite bilde av fakturaen vises øverst. Trykk på det for å se hele.</li>
+        <li>Det som lagres per faktura: post, kreditor (kontonummeret det betales til), fakturanummer, periode, forfall, beløp og, for vanlige giroer, KID. Selve bildet lagres ikke.</li>
+        <li>Bruker den samme API-nøkkelen som kvitteringene. Fakturaer i valuta regnes om til kroner.</li>
       </ul>`,
   },
   {

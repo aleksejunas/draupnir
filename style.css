@@ -1046,10 +1046,31 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .purchase-row.is-private .name { color: var(--text-dim); font-style: italic; }
 
 /* Bill from an invoice */
-.invoice-dialog { width: min(460px, calc(100vw - 20px)); }
-.invoice-summary { display: grid; gap: 6px; margin-bottom: 14px; }
-.invoice-row { display: flex; align-items: center; gap: 10px; }
-.invoice-row > .muted { min-width: 96px; }
-.invoice-value { flex: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.invoice-dialog { width: min(520px, calc(100vw - 20px)); }
+.invoice-head { display: grid; gap: 10px; margin-bottom: 12px; }
+.invoice-thumb { justify-self: start; display: block; width: 96px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.invoice-thumb img { display: block; width: 100%; max-height: 72px; object-fit: cover; object-position: top; }
+.invoice-thumb.is-pdf { width: auto; padding: 6px 10px; font-size: 0.85em; }
+.invoice-summary { display: grid; gap: 6px; }
+.invoice-row { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; column-gap: 8px; }
+.invoice-value { min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.invoice-digits { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.02em; }
 .invoice-row .btn-ghost { padding: 4px 10px; font-size: 0.85em; }
+.invoice-overdue { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.8em; font-weight: 600;
+  color: var(--bad); background: color-mix(in srgb, var(--bad) var(--tint), transparent); }
+.invoice-unsure { grid-column: 2 / -1; font-size: 0.8em; color: var(--orange); }
+.field .invoice-unsure { display: block; margin-top: 4px; }
+.invoice-unsure::before { content: "⚠ "; }
+.is-unsure select, .invoice-row.is-unsure .invoice-value { text-decoration: underline wavy var(--orange); text-underline-offset: 3px; }
+.invoice-lines { display: grid; gap: 8px; margin-bottom: 10px; }
+.invoice-line { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
+.invoice-line.is-known { background: color-mix(in srgb, var(--good) 8%, transparent); }
+.invoice-line-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-bottom: 6px; }
+.invoice-line-edit { display: flex; gap: 8px; align-items: center; }
+.invoice-line-edit input[type="month"] { flex: 1; min-width: 0; }
+.invoice-line-edit input[type="text"] { width: 90px; text-align: right; }
+.invoice-known { font-weight: 600; color: var(--good); }
+.invoice-warn { color: var(--orange); font-weight: 600; }
+.invoice-months { margin: 4px 0 0; padding-left: 18px; }
 .invoice-error { color: var(--bad); }
+.invoice-value > .invoice-overdue:first-child { margin-left: 0; }

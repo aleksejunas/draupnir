@@ -1,0 +1,29 @@
+{
+  "is_invoice": true,
+  "sender": "HK Norge",
+  "currency": "NOK",
+  "account_number": "9001 06 01494",
+  "item": "",
+  "name": "Fagforening",
+  "category": "Medlemskap",
+  "confidence": {
+    "amount": 0.98,
+    "due": 0.95,
+    "account_number": 0.97,
+    "kid": 0.96,
+    "item": 0.9
+  },
+  "doc_type": "invoice",
+  "amount": 211,
+  "due": "2026-10-20",
+  "kid": "00000000000022906335",
+  "line_items": [
+    {
+      "invoice_no": "",
+      "period_start": "2026-10-01",
+      "period_end": "2026-10-31",
+      "due": "2026-10-20",
+      "amount": 211
+    }
+  ]
+}
