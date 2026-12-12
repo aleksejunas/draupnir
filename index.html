@@ -572,6 +572,11 @@
             <button type="button" class="btn-ghost" id="pcAddBtn">Legg til</button>
           </div>
         </details>
+        <details class="price-section" id="invoiceSection" hidden>
+          <summary><h3>Fakturaer</h3><span class="price-summary" id="invoiceSectionSummary"></span></summary>
+          <p class="muted small">Fakturaer lest inn med <i>Faktura</i>. En betaling fra banken kobles av seg selv når KID-en eller kontonummeret stemmer og beløpet går nøyaktig opp i de eldste ubetalte. Ellers kobler du selv: trykk på betalingen.</p>
+          <div id="invoiceSectionList"></div>
+        </details>
         <div class="dialog-actions">
           <button type="button" class="btn-danger" id="deleteItemBtn">Slett</button>
           <span class="spacer"></span>
@@ -654,6 +659,16 @@
         <span class="spacer"></span>
         <button type="button" class="btn-ghost" id="invoiceCancelBtn">Avbryt</button>
         <button type="button" class="btn-primary" id="invoiceSaveBtn" hidden>Lagre</button>
+      </div>
+    </dialog>
+
+    <dialog id="txDialog" class="invoice-dialog">
+      <h2 id="txTitle">Betaling fra banken</h2>
+      <div id="txBody"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" id="txCancelBtn">Lukk</button>
+        <button type="button" class="btn-primary" id="txSaveBtn" hidden>Lagre</button>
       </div>
     </dialog>
 
@@ -789,6 +804,7 @@
     </div>
 
     <script src="vendor/sql-wasm.js"></script>
+    <script src="js/amounts.js"></script>
     <script src="js/db.js"></script>
     <script src="js/sync.js"></script>
     <script src="vendor/qrcode.js"></script>

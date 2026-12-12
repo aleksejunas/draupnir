@@ -227,12 +227,18 @@ function sb1Date(v) {
 }
 
 // All accounts in one call (the bank limits how often it may be asked)
-// -> { [accountKey]: [{ id, date, text, amount, booked, from, to }] }, the format of the CSV import
+// -> { [accountKey]: [{ id, date, text, amount, booked, from, to, ref }] }, the format of the CSV import
+let sb1FieldsLogged = false;
 async function sb1Transactions(accountKeys, fromDate, toDate) {
   const q = new URLSearchParams({ fromDate, toDate, rowLimit: "2000" });
   for (const k of accountKeys) q.append("accountKey", k);
   const data = await sb1Api(`transactions?${q}`);
   const out = Object.fromEntries(accountKeys.map((k) => [k, []]));
+  // Which fields SpareBank 1 sends (names only, never values): is there a KID field?
+  if (data.transactions?.[0] && !sb1FieldsLogged) {
+    sb1FieldsLogged = true;
+    console.info("SpareBank 1 transaction fields:", Object.keys(data.transactions[0]).join(", "));
+  }
   for (const t of data.transactions || []) {
     const k = accountKeys.length === 1 ? accountKeys[0] : t.accountKey;
     if (!out[k]) continue;
@@ -246,6 +252,9 @@ async function sb1Transactions(accountKeys, fromDate, toDate) {
       // Reserved card purchases change id when booked: taken when booked
       booked: !/pending|reserv/i.test(t.bookingStatus || ""),
       from: amount > 0 ? remote : "", to: amount < 0 ? remote : "",
+      // Text fields that may hold a KID (invoice.js looks for known ones in it)
+      ref: Object.entries(t).filter(([key, v]) => /kid|message|melding|remittance|reference/i.test(key) && typeof v === "string")
+        .map(([, v]) => v).join(" "),
     });
   }
   for (const k of accountKeys) out[k] = out[k].filter((t) => t.id && t.date && t.amount);
@@ -378,6 +387,7 @@ async function ebTransactions(uid, fromDate, toDate) {
         date, text, amount: Math.round(bankToNok(cur, amount)),
         booked: (t.status || "BOOK") === "BOOK",
         from: sign > 0 ? remote : "", to: sign < 0 ? remote : "",
+        ref: (t.remittance_information || []).join(" "),
       });
     }
     key = data.continuation_key;
@@ -602,6 +612,7 @@ function bankSort(account, txs) {
   const rules = Store.importRules();
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
   const used = new Set();
+  const kids = typeof invoiceKids === "function" ? invoiceKids() : new Set();
   const auto = [];
   const fresh = {};
   let pending = 0;
@@ -612,10 +623,15 @@ function bankSort(account, txs) {
     else if (isOwnTransfer(t, own, account.number || "")) s = "t";
     else {
       const logged = typeof matchingPurchase === "function" ? matchingPurchase(t, used) : null;
+      // A payment that pays stored invoices exactly goes on their bill
+      const billed = !logged && typeof invoiceItemForTx === "function" ? invoiceItemForTx(t, kids) : null;
       if (logged) { used.add(logged.id); s = "r"; }
-      else s = bankRuleItem(t, items, rules) || "?";
+      else s = billed || bankRuleItem(t, items, rules) || "?";
     }
-    tx[t.id] = fresh[t.id] = { d: t.date, a: t.amount, t: t.text.slice(0, 80), s };
+    // r, k: account number and KID, to link a payment to invoices when it is logged
+    const r = typeof txCounterparty === "function" ? txCounterparty(t) : null;
+    const k = typeof txKid === "function" ? txKid(t, kids) : null;
+    tx[t.id] = fresh[t.id] = { d: t.date, a: t.amount, t: t.text.slice(0, 80), s, ...(r ? { r } : {}), ...(k ? { k } : {}) };
     if (!BANK_NOT_ITEM.has(s)) auto.push(t.id);
     else if (s === "?") pending++;
   }
@@ -636,7 +652,7 @@ function bankApply(account, next, ids, opts = {}) {
     if (e && !BANK_NOT_ITEM.has(e.s)) touched.add(`${e.s}|${e.d.slice(0, 7)}`);
   }
   const choices = Object.values(next.tx).filter((e) => touched.has(`${e.s}|${e.d.slice(0, 7)}`))
-    .map((e) => ({ tx: { date: e.d, amount: e.a, text: e.t }, itemId: e.s }));
+    .map((e) => ({ tx: { date: e.d, amount: e.a, text: e.t, counterparty: e.r || null, kid: e.k || null }, itemId: e.s }));
   Store.setSetting(`bankseen:${account.id}`, next);
   return choices.length ? applyBankImport(choices, { accountId: account.id, privatePerson: bankPrivatePerson(account.id), feed: true, ...opts }) : 0;
 }

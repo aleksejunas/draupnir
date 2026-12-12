@@ -184,6 +184,12 @@ function guessBillCategory(name) {
 
 // The stable part of a transaction text, used as a learned rule:
 // "Varekjøp NETFLIX.COM 866-579 dato 03.11" -> "netflix.com"
+// The id of a bank transaction of a bill or income: the same from the bank
+// feed and a CSV file of the same account
+function bankTxId(date, amount, text) {
+  return `${date}:${amount}:${bankPattern(text)}`;
+}
+
 function bankPattern(text) {
   return text.toLowerCase()
     .replace(/\b(varekjøp|visa|vipps\*?|nettgiro|avtalegiro|efaktura|e-faktura|overføring|betaling|kortkjøp|reservert|til|fra)\b/g, " ")
@@ -217,26 +223,27 @@ function suggestItem(tx, items, rules) {
 // account number (`opts.number`) is saved on it. `opts.balance` is the balance
 // after the last transaction, saved as the account's balance on that date.
 function applyBankImport(choices, opts = {}) {
-  const sums = new Map(); // key -> { item, ym, day, sum }
+  const sums = new Map(); // key -> { item, ym, day, sum }: payments of weekly/biweekly items
   const asPurchases = []; // transactions on items that are tracked purchase by purchase
+  const asTransactions = []; // bills and income: stored, the month's amount is worked out from them (amounts.js)
   for (const { tx, itemId } of choices) {
     if (!itemId) continue;
     const item = Store.item(itemId);
     if (!item) continue;
     const ym = tx.date.slice(0, 7);
-    // Spending items are the sum of their purchases, so the transaction
-    // becomes one more purchase; a bill gets the month's amount
+    // Spending items are the sum of their purchases, so the transaction becomes one more purchase
     if (item.kind === "expense" && itemMode(item) === "spending" && !item.interval_days) {
       asPurchases.push({ tx, item });
       continue;
     }
-    let day = null;
-    if (item.interval_days && item.anchor_date) {
-      // Nearest payment day in that month
-      const days = paymentDays(item, ym);
-      const d = Number(tx.date.slice(8));
-      day = days.length ? days.reduce((best, x) => (Math.abs(x - d) < Math.abs(best - d) ? x : best)) : null;
+    if (!(item.interval_days && item.anchor_date)) {
+      asTransactions.push({ tx, item });
+      continue;
     }
+    // Nearest payment day in that month
+    const days = paymentDays(item, ym);
+    const d = Number(tx.date.slice(8));
+    const day = days.length ? days.reduce((best, x) => (Math.abs(x - d) < Math.abs(best - d) ? x : best)) : null;
     const key = `${itemId}|${ym}|${day}`;
     if (!sums.has(key)) sums.set(key, { item, ym, day, sum: 0 });
     sums.get(key).sum += item.kind === "expense" ? -tx.amount : tx.amount;
@@ -255,6 +262,15 @@ function applyBankImport(choices, opts = {}) {
     for (const { item, ym, day, sum } of sums.values()) {
       if (day) Store.setPayment(item.id, payDate(ym, day), sum);
       else Store.setActual(item.id, ym, sum);
+    }
+    // A payment that pays invoices exactly is linked to them (invoice.js)
+    const kids = typeof invoiceKids === "function" ? invoiceKids() : new Set();
+    for (const { tx, item } of asTransactions) {
+      const id = Store.saveTransaction({ id: bankTxId(tx.date, tx.amount, tx.text), date: tx.date, item_id: item.id, amount: tx.amount,
+        account_id: opts.accountId || null, text: tx.text,
+        counterparty: tx.counterparty || (typeof txCounterparty === "function" ? txCounterparty(tx) : null),
+        kid: tx.kid || (typeof txKid === "function" ? txKid(tx, kids) : null) });
+      if (typeof autoLinkTx === "function") autoLinkTx(id);
     }
     for (const { tx, item } of asPurchases) {
       // Same id on a second import of the same file, so nothing is counted twice
@@ -286,7 +302,7 @@ function applyBankImport(choices, opts = {}) {
       csvUpto: opts.feed ? prev?.csvUpto || null : max(prev?.csvUpto, upto),
       csvDate: opts.feed ? prev?.csvDate || null : isoToday() });
   });
-  return sums.size + asPurchases.length;
+  return sums.size + asPurchases.length + asTransactions.length;
 }
 
 // ---- Claude: items for the transactions no rule knows ----

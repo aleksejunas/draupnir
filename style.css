@@ -1074,3 +1074,20 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .invoice-months { margin: 4px 0 0; padding-left: 18px; }
 .invoice-error { color: var(--bad); }
 .invoice-value > .invoice-overdue:first-child { margin-left: 0; }
+.invoice-item-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }
+.invoice-item-row > div:first-child { min-width: 0; }
+.invoice-item-actions { display: flex; gap: 6px; align-items: center; flex: none; }
+.invoice-paid { color: var(--good); font-size: 0.9em; }
+.invoice-partial, .invoice-unpaid { color: var(--orange); font-size: 0.9em; }
+.invoice-item-row .invoice-overdue { margin-left: 0; }
+.link-btn { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
+.link-btn.small { font-size: 0.85em; }
+.invoice-paid-by { display: block; font-size: 0.85em; margin-top: 2px; }
+.invoice-loose-btn { margin-top: 8px; }
+.tx-invoices { display: grid; gap: 6px; }
+.tx-invoice-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 84px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.tx-invoice-row .amount-input { width: 84px !important; box-sizing: border-box; text-align: right; }
+.tx-list { display: grid; gap: 4px; }
+.tx-list-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; text-align: left; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.tx-list-row .tx-amount { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }

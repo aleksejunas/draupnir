@@ -3,7 +3,8 @@
 // receipt.js). Each invoice in it is stored (table invoices) and counts for
 // its own month; the month's amount of the bill is the sum of its invoices.
 // The same invoice read again (a reminder, the same file twice) is recognised.
-// Account number and KID are shown to copy; a giro's KID is kept to recognise it.
+// Account number and KID are shown to copy. The KIDs an invoice was billed
+// with (its giro's, and each reminder's) are kept, to link bank payments to it.
 
 // ---- Plain logic, no page or database (tested in tests/invoice.test.mjs) ----
 
@@ -37,21 +38,28 @@ function invoiceLines(data, today) {
   });
 }
 
+// The KIDs of an invoice: its giro's and every reminder's, separated by spaces
+function kidList(r) {
+  return String(r?.kid || "").split(" ").filter(Boolean);
+}
+const withKid = (kids, kid) => [...new Set([...String(kids || "").split(" "), kid || ""].filter(Boolean))].join(" ") || null;
+
 // The stored invoice a line is, if any: same creditor and invoice number;
-// a giro's KID; or, when one of them has no number, the same period (or due
+// a giro's KID with the same period (or due date: a creditor may use one KID
+// every month); or, when one of them has no number, the same period (or due
 // date) and amount
 function findInvoice(existing, creditor, line, kid) {
   const same = existing.filter((r) => r.creditor === creditor);
+  const samePeriod = (x) => (line.period_start ? x.period_start === line.period_start : !!line.due && x.due === line.due);
   if (line.invoice_no) {
     const r = same.find((x) => x.invoice_no === line.invoice_no);
     if (r) return r;
   }
   if (kid) {
-    const r = same.find((x) => x.kid === kid && (!x.invoice_no || !line.invoice_no));
+    const r = same.find((x) => kidList(x).includes(kid) && (!x.invoice_no || !line.invoice_no) && samePeriod(x));
     if (r) return r;
   }
-  return same.find((x) => (!x.invoice_no || !line.invoice_no) && x.amount === line.amount
-    && (line.period_start ? x.period_start === line.period_start : !!line.due && x.due === line.due)) || null;
+  return same.find((x) => (!x.invoice_no || !line.invoice_no) && x.amount === line.amount && samePeriod(x)) || null;
 }
 
 // A short, stable name for a document, to notice the same one read twice
@@ -72,11 +80,12 @@ function planInvoiceImport(data, existing, seen, today) {
   // A reminder's KID covers all its invoices: only a giro's KID names one
   const kid = data.doc_type !== "reminder" && lines.length === 1 ? invoiceDigits(data.kid) || null : null;
   const taken = new Set();
+  const docKid = invoiceDigits(data.kid) || null; // stored on every invoice in it, to link payments
   const planned = lines.map((line) => {
     const match = findInvoice(existing.filter((r) => !taken.has(r.id)), creditor, line, kid);
     if (match) taken.add(match.id);
     const id = match?.id || (line.invoice_no ? `${creditor}:${line.invoice_no}` : kid ? `kid:${kid}` : `inv:${crypto.randomUUID()}`);
-    return { ...line, kid, id, match };
+    return { ...line, kid, docKid, id, match };
   });
   const fingerprint = invoiceFingerprint(data, creditor, lines);
   const status = seen(fingerprint) ? "duplicate" : planned.length && planned.every((l) => l.match) ? "update" : "new";
@@ -89,10 +98,10 @@ function invoiceRows(plan, itemId, edits = []) {
   return plan.lines.map((l, i) => {
     if (l.match) {
       const r = l.match;
-      return { ...r, invoice_no: r.invoice_no || l.invoice_no, kid: r.kid || l.kid, period_start: r.period_start || l.period_start,
+      return { ...r, invoice_no: r.invoice_no || l.invoice_no, kid: withKid(r.kid, l.docKid), period_start: r.period_start || l.period_start,
         period_end: r.period_end || l.period_end, due: r.due || l.due };
     }
-    return { id: l.id, item_id: itemId, creditor: plan.creditor, invoice_no: l.invoice_no, kid: l.kid,
+    return { id: l.id, item_id: itemId, creditor: plan.creditor, invoice_no: l.invoice_no, kid: withKid(null, l.docKid),
       period_start: l.period_start, period_end: l.period_end, due: l.due,
       ym: edits[i]?.ym || l.ym, amount: Number.isFinite(edits[i]?.amount) ? edits[i].amount : l.amount };
   });
@@ -105,6 +114,72 @@ function invoiceSums(existing, rows) {
   const sums = new Map();
   for (const r of byId.values()) sums.set(`${r.item_id}|${r.ym}`, (sums.get(`${r.item_id}|${r.ym}`) || 0) + r.amount);
   return sums;
+}
+
+// ---- Payments (plain logic) ----
+// A bank payment is linked to invoices only when it pays them exactly:
+//   a. a KID in it is one of theirs, or
+//   b. it went to their creditor's account number,
+// and its amount is what is left on the oldest unpaid of those (one, two …).
+// Anything else waits, unlinked, to be linked by hand.
+
+const byAge = (a, b) => a.ym.localeCompare(b.ym) || String(a.due || "").localeCompare(String(b.due || "")) || a.id.localeCompare(b.id);
+
+// invoice id -> what is still to pay
+function invoiceOpen(invoices, allocations) {
+  const paid = new Map();
+  for (const a of allocations) paid.set(a.invoice_id, (paid.get(a.invoice_id) || 0) + a.amount);
+  return new Map(invoices.map((r) => [r.id, Math.max(0, r.amount - (paid.get(r.id) || 0))]));
+}
+
+// tx: { amount (negative: paid out), kid, counterparty } -> [{ id, amount }] or null
+function matchPayment(tx, invoices, allocations) {
+  if (!(tx.amount < 0)) return null;
+  const amount = -tx.amount;
+  const open = invoiceOpen(invoices, allocations);
+  const unpaid = invoices.filter((r) => open.get(r.id) > 0).sort(byAge);
+  // The oldest of `list` whose open amounts add up to exactly the payment
+  const exact = (list) => {
+    const parts = [];
+    let sum = 0;
+    for (const r of list) {
+      sum += open.get(r.id);
+      parts.push({ id: r.id, amount: open.get(r.id) });
+      if (sum === amount) return parts;
+      if (sum > amount) return null;
+    }
+    return null;
+  };
+  if (tx.kid) {
+    const parts = exact(unpaid.filter((r) => kidList(r).includes(tx.kid)));
+    if (parts) return parts;
+  }
+  if (tx.counterparty) return exact(unpaid.filter((r) => r.creditor === tx.counterparty));
+  return null;
+}
+
+// The account number a transaction went to (or came from): 11 digits, also out of a Norwegian IBAN
+function txCounterparty(tx) {
+  const digits = invoiceDigits(tx.amount < 0 ? tx.to : tx.from);
+  return digits.length >= 11 ? digits.slice(-11) : null;
+}
+
+// A KID in a transaction: a number in its text equal to a KID of a stored invoice
+function txKid(tx, kids) {
+  if (tx.kid && kids.has(tx.kid)) return tx.kid;
+  const text = `${tx.text || ""} ${tx.ref || ""}`;
+  for (const run of text.match(/\d[\d ]*\d/g) || []) {
+    for (const candidate of [run.replace(/ /g, ""), ...run.split(" ")]) if (kids.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+// "paid" | "partial" | "unpaid", with the amount paid and the last payment date
+function invoiceStatus(invoice, allocations) {
+  const mine = allocations.filter((a) => a.invoice_id === invoice.id);
+  const paid = mine.reduce((s, a) => s + a.amount, 0);
+  const date = mine.map((a) => a.tx_date).sort().at(-1) || null;
+  return { paid, date, state: paid >= invoice.amount ? "paid" : paid > 0 ? "partial" : "unpaid" };
 }
 
 // ---- Asking Claude ----
@@ -228,6 +303,211 @@ async function invoiceInKroner(data) {
     line_items: (data.line_items || []).map((l) => ({ ...l, amount: l.amount * factor })) };
 }
 
+// ---- Payments (in the database) ----
+
+// Every KID of the stored invoices
+function invoiceKids() {
+  return new Set(Store.invoices().flatMap(kidList));
+}
+
+// A transaction not yet linked (and not set by hand): linked to the invoices it pays exactly
+function autoLinkTx(txId) {
+  const tx = Store.transactions().find((t) => t.id === txId);
+  if (!tx || tx.manual || tx.amount >= 0) return;
+  const allocations = Store.allocations();
+  if (allocations.some((a) => a.tx_id === txId)) return; // done before: fetching again changes nothing
+  const parts = matchPayment(tx, Store.invoices(), allocations);
+  for (const p of parts || []) Store.saveAllocation({ tx_id: tx.id, tx_date: tx.date, invoice_id: p.id, amount: p.amount });
+}
+
+// After new invoices: payments that came before them may pay them now
+function relinkTransactions() {
+  for (const t of Store.transactions()) if (t.amount < 0 && !t.manual) autoLinkTx(t.id);
+}
+
+// For the bank feed: the bill of the invoices a new transaction would pay exactly
+function invoiceItemForTx(t, kids) {
+  const parts = matchPayment({ amount: t.amount, kid: txKid(t, kids), counterparty: txCounterparty(t) }, Store.invoices(), Store.allocations());
+  return parts ? Store.invoices().find((r) => r.id === parts[0].id)?.item_id || null : null;
+}
+
+// Invoices of an item, oldest first, with their status and the payments on them
+function itemInvoices(itemId) {
+  const allocations = Store.allocations();
+  const txs = new Map(Store.transactions().map((t) => [t.id, t]));
+  return Store.invoices().filter((r) => r.item_id === itemId).sort(byAge).map((r) => ({
+    ...r, status: invoiceStatus(r, allocations),
+    payments: allocations.filter((a) => a.invoice_id === r.id).map((a) => ({ ...a, tx: txs.get(a.tx_id) || null })),
+  }));
+}
+
+// Payments on bills with invoices that pay none of them (and weren't set so by hand)
+function unlinkedTransactions() {
+  const invoiced = new Set(Store.invoices().map((r) => r.item_id));
+  const linked = new Set(Store.allocations().map((a) => a.tx_id));
+  return Store.transactions().filter((t) => t.amount < 0 && !t.manual && invoiced.has(t.item_id) && !linked.has(t.id)
+    && !isHiddenPrivate(Store.item(t.item_id) || {}));
+}
+
+// For «Snart»: invoices past due and not paid, and payments not linked
+function unpaidInvoiceReminders(today) {
+  if (!Store.invoices().length) return [];
+  const out = [];
+  for (const it of Store.items()) {
+    if (isHiddenPrivate(it)) continue;
+    const late = itemInvoices(it.id).filter((r) => r.status.state !== "paid" && r.due && r.due < today);
+    if (!late.length) continue;
+    const owed = late.reduce((s, r) => s + r.amount - r.status.paid, 0);
+    out.push({ kind: "invoice", invoiceItem: it, text: `${it.name}: ${late.length === 1 ? "1 faktura" : `${late.length} fakturaer`} ikke betalt`,
+      meta: `Forfalt ${longDate(late[0].due)}${late.length > 1 ? " og senere" : ""}`, amount: `−${kr(owed)}` });
+  }
+  const loose = unlinkedTransactions();
+  if (loose.length) {
+    out.push({ kind: "invoice", unlinkedPayments: true, text: `${loose.length} ${loose.length === 1 ? "betaling" : "betalinger"} uten faktura`,
+      meta: "Fra banken, på regninger med fakturaer. Velg hvilke fakturaer de betaler." });
+  }
+  return out;
+}
+
+// ---- Invoices in the item dialog ----
+
+function paymentLabel(a) {
+  return a.tx ? `${shortDate(a.tx.date)} ${a.tx.date.slice(0, 4)} · ${kr(-a.tx.amount)}${a.amount !== -a.tx.amount ? ` (${kr(a.amount)} her)` : ""}`
+    : `merket betalt ${longDate(a.tx_date)}`;
+}
+
+function renderItemInvoices(itemId) {
+  const section = document.getElementById("invoiceSection");
+  const list = itemId ? itemInvoices(itemId) : [];
+  section.hidden = !list.length;
+  if (!list.length) return;
+  const today = isoToday();
+  const unpaid = list.filter((r) => r.status.state !== "paid");
+  document.getElementById("invoiceSectionSummary").textContent = unpaid.length
+    ? `${unpaid.length} ikke betalt, ${kr(unpaid.reduce((s, r) => s + r.amount - r.status.paid, 0))}` : "alle betalt";
+  const redo = () => { renderItemInvoices(itemId); render(); };
+  const rows = list.map((r) => {
+    const st = r.status;
+    const state = st.state === "paid" ? el("span", { class: "invoice-paid", text: "Betalt" })
+      : st.state === "partial" ? el("span", { class: "invoice-partial", text: `Delvis betalt: ${kr(st.paid)} av ${kr(r.amount)}` })
+      : el("span", { class: r.due && r.due < today ? "invoice-overdue" : "invoice-unpaid", text: r.due && r.due < today ? "Forfalt, ikke betalt" : "Ubetalt" });
+    // Each payment on it: tap to see or change what the payment pays
+    const paidBy = r.payments.map((a) => a.tx
+      ? el("button", { type: "button", class: "link-btn invoice-paid-by", text: paymentLabel(a), onclick: () => openPayment(a.tx.id, redo) })
+      : el("span", { class: "muted small invoice-paid-by", text: paymentLabel(a) }));
+    const markPaid = el("button", { type: "button", class: "btn-ghost", text: "Merk betalt", onclick: () => {
+      Store.saveAllocation({ tx_id: `manual:${today}`, tx_date: today, invoice_id: r.id, amount: r.amount - st.paid });
+      redo();
+    } });
+    const unmark = el("button", { type: "button", class: "btn-ghost", text: "Ikke betalt", onclick: () => {
+      Store.batch("Fjernet betaling", () => unlinkInvoice(r.id));
+      redo();
+    } });
+    const remove = el("button", { type: "button", class: "icon-btn", "aria-label": "Slett fakturaen", text: "×", onclick: () => {
+      Store.batch("Slettet faktura", () => { unlinkInvoice(r.id); Store.deleteInvoice(r.id); });
+      redo();
+      showToast("Fakturaen er slettet", () => { undoSteps(1); renderItemInvoices(itemId); });
+    } });
+    return el("div", { class: "invoice-item-row" },
+      el("div", {}, el("b", { text: `${monthYear(r.ym)} · ${kr(r.amount)}` }),
+        el("div", { class: "muted small", text: [r.invoice_no ? `Faktura ${r.invoice_no}` : "", r.due ? `forfall ${longDate(r.due)}` : ""].filter(Boolean).join(" · ") }),
+        state, ...paidBy),
+      el("div", { class: "invoice-item-actions" }, st.state === "paid" ? unmark : markPaid, remove));
+  });
+  const loose = unlinkedTransactions().filter((t) => t.item_id === itemId);
+  if (loose.length) {
+    rows.push(el("button", { type: "button", class: "btn-ghost invoice-loose-btn",
+      text: `${loose.length} ${loose.length === 1 ? "betaling" : "betalinger"} uten faktura`, onclick: () => openUnlinkedPayments(redo) }));
+  }
+  document.getElementById("invoiceSectionList").replaceChildren(...rows);
+}
+
+// Takes the payments off an invoice. A bank payment taken off is then set by
+// hand, so the next fetch doesn't link it again
+function unlinkInvoice(invoiceId) {
+  for (const a of Store.allocations().filter((x) => x.invoice_id === invoiceId)) {
+    Store.deleteAllocation(a.id);
+    if (!a.tx_id.startsWith("manual:")) Store.setTransactionManual(a.tx_id, true);
+  }
+}
+
+// ---- One payment: which invoices it pays ----
+
+const txDialog = () => document.getElementById("txDialog");
+
+function openPayment(txId, after = () => render()) {
+  const tx = Store.transactions().find((t) => t.id === txId);
+  if (!tx) return;
+  const paid = -tx.amount;
+  const allocations = Store.allocations();
+  const mine = new Map(allocations.filter((a) => a.tx_id === txId).map((a) => [a.invoice_id, a.amount]));
+  const open = invoiceOpen(Store.invoices(), allocations.filter((a) => a.tx_id !== txId));
+  // Invoices it may pay: its bill's, its creditor's, and those it pays now
+  const candidates = Store.invoices().filter((r) => r.item_id === tx.item_id || (tx.counterparty && r.creditor === tx.counterparty) || mine.has(r.id))
+    .filter((r) => mine.has(r.id) || open.get(r.id) > 0).sort(byAge);
+  const account = Store.accounts().find((a) => a.id === tx.account_id);
+  const total = el("p", { class: "hint" });
+  const rows = candidates.map((r) => {
+    const box = el("input", { type: "checkbox", checked: mine.has(r.id) });
+    const amount = el("input", { type: "text", inputmode: "numeric", class: "amount-input", value: String(mine.get(r.id) ?? open.get(r.id)), "aria-label": "Beløp" });
+    box.addEventListener("change", update);
+    amount.addEventListener("input", () => { box.checked = true; update(); });
+    return { r, box, amount, node: el("label", { class: "tx-invoice-row" }, box,
+      el("span", {}, el("b", { text: `${monthYear(r.ym)} · ${kr(r.amount)}` }),
+        el("span", { class: "muted small", text: ` ${[r.invoice_no ? `faktura ${r.invoice_no}` : "", Store.item(r.item_id)?.name || "", open.get(r.id) < r.amount ? `${kr(open.get(r.id))} igjen` : ""].filter(Boolean).join(" · ")}` })),
+      amount) };
+  });
+  const save = document.getElementById("txSaveBtn");
+  function update() {
+    const chosen = rows.filter((x) => x.box.checked);
+    const sum = chosen.reduce((s, x) => s + (parseAmount(x.amount.value) || 0), 0);
+    const bad = chosen.some((x) => !(parseAmount(x.amount.value) > 0));
+    total.textContent = bad ? "Et beløp er ikke et tall." : `Fordelt ${kr(sum)} av ${kr(paid)}.${sum > paid ? " Det er mer enn betalingen." : sum < paid ? ` ${kr(paid - sum)} betaler ingen faktura og telles i ${monthYear(tx.ym)}.` : ""}`;
+    total.classList.toggle("invoice-warn", bad || sum > paid);
+    save.disabled = bad || sum > paid;
+  }
+  document.getElementById("txTitle").textContent = "Betaling fra banken";
+  document.getElementById("txBody").replaceChildren(
+    el("div", { class: "invoice-summary" },
+      invoiceField("Dato", longDate(tx.date)),
+      invoiceField("Beløp", kr(paid)),
+      invoiceField("Tekst", tx.text || "–"),
+      account ? invoiceField("Konto", account.name) : null,
+      invoiceField("Post", Store.item(tx.item_id)?.name || "–")),
+    el("h3", { class: "settings-sub", text: "Betaler fakturaene" }),
+    rows.length ? el("div", { class: "tx-invoices" }, ...rows.map((x) => x.node)) : el("p", { class: "muted", text: "Ingen ubetalte fakturaer å velge." }),
+    total);
+  update();
+  save.hidden = false;
+  save.onclick = () => {
+    Store.batch("Fordeling av betaling", () => {
+      for (const a of Store.allocations().filter((x) => x.tx_id === txId)) Store.deleteAllocation(a.id);
+      for (const x of rows.filter((y) => y.box.checked)) {
+        Store.saveAllocation({ tx_id: txId, tx_date: tx.date, invoice_id: x.r.id, amount: parseAmount(x.amount.value) });
+      }
+      Store.setTransactionManual(txId, true);
+    });
+    txDialog().close();
+    after();
+    showToast("Fordelingen er lagret", () => { undoSteps(1); after(); });
+  };
+  if (!txDialog().open) txDialog().showModal();
+}
+
+// «Betalinger uten faktura»: the list; tap one to choose what it pays
+function openUnlinkedPayments(after = () => render()) {
+  const list = unlinkedTransactions();
+  document.getElementById("txTitle").textContent = "Betalinger uten faktura";
+  document.getElementById("txSaveBtn").hidden = true;
+  document.getElementById("txBody").replaceChildren(
+    el("p", { class: "muted small", text: "Betalinger fra banken på regninger med fakturaer, som ikke ble koblet av seg selv fordi beløpet ikke gikk opp i ubetalte fakturaer. Velg hvilke fakturaer de betaler, eller ingen." }),
+    list.length ? el("div", { class: "tx-list" }, ...list.map((t) => el("button", { type: "button", class: "tx-list-row", onclick: () => openPayment(t.id, after) },
+      el("span", {}, el("b", { text: Store.item(t.item_id)?.name || "–" }), el("span", { class: "muted small", text: ` ${longDate(t.date)} · ${t.text}` })),
+      el("span", { class: "tx-amount", text: kr(-t.amount) }))))
+      : el("p", { text: "Alle betalinger er koblet." }));
+  if (!txDialog().open) txDialog().showModal();
+}
+
 // ---- The dialog ----
 
 const invoiceDialog = () => document.getElementById("invoiceDialog");
@@ -290,6 +570,12 @@ function copyField(label, raw, unsure) {
   return invoiceField(label, groupedDigits(value, label === "Kontonummer"), { unsure, cls: "invoice-digits", button: btn });
 }
 
+// " · betalt 3. nov. 2026" for a stored invoice
+function paidText(invoice) {
+  const st = invoiceStatus(invoice, Store.allocations());
+  return st.state === "paid" ? ` · betalt ${longDate(st.date)}` : st.state === "partial" ? ` · ${kr(st.paid)} betalt` : " · ikke betalt";
+}
+
 function dueText(due, today) {
   return el("span", {}, longDate(due), due < today ? el("span", { class: "invoice-overdue", text: "Forfalt" }) : null);
 }
@@ -339,7 +625,7 @@ function renderInvoice(data, preview = {}) {
       const it = Store.item(l.match.item_id);
       return el("div", { class: "invoice-line is-known" }, head,
         el("div", { class: "invoice-line-known" }, el("span", { class: "invoice-known", text: "Finnes fra før" }),
-          ` ${kr(l.match.amount)} på ${it?.name || "en post"}, ${monthYear(l.match.ym)}`));
+          ` ${kr(l.match.amount)} på ${it?.name || "en post"}, ${monthYear(l.match.ym)}`, paidText(l.match)));
     }
     const month = el("input", { type: "month", value: l.ym, "aria-label": "Måned" });
     const amount = el("input", { type: "text", inputmode: "numeric", value: String(l.amount), "aria-label": "Beløp" });
@@ -372,13 +658,15 @@ function renderInvoice(data, preview = {}) {
     const sums = invoiceSums(Store.invoices(), rows);
     const months = [...new Set(rows.map((r) => r.ym))].sort();
     effect.replaceChildren(
-      el("p", { class: "hint", text: `Beløpet for ${target.name} i en måned blir summen av fakturaene for måneden. Det erstatter det som var ført der fra før.` }),
+      el("p", { class: "hint", text: `Beløpet for ${target.name} i en måned blir summen av fakturaene for måneden, i stedet for det banken har ført. Et beløp du har skrevet inn selv, blir stående.` }),
       el("ul", { class: "invoice-months" }, ...months.map((ym) => {
         const acts = Store.actualsFor(ym);
         const now = acts.has(itemId) ? acts.get(itemId) : null;
         const next = sums.get(`${itemId}|${ym}`);
-        return el("li", {}, el("b", { text: `${monthYear(ym)}: ` }),
-          now === null ? `ingenting ført → blir ${kr(next)}` : `allerede ført ${kr(now)} → ${now === next ? "blir stående" : `erstattes med ${kr(next)}`}`);
+        const label = el("b", { text: `${monthYear(ym)}: ` });
+        if (acts.source.get(itemId) === "manual") return el("li", {}, label, `${kr(now)} skrevet inn selv – blir stående (fakturaene gir ${kr(next)}; «Bruk beregnet» i Måned bytter)`);
+        return el("li", {}, label, now === null ? `ingenting ført → blir ${kr(next)}`
+          : `${acts.source.get(itemId) === "bank" ? "fra banken" : "fra fakturaer"} ${kr(now)} → ${now === next ? "blir stående" : `blir ${kr(next)}`}`);
       })));
   }
   select.addEventListener("change", update);
@@ -409,9 +697,8 @@ function storeInvoice(plan, data, itemId, edits) {
     rows = invoiceRows(plan, itemId, edits);
     for (const row of rows) Store.saveInvoice(row);
     Store.setSetting(`invoicedoc:${plan.fingerprint}`, { date: isoToday() }, "Faktura lest");
-    // Each month a new invoice counts for: the bill's amount is the sum of its invoices
-    const sums = invoiceSums(Store.invoices(), []);
-    for (const r of rows.filter((x, i) => !plan.lines[i].match)) Store.setActual(r.item_id, r.ym, sums.get(`${r.item_id}|${r.ym}`));
+    // Payments that came before the invoices may pay them now (the month's amount is worked out when read)
+    relinkTransactions();
   });
   render();
   const added = rows.filter((x, i) => !plan.lines[i].match);
@@ -431,4 +718,5 @@ function initInvoices() {
     startInvoice(file);
   });
   document.getElementById("invoiceCancelBtn").addEventListener("click", () => { invoiceRun++; invoiceDialog().close(); });
+  document.getElementById("txCancelBtn").addEventListener("click", () => txDialog().close());
 }
