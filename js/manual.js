@@ -95,7 +95,10 @@ const MANUAL = [
         <li><b>Forfalt</b> vises i rødt når forfallsdatoen er passert. En purring uten egen forfallsdato viser <b>Snarest</b>.</li>
         <li>Kontonummer og KID står i blokker for å være lette å lese, men «Kopier» kopierer bare sifrene. Felt Claude var usikker på, er merket med ⚠.</li>
         <li>Et lite bilde av fakturaen vises øverst. Trykk på det for å se hele.</li>
-        <li>Det som lagres per faktura: post, kreditor (kontonummeret det betales til), fakturanummer, periode, forfall, beløp og, for vanlige giroer, KID. Selve bildet lagres ikke.</li>
+        <li>Det som lagres per faktura: post, kreditor (kontonummeret det betales til), fakturanummer, periode, forfall, beløp og KID-ene den er fakturert med (giroens og hver purrings). Selve bildet lagres ikke.</li>
+        <li><b>Betalt eller ikke:</b> en betaling fra banken kobles til fakturaene av seg selv bare når den går nøyaktig opp: KID-en i betalingen er fakturaens, eller den gikk til kreditorens kontonummer, og beløpet er det som gjenstår på de eldste ubetalte. 422 kr med purringens KID betaler september og oktober. Alt annet venter under <b>Betalinger uten faktura</b> (i Snart og under <i>Fakturaer</i> på posten), der du velger hvilke fakturaer den betaler.</li>
+        <li>Under <i>Fakturaer</i> på posten står hver faktura som Ubetalt, Delvis betalt eller Betalt, med betalingene som dekker den. Trykk på en betaling for å endre fordelingen. «Ikke betalt» tar betalingen av fakturaen, og den kobles ikke på nytt av seg selv. «Merk betalt» er for det du har betalt utenom banken appen ser. Forfalte fakturaer som ikke er betalt, vises i Snart.</li>
+        <li><b>Månedsbeløpet</b> for en regning regnes ut: et beløp du har skrevet inn selv vinner, ellers summen av månedens fakturaer, ellers bankbetalingene i måneden som ikke betaler en faktura. En betaling i november for fakturaene i september og oktober endrer derfor ikke november. Måned viser hvor beløpet kommer fra («fra fakturaer», «fra banken»), og «Overstyrt · bruk beregnet» fjerner et beløp du har skrevet inn.</li>
         <li>Bruker den samme API-nøkkelen som kvitteringene. Fakturaer i valuta regnes om til kroner.</li>
       </ul>`,
   },
@@ -172,7 +175,7 @@ const MANUAL = [
         <li>Saldoen etter siste transaksjon kan fylles inn.</li>
         <li><i>Snart</i> minner deg på å importere når det er over ti dager siden sist, eller lønna er kommet. Hentes alle brukskontoene du ser fra banken, kommer ikke påminnelsen.</li>
       </ul>
-      <p>Filen leses bare på enheten, og selve transaksjonene lagres ikke. Hele importen kan angres.</p>`,
+      <p>Filen leses bare på enheten. Transaksjoner på regninger og inntekter lagres (dato, beløp, de første 80 tegnene av teksten, kontonummeret og en KID som hører til en faktura), så månedsbeløpet kan regnes ut og betalinger kobles til fakturaer. Kjøp blir kjøp, som før. Hele importen kan angres.</p>`,
   },
   {
     title: "Spar: sparemål, forslag og poeng",

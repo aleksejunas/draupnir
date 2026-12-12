@@ -22,6 +22,13 @@ function personOfAccount(id) {
   return Store.accounts().find((a) => a.id === id)?.person_id || null;
 }
 
+// The first month anything was entered, when no start month is set
+function firstDataYm() {
+  const first = queryAll(Store.db, `SELECT MIN(ym) AS ym FROM (SELECT ym FROM actuals WHERE deleted = 0
+    UNION ALL SELECT ym FROM transactions WHERE deleted = 0 UNION ALL SELECT ym FROM invoices WHERE deleted = 0)`)[0]?.ym;
+  return first || null;
+}
+
 // Every expense since the start month that someone paid for others:
 // { date, what, amount, payer, owner (null = shared), item }.
 // unknown: shared expenses whose account isn't known (left out)
@@ -29,10 +36,18 @@ function oweEntries() {
   const from = startYm() || "0000-00";
   const today = todayYm();
   const items = new Map(Store.items().filter((it) => it.kind === "expense").map((it) => [it.id, it]));
-  const entered = new Map(); // item:ym -> amount typed in (bills, or spending without purchases)
-  for (const r of queryAll(Store.db,
-    "SELECT item_id, ym, SUM(amount) AS amount FROM actuals WHERE deleted = 0 AND amount IS NOT NULL AND ym >= ? AND ym <= ? GROUP BY item_id, ym",
-    [from, today])) entered.set(`${r.item_id}:${r.ym}`, r.amount);
+  // item:ym -> the month's amount that isn't purchases: typed in, from invoices or
+  // from the bank (amounts.js), and the payments of weekly items
+  const entered = new Map();
+  for (let ym = from === "0000-00" ? firstDataYm() : from; ym && ym <= today; ym = shiftYm(ym, 1)) {
+    const acts = Store.actualsFor(ym);
+    for (const id of acts.source.keys()) if (items.has(id)) entered.set(`${id}:${ym}`, acts.get(id));
+    for (const [id, days] of acts.payments) {
+      if (!items.has(id)) continue;
+      const sum = [...days.values()].reduce((s, v) => s + (v || 0), 0);
+      entered.set(`${id}:${ym}`, (entered.get(`${id}:${ym}`) || 0) + sum);
+    }
+  }
   const bought = new Set();
   const out = [];
   out.unknown = 0;

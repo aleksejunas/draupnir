@@ -1808,6 +1808,7 @@ function reminders() {
       text: `${receiptQueueCount} ${receiptQueueCount === 1 ? "kvittering venter" : "kvitteringer venter"} på godkjenning` });
   }
   if (typeof bankReminders === "function") out.push(...bankReminders());
+  if (typeof unpaidInvoiceReminders === "function") out.push(...unpaidInvoiceReminders(today));
   const imp = importReminder(today);
   if (imp) out.push({ kind: "import", importFile: true, text: imp.text, meta: imp.meta });
   for (const { a, c } of billCoverageWarnings()) {
@@ -1862,6 +1863,12 @@ function renderSoon() {
         return;
       }
       if (r.cover) { showCoverage(r.cover); return; }
+      if (r.unlinkedPayments) { openUnlinkedPayments(); return; }
+      if (r.invoiceItem) {
+        openItemDialog(r.invoiceItem);
+        document.getElementById("invoiceSection").open = true;
+        return;
+      }
       if (r.importFile) { document.getElementById("bankFile").click(); return; }
       if (r.close) { setTab("spar"); document.getElementById("closeCard")?.scrollIntoView({ block: "start" }); return; }
       if (r.focus) {
@@ -2225,6 +2232,9 @@ function unusualBadge(it, amount, usual) {
 
 // ---- Month ----
 
+// Where a month's amount comes from (amounts.js), shown on the row
+const AMOUNT_SOURCES = { invoices: "fra fakturaer", bank: "fra banken" };
+
 // Save a month's amount, or one payment's when `day` is given
 function saveAmountFromInput(item, input, day = null) {
   const amount = parseAmount(input.value);
@@ -2275,8 +2285,13 @@ function renderMonth() {
     },
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: it.name }),
-        el("div", { class: "row-meta", text: [`budsjett ${it.unsure || it.currency ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.currency ? fxText(it.currency, amountAtFx(it, viewYm)) : "", it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it)].filter(Boolean).join(" · ") }),
-        has ? unusualBadge(it, acts.get(it.id), usual(it)) : null),
+        el("div", { class: "row-meta", text: [`budsjett ${it.unsure || it.currency ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.currency ? fxText(it.currency, amountAtFx(it, viewYm)) : "", it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it), AMOUNT_SOURCES[acts.source.get(it.id)] || ""].filter(Boolean).join(" · ") }),
+        has ? unusualBadge(it, acts.get(it.id), usual(it)) : null,
+        acts.source.get(it.id) === "manual" && acts.computed.has(it.id) && acts.computed.get(it.id) !== acts.get(it.id)
+          ? el("button", { type: "button", class: "link-btn small", text: `Overstyrt · bruk beregnet (${kr(acts.computed.get(it.id))})`,
+            title: "Fjern beløpet du skrev inn, og bruk det fakturaene eller banken gir",
+            onclick: () => { Store.setActual(it.id, viewYm, null); render(); showToast("Bruker beregnet beløp", () => { undoSteps(1); render(); }); } })
+          : null),
       privateTag(it),
       personTag(it),
       el("input", {
@@ -2693,6 +2708,7 @@ function openItemDialog(item, defaults = {}) {
   resetPriceForm();
   document.getElementById("priceSection").open = false; // folded until needed
   renderPriceEditor();
+  if (typeof renderItemInvoices === "function") renderItemInvoices(editingId);
   updateDialogHints();
   dialog.showModal();
   if (!item) document.getElementById("fName").focus();

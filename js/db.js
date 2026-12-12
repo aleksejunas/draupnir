@@ -152,6 +152,30 @@ CREATE TABLE IF NOT EXISTS invoices(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS transactions(
+  id TEXT PRIMARY KEY,           -- date:amount:text pattern (bankTxId), the same from the bank feed and a CSV file
+  date TEXT NOT NULL,            -- 'YYYY-MM-DD'
+  ym TEXT NOT NULL,
+  item_id TEXT NOT NULL,         -- the bill or income it belongs to (purchases are rows in purchases)
+  amount INTEGER NOT NULL,       -- kr, signed as from the bank (a payment is negative)
+  account_id TEXT,
+  counterparty TEXT,             -- account number paid to / from, 11 digits
+  kid TEXT,                      -- a KID of a stored invoice found in it
+  text TEXT NOT NULL DEFAULT '', -- the bank's text, at most 80 characters
+  manual INTEGER NOT NULL DEFAULT 0, -- 1 = which invoices it pays was set by hand: left alone
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS transactions_ym ON transactions(ym);
+CREATE TABLE IF NOT EXISTS allocations(
+  id TEXT PRIMARY KEY,           -- tx_id || '|' || invoice_id
+  tx_id TEXT NOT NULL,           -- a transactions id, or 'manual:' || date for «Merk betalt»
+  tx_date TEXT NOT NULL,         -- 'YYYY-MM-DD' it was paid
+  invoice_id TEXT NOT NULL,
+  amount INTEGER NOT NULL,       -- kr of the payment that covers this invoice
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 `;
@@ -175,6 +199,8 @@ const SYNCED_TABLES = {
   events: ["id", "date", "kind", "ref", "amount", "points", "updated_at", "deleted"],
   rewards: ["id", "name", "points", "repeat", "claimed_at", "sort", "updated_at", "deleted"],
   invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "updated_at", "deleted"],
+  transactions: ["id", "date", "ym", "item_id", "amount", "account_id", "counterparty", "kid", "text", "manual", "updated_at", "deleted"],
+  allocations: ["id", "tx_id", "tx_date", "invoice_id", "amount", "updated_at", "deleted"],
 };
 
 function ensureSchema(db) {
@@ -227,10 +253,43 @@ function ensureSchema(db) {
     }
     db.exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('mode_migrated', '1')");
   }
+  migrateTransactions(db);
   if (!queryAll(db, "SELECT 1 FROM meta WHERE key = 'review_migrated'").length) {
     db.exec(`UPDATE items SET review = 1 WHERE category LIKE '%abonnement%' AND kind = 'expense';
              INSERT OR REPLACE INTO meta(key, value) VALUES ('review_migrated', '1')`);
   }
+}
+
+// Month amounts became worked out when read (amounts.js). Once per file:
+// the bank transactions of bills and income still in bankseen become rows in
+// transactions, and a stored amount goes when the month now gets the same
+// from them, or the month has invoices (it was their sum). Every other stored
+// amount stays, as typed in by hand, so nothing is lost.
+function migrateTransactions(db) {
+  if (queryAll(db, "SELECT 1 FROM meta WHERE key = 'tx_migrated'").length) return;
+  if (typeof bankTxId !== "function") return; // bankimport.js not loaded (tests): next time
+  const now = Date.now();
+  const items = new Map(queryAll(db, "SELECT * FROM items WHERE deleted = 0").map((it) => [it.id, it]));
+  const logged = (it) => it && !it.interval_days && (it.kind === "income" || itemMode(it) !== "spending");
+  for (const row of queryAll(db, "SELECT id, value FROM settings WHERE id LIKE 'bankseen:%' AND deleted = 0")) {
+    let seen;
+    try { seen = JSON.parse(row.value); } catch { continue; }
+    for (const e of Object.values(seen?.tx || {})) {
+      const it = items.get(e.s);
+      if (!logged(it) || !e.d || !e.a) continue;
+      db.run(`INSERT OR IGNORE INTO transactions(id, date, ym, item_id, amount, account_id, counterparty, kid, text, manual, updated_at, deleted)
+              VALUES(?, ?, ?, ?, ?, ?, NULL, NULL, ?, 0, ?, 0)`,
+      [bankTxId(e.d, e.a, e.t || ""), e.d, e.d.slice(0, 7), it.id, e.a, row.id.slice(9), String(e.t || "").slice(0, 80), now]);
+    }
+  }
+  for (const a of queryAll(db, "SELECT * FROM actuals WHERE deleted = 0 AND pay_date IS NULL AND amount IS NOT NULL")) {
+    const it = items.get(a.item_id);
+    const invoiced = queryAll(db, "SELECT 1 FROM invoices WHERE deleted = 0 AND item_id = ? AND ym = ? LIMIT 1", [a.item_id, a.ym]).length;
+    const txs = queryAll(db, "SELECT amount FROM transactions WHERE deleted = 0 AND item_id = ? AND ym = ?", [a.item_id, a.ym]);
+    const fromBank = txs.reduce((s, t) => s + (it?.kind === "income" ? t.amount : -t.amount), 0);
+    if (invoiced || (txs.length && fromBank === a.amount)) db.run("UPDATE actuals SET deleted = 1, updated_at = ? WHERE id = ?", [now, a.id]);
+  }
+  db.exec("INSERT OR REPLACE INTO meta(key, value) VALUES ('tx_migrated', '1')");
 }
 
 // Food is the most common purchase
@@ -612,11 +671,14 @@ const Store = {
     const map = new Map(c);
     map.payments = new Map([...c.payments].map(([k, v]) => [k, new Map(v)]));
     map.purchases = new Map([...c.purchases].map(([k, v]) => [k, { ...v }]));
+    map.source = new Map(c.source);
+    map.computed = new Map(c.computed);
     return map;
   },
   readActuals(ym) {
     const map = new Map();
     map.payments = new Map();
+    const overrides = [];
     for (const r of queryAll(
       this.db,
       "SELECT item_id, pay_date, amount FROM actuals WHERE ym = ? AND deleted = 0",
@@ -626,9 +688,22 @@ const Store = {
         if (!map.payments.has(r.item_id)) map.payments.set(r.item_id, new Map());
         map.payments.get(r.item_id).set(Number(r.pay_date.slice(8)), r.amount);
       } else {
-        map.set(r.item_id, r.amount);
+        overrides.push(r);
       }
     }
+    // Typed in > the month's invoices > bank transactions paying no invoice (amounts.js)
+    const month = monthAmounts({
+      overrides,
+      invoices: queryAll(this.db, "SELECT item_id, amount FROM invoices WHERE ym = ? AND deleted = 0", [ym]),
+      transactions: queryAll(this.db, "SELECT id, item_id, amount FROM transactions WHERE ym = ? AND deleted = 0", [ym]),
+      allocated: new Map(queryAll(this.db,
+        `SELECT a.tx_id, SUM(a.amount) AS amount FROM allocations a JOIN transactions t ON t.id = a.tx_id
+         WHERE t.ym = ? AND t.deleted = 0 AND a.deleted = 0 GROUP BY a.tx_id`, [ym]).map((r) => [r.tx_id, r.amount])),
+      kinds: new Map(queryAll(this.db, "SELECT id, kind FROM items").map((r) => [r.id, r.kind])),
+    });
+    for (const [id, amount] of month.amounts) map.set(id, amount);
+    map.source = month.source; // item id -> "manual" | "invoices" | "bank"
+    map.computed = month.computed; // what invoices and the bank give, also under an amount typed in
     // Spending items: the sum of the month's purchases is the actual amount.
     // A bill's entered amount wins; purchases on it (older receipts) count only without one.
     map.purchases = new Map(); // item_id -> { sum, count }
@@ -658,6 +733,67 @@ const Store = {
       [row.id, row.item_id, row.creditor, row.invoice_no || null, row.kid || null, row.period_start || null,
         row.period_end || null, row.due || null, row.ym, Math.round(row.amount), this.stamp()],
     );
+    this.changed();
+  },
+
+  deleteInvoice(id) {
+    this.remember("Slettet faktura", [["invoices", id]]);
+    this.db.run("UPDATE invoices SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.changed();
+  },
+
+  // Bank transactions of bills and income (the month's amount, amounts.js)
+  transactions() {
+    return this.cached("transactions", () => queryAll(this.db, "SELECT * FROM transactions WHERE deleted = 0 ORDER BY date, id"))
+      .map((r) => ({ ...r }));
+  },
+
+  // The same payment from a CSV file and the bank feed can have different
+  // texts: same account, date and amount is taken as the same. Returns the id used
+  saveTransaction(row) {
+    const same = row.account_id ? queryAll(this.db,
+      "SELECT id FROM transactions WHERE deleted = 0 AND account_id = ? AND date = ? AND amount = ? AND id <> ?",
+      [row.account_id, row.date, row.amount, row.id])[0] : null;
+    const id = same?.id || row.id;
+    const old = queryAll(this.db, "SELECT * FROM transactions WHERE id = ? AND deleted = 0", [id])[0];
+    this.remember("Transaksjon fra banken", [["transactions", id]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO transactions(id, date, ym, item_id, amount, account_id, counterparty, kid, text, manual, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      [id, row.date, row.date.slice(0, 7), row.item_id, Math.round(row.amount), row.account_id || old?.account_id || null,
+        row.counterparty || old?.counterparty || null, row.kid || old?.kid || null, String(row.text || "").slice(0, 80),
+        row.manual ?? old?.manual ?? 0, this.stamp()],
+    );
+    this.changed();
+    return id;
+  },
+
+  setTransactionManual(id, manual) {
+    this.remember("Fordeling av betaling", [["transactions", id]]);
+    this.db.run("UPDATE transactions SET manual = ?, updated_at = ? WHERE id = ?", [manual ? 1 : 0, this.stamp(), id]);
+    this.changed();
+  },
+
+  // Payments: which part of a bank transaction covers which invoice
+  allocations() {
+    return this.cached("allocations", () => queryAll(this.db, "SELECT * FROM allocations WHERE deleted = 0 ORDER BY tx_date, id"))
+      .map((r) => ({ ...r }));
+  },
+
+  saveAllocation(row) {
+    const id = `${row.tx_id}|${row.invoice_id}`;
+    this.remember("Betaling av faktura", [["allocations", id]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO allocations(id, tx_id, tx_date, invoice_id, amount, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, 0)`,
+      [id, row.tx_id, row.tx_date, row.invoice_id, Math.round(row.amount), this.stamp()],
+    );
+    this.changed();
+  },
+
+  deleteAllocation(id) {
+    this.remember("Fjernet betaling", [["allocations", id]]);
+    this.db.run("UPDATE allocations SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
     this.changed();
   },
 
