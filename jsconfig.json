@@ -1,0 +1,5 @@
+{
+  "compilerOptions": { "checkJs": false, "target": "es2022" },
+  "include": ["*.js"],
+  "exclude": ["sw.js", "server"]
+}
