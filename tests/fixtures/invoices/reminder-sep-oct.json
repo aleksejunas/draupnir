@@ -1,6 +1,7 @@
 {
   "is_invoice": true,
   "sender": "HK Norge",
+  "issue_date": "2026-11-05",
   "currency": "NOK",
   "account_number": "9001 06 01494",
   "item": "",

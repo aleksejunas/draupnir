@@ -153,4 +153,44 @@ assert.equal(ctx.txKid({ text: "REMA 1000 12345" }, kids), null);
 assert.equal(ctx.txCounterparty({ amount: -422, to: "NO93 9001 0601 494" }), "90010601494");
 assert.equal(ctx.txCounterparty({ amount: -422, to: "9001.06.01494" }), HK);
 
+// ---- Many documents at once: the payment list ----
+
+const docs = (...names) => names.map((name) => ({ name, data: fixture(name) }));
+const summary = (list) => ({
+  pay: list.payments.map((p) => `${p.doc.name}:${p.amount}`),
+  skip: list.skipped.map((x) => `${x.doc.name}:${x.reason}`).sort(),
+  likelyPaid: list.likelyPaid.map((l) => l.ym),
+  total: list.total,
+});
+
+// All four, in every order: pay the newest reminder (September and October) and November's giro
+for (const order of orders(names)) {
+  const list = summary(ctx.paymentList(docs(...order), [], [], TODAY));
+  assert.deepEqual(plain(list), {
+    pay: ["reminder-sep-oct:422", "giro-nov:211"],
+    skip: ["giro-oct:Er med i purringen reminder-sep-oct", "reminder-sep:Er med i purringen reminder-sep-oct"],
+    likelyPaid: [], total: 633,
+  }, order.join(", "));
+}
+
+// The newest reminder has only September: October, due before it and not in it, was likely paid
+const lateSep = { name: "reminder-sep-late", data: { ...fixture("reminder-sep"), issue_date: "2026-11-10", amount: 211 } };
+let list = summary(ctx.paymentList([...docs("giro-oct", "giro-nov", "reminder-sep-oct"), lateSep], [], [], TODAY));
+assert.deepEqual(plain(list.pay), ["reminder-sep-late:211", "giro-nov:211"]);
+assert.deepEqual(plain(list.likelyPaid), ["2026-10"]);
+assert.ok(list.skip.includes("giro-oct:Er trolig betalt") && list.skip.includes("reminder-sep-oct:Er med i purringen reminder-sep-late"), list.skip);
+
+// September is paid already (stored, with a payment): the reminder is paid less that, and says so
+const stored = importAll(["reminder-sep"]).rows.map((r) => ({ ...r, item_id: "fagforening" }));
+const sepPaid = [{ tx_id: "t", tx_date: "2026-10-30", invoice_id: stored[0].id, amount: 211 }];
+const full = ctx.paymentList(docs("reminder-sep-oct", "giro-nov"), stored, sepPaid, TODAY);
+assert.deepEqual(plain(summary(full).pay), ["reminder-sep-oct:211", "giro-nov:211"]);
+assert.match(full.payments[0].note, /faktura 2257391, som er betalt: betal 211 kr/);
+assert.deepEqual(plain(full.paid.map((l) => l.ym)), ["2026-09"]);
+
+// The same file twice is counted once; «Snarest» (a reminder without a due date) comes first
+list = ctx.paymentList(docs("giro-nov", "reminder-sep-oct", "reminder-sep-oct"), [], [], TODAY);
+assert.deepEqual(plain(summary(list).pay), ["reminder-sep-oct:422", "giro-nov:211"]);
+assert.ok(summary(list).skip.includes("reminder-sep-oct:Samme dokument to ganger"));
+
 console.log("invoice tests: OK");
