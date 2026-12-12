@@ -138,6 +138,20 @@ CREATE TABLE IF NOT EXISTS rewards(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS invoices(
+  id TEXT PRIMARY KEY,           -- creditor || ':' || invoice_no, 'kid:' || kid, or random (invoice.js)
+  item_id TEXT NOT NULL,         -- the bill it counts towards
+  creditor TEXT NOT NULL,        -- account number paid to, else the sender name in lower case
+  invoice_no TEXT,
+  kid TEXT,
+  period_start TEXT,             -- 'YYYY-MM-DD'
+  period_end TEXT,
+  due TEXT,                      -- 'YYYY-MM-DD'
+  ym TEXT NOT NULL,              -- 'YYYY-MM': the month it counts for
+  amount INTEGER NOT NULL,       -- kr
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 `;
@@ -160,6 +174,7 @@ const SYNCED_TABLES = {
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
   events: ["id", "date", "kind", "ref", "amount", "points", "updated_at", "deleted"],
   rewards: ["id", "name", "points", "repeat", "claimed_at", "sort", "updated_at", "deleted"],
+  invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "updated_at", "deleted"],
 };
 
 function ensureSchema(db) {
@@ -627,6 +642,23 @@ const Store = {
       if (modes.get(r.item_id) !== "bill" || !map.has(r.item_id)) map.set(r.item_id, r.sum);
     }
     return map;
+  },
+
+  // Invoices read from bills (invoice.js), all of them: there are few
+  invoices() {
+    return this.cached("invoices", () => queryAll(this.db, "SELECT * FROM invoices WHERE deleted = 0 ORDER BY ym, id"))
+      .map((r) => ({ ...r }));
+  },
+
+  saveInvoice(row) {
+    this.remember(`Faktura for «${this.itemName(row.item_id)}»`, [["invoices", row.id]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO invoices(id, item_id, creditor, invoice_no, kid, period_start, period_end, due, ym, amount, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      [row.id, row.item_id, row.creditor, row.invoice_no || null, row.kid || null, row.period_start || null,
+        row.period_end || null, row.due || null, row.ym, Math.round(row.amount), this.stamp()],
+    );
+    this.changed();
   },
 
   // One payment of a weekly/biweekly item; amount null clears it
