@@ -157,7 +157,7 @@ function saveWelcome(thenTour = false) {
     }));
     const balance = welcomeAmount(w.balance);
     if (balance !== null) {
-      const a = spendingAccounts()[0];
+      const a = spendingByAge()[0];
       Store.setSetting(`balance:${a.id}`, { amount: balance, date: isoDate(new Date()), at: Date.now() }, label);
     }
     if (!startYm()) Store.setSetting("start_ym", todayYm(), label);

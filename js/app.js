@@ -778,6 +778,12 @@ function spendingAccounts() {
   const list = Store.accounts().filter((a) => a.type === "spending" && !a.hidden);
   return list.length ? list : [{ id: "", name: "Brukskonto", person_id: null, spending: 1, type: "spending", implicit: true }];
 }
+// The spending accounts in the order they were added: the first is the main
+// one, where items without an account are drawn and purchases go by default.
+// (Lists show them by name; this order must not follow the name.)
+function spendingByAge() {
+  return [...spendingAccounts()].sort((a, b) => (a.sort || 0) - (b.sort || 0) || byName(a, b));
+}
 const ACCOUNT_TYPES = { spending: "Brukskonto", bills: "Regningskonto", savings: "Sparekonto" };
 
 // Banks let you name accounts after what they are for: «SMÅSPARING»,
@@ -857,7 +863,7 @@ function savingsAccounts() {
 }
 function accountOf(item) {
   if (item.account_id && Store.accounts().some((a) => a.id === item.account_id)) return item.account_id;
-  const spending = spendingAccounts();
+  const spending = spendingByAge();
   return (spending.find((a) => (a.person_id || null) === (item.person_id || null)) || spending[0]).id;
 }
 function accountVisible(a) {
@@ -2265,7 +2271,7 @@ function renderGetRight() {
     .sort((a, b) => amountAt(b, todayYm()) / (b.frequency || 1) - amountAt(a, todayYm()) / (a.frequency || 1));
   const reviewed = !!Store.setting("getright_reviewed");
   const income = items.some((it) => it.kind === "income" && (it.due_day || it.anchor_date || it.once_date));
-  const account = spendingAccounts().find((a) => accountVisible(a)) || spendingAccounts()[0];
+  const account = spendingByAge().find((a) => accountVisible(a)) || spendingByAge()[0];
   const balance = spendingAccounts().some((a) => Store.setting(`balance:${a.id}`));
   const done = [!!startYm(), income, balance, (reviewed || unsure.length > 0) && !unsure.length];
   if (done.every(Boolean)) { box.replaceChildren(); return; }

@@ -78,7 +78,7 @@ const MANUAL = [
       <p>Trykk den runde <b>+</b>-knappen nederst til høyre, skriv beløpet og trykk Enter. Matposten er valgt på forhånd. Butikk og dato er valgfritt, og én handel kan deles på flere poster.</p>
       <ul>
         <li><b>Betalt med:</b> velg kortet eller kontoen. Brukskontoene står øverst, og regnings- og sparekontoer under «Andre kontoer» (for eksempel drivstoff betalt fra bilkontoen). Appen husker hva du brukte sist.</li>
-        <li><b>Kvittering:</b> trykk kameraknappen og ta bilde, eller bildeknappen for et skjermbilde eller en PDF. Claude leser butikk, dato og varer og fordeler dem på postene. Du ser over og trykker «Lagre».</li>
+        <li><b>Kvittering:</b> trykk kameraknappen og ta bilde, eller bildeknappen for et skjermbilde eller en PDF. Claude leser butikk, dato og varer og fordeler dem på postene. Du ser over og trykker «Lagre». På en faktura eller et abonnement brukes datoen pengene trekkes (forfallsdato eller trekkdato), ikke fakturadatoen.</li>
         <li><b>Del til appen</b> (Android): <i>Del → Draupnir</i> fra et skjermbilde eller en PDF, eller hold inne app-ikonet og velg <b>Ny kvittering</b>. Delte bilder venter til du godkjenner dem.</li>
         <li>Lesingen krever en API-nøkkel fra Anthropic (<i>Oppsett → Lese kvitteringer</i>). En kvittering koster rundt 1 øre.</li>
         <li>Kvitteringer fra 1 000 kr lagres som bilde, og kjøpet får «Vis kvittering» (nyttig for garanti).</li>

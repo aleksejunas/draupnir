@@ -102,13 +102,14 @@ function receiptSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_receipt", "kind", "store", "date", "currency", "total", "lines", "card"],
+    required: ["is_receipt", "kind", "store", "date", "charge_date", "currency", "total", "lines", "card"],
     properties: {
       is_receipt: { type: "boolean" },
       kind: { type: "string", enum: ["handel", "abonnement", "regning", "annet"] },
       card: { type: "string" },
       store: { type: "string" },
       date: { type: "string" },
+      charge_date: { type: "string" },
       currency: { type: "string", enum: ["NOK", "USD", "EUR", "GBP", "SEK", "DKK"] },
       total: { type: "number" },
       lines: {
@@ -147,7 +148,9 @@ function receiptPrompt(items, keyOf) {
     "- kind: handel (vanlig handel i butikk: mat, husholdning, klær, bensin …), abonnement (strømmetjeneste,",
     "  programvare, app, medlemskap som trekkes jevnlig), regning (faktura, strøm, forsikring, telefon …) eller annet.",
     "- store: kort navn på butikken, f.eks. «Kiwi», «Rema 1000», «Clas Ohlson». Tom streng hvis ukjent.",
-    "- date: kjøpsdatoen som ÅÅÅÅ-MM-DD, eller tom streng hvis den ikke står.",
+    "- date: kjøpsdatoen eller fakturadatoen som ÅÅÅÅ-MM-DD, eller tom streng hvis den ikke står.",
+    "- charge_date: datoen pengene trekkes eller ble trukket fra kontoen, som ÅÅÅÅ-MM-DD: trekkdato, betalt dato,",
+    "  forfallsdato på en faktura eller datoen kortet belastes. Tom streng hvis ingen slik dato står (vanlig butikkvittering).",
     "- currency: valutaen beløpene står i: NOK for norske kroner (også når det står kr eller ingenting), ellers USD, EUR, GBP, SEK eller DKK.",
     "- total: totalbeløpet som ble betalt, i valutaen på kvitteringen (ikke regn om).",
     "- lines: én linje per vare med varenavnet slik det står og beløpet for linjen (antall × pris), i samme valuta.",
@@ -353,6 +356,14 @@ function receiptDate(text) {
   return text > today || text < addDays(today, -60) ? today : text;
 }
 
+// The date the money is drawn (an invoice's due date, a subscription's
+// charge date): up to 45 days ahead, so a bill due next month lands there
+function chargeDate(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text || "") || Number.isNaN(Date.parse(text))) return null;
+  const today = isoDate(new Date());
+  return text > addDays(today, 45) || text < addDays(today, -60) ? null : text;
+}
+
 // ---- The flow ----
 
 let receiptRun = 0; // a newer photo cancels an older reading
@@ -408,7 +419,8 @@ async function readIntoPurchase(current, run) {
     receiptKind: data.kind || "handel",
     ...(card && !current.payWith?.startsWith("adv:") ? { payWith: `card:${card.id}`, accountId: payWithAccount(`card:${card.id}`) } : {}),
     store: current.store || data.store || "",
-    date: receiptDate(data.date),
+    // When the money leaves the account counts, not the invoice date
+    date: chargeDate(data.charge_date) || receiptDate(data.date),
     summary: [data.store, fx ? `${fxText(fx.currency, fx.total)} → ${kr(total)} (kurs ${fxNumber.format(fx.rate)} + ${String(fxMarkup()).replace(".", ",")} % påslag)` : kr(total)].filter(Boolean).join(" · "),
   });
   if (fx?.warning) current.warning = [warning, fx.warning].filter(Boolean).join(" ");
