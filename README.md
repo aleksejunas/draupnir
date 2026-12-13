@@ -295,7 +295,12 @@ til side.
   Anthropic (*Oppsett → Lese kvitteringer*). Nøkkelen lagres bare på enheten, og
   en kvittering koster rundt 1 øre. Kvitteringer som PDF (fra e-post eller
   nettbutikker) leses også: velg PDF-en med bildeknappen eller del den til
-  appen. Claude leser PDF-en direkte, og i Dropbox lagres den som PDF. På
+  appen. Claude leser PDF-en direkte, og i Dropbox lagres den som PDF. En
+  faktura eller et abonnement får datoen pengene trekkes (forfallsdato eller
+  trekkdato), ikke fakturadatoen. Ser Claude at det er en faktura (eFaktura,
+  AvtaleGiro, giro), viser kjøpsarket «Legg inn som faktura», som sender filen
+  videre til fakturaleseren (`renderPurchaseInvoiceOffer`), så den havner på
+  regningen sin i stedet for som et kjøp. På
   Android kan du også dele et skjermbilde eller en PDF rett til appen (*Del →
   Draupnir*), eller holde inne app-ikonet og velge **Ny kvittering**. Delte
   bilder venter i en kø på enheten til du har godkjent dem, og kortet **Snart**

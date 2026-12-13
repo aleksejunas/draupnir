@@ -188,6 +188,29 @@ function purchaseTotal() {
   return purchase.parts.reduce((s, p) => s + (p.amount || 0), 0);
 }
 
+// Claude read a bill or a subscription (an eFaktura, AvtaleGiro): it belongs
+// with the invoices, on its bill item and paid on its due date, not as a
+// purchase. One tap hands the same file to the invoice reader (invoice.js).
+function renderPurchaseInvoiceOffer() {
+  const box = document.getElementById("pInvoice");
+  if (!box) return;
+  const bill = purchase.receiptKind === "regning" || purchase.receiptKind === "abonnement";
+  if (purchase.editing || purchase.status !== "done" || !bill || !purchase.photoFile || typeof startInvoice !== "function") {
+    box.replaceChildren();
+    return;
+  }
+  const file = purchase.photoFile;
+  box.replaceChildren(el("div", { class: "type-suggest purchase-invoice" },
+    el("p", { class: "small", text: purchase.receiptKind === "regning"
+      ? "Dette ser ut som en faktura. Betales den med eFaktura, AvtaleGiro eller giro, legg den inn som faktura: da havner den på regningen sin og forfallsdatoen, og betalingen fra banken kobles til den."
+      : "Dette ser ut som et abonnement. Kommer det som eFaktura eller AvtaleGiro, legg det inn som faktura i stedet for som kjøp." }),
+    el("button", { type: "button", class: "btn-primary small-btn", text: "Legg inn som faktura",
+      onclick: () => {
+        purchaseDialog.close(); // (drops a reading still under way, receipt.js)
+        startInvoice(file);
+      } })));
+}
+
 function renderPurchaseDialog() {
   const ranked = purchaseItemsRanked();
   const extra = monthlyExpenseItems().filter((it) => purchase.parts.some((p) => p.item_id === it.id) && !ranked.some((r) => r.id === it.id));
@@ -196,6 +219,7 @@ function renderPurchaseDialog() {
   const single = purchase.parts.length === 1;
 
   document.getElementById("purchaseTitle").textContent = purchase.editing ? "Endre kjøp" : "Nytt kjøp";
+  renderPurchaseInvoiceOffer();
   document.getElementById("pDelete").hidden = !purchase.editing;
   document.getElementById("pStore").value = purchase.store;
   document.getElementById("pDate").value = purchase.date;
