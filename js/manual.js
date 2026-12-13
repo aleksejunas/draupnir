@@ -241,7 +241,7 @@ const MANUAL = [
       <p><i>Oppsett → Varsler</i>: ett varsel dagen før og samme dag som regninger trekkes, for eksempel «I morgen: Strøm ≈ 1 200 kr». Regninger med eFaktura merkes «godkjenn».</p>
       <p><b>Lav saldo:</b> skriv inn en grense under Varsler, for eksempel 1 000 kr. Går «Igjen til neste utbetaling» under den, står «Under grensen din på 1 000 kr» i kortet på Oversikt, og med varsler på kommer det et varsel («Lite igjen på Brukskonto: 800 kr»). Varselet kommer én gang per nytt beløp, ikke hver dag. Grensen gjelder hele husstanden; tomt felt betyr ingen grense.</p>
       <ul>
-        <li>Krever at appen er <b>installert på hjemskjermen i Chrome på Android</b>.</li>
+        <li>Krever at appen er <b>installert på hjemskjermen i Chrome på Android</b>. I andre nettlesere, for eksempel Vivaldi, kommer varslene bare når du åpner appen.</li>
         <li>Chrome bestemmer når på døgnet varselet kommer, omtrent én gang i døgnet. Bruker du appen sjelden, kan det gå lenger.</li>
         <li>Ingenting sendes fra telefonen. Gjelder bare enheten du slår det på.</li>
         <li><b>Send testvarsel</b> viser hvordan det ser ut.</li>

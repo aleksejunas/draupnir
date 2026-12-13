@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 137, date: "2026-12-13", items: [
+    "Varsler: Oppsett sier nå tydelig når nettleseren bare viser varsler mens appen er åpen (for eksempel Vivaldi), og at Chrome også varsler når appen er lukket.",
+  ] },
   { v: 136, date: "2026-12-13", items: [
     "Passordet for private poster: 1Password og andre passordbehandlere kan nå lage, lagre og fylle det inn (under navnet «Draupnir – deg»).",
   ] },
