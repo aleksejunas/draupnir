@@ -141,7 +141,7 @@ function defaultPayWith() {
   let last = null;
   try { last = localStorage.getItem(PAY_WITH_KEY); } catch { /* none */ }
   const valid = last && (last.startsWith("card:") ? Store.cards().some((c) => `card:${c.id}` === last)
-    : spendingAccounts().some((a) => `acc:${a.id}` === last));
+    : shownAccounts().some((a) => `acc:${a.id}` === last));
   return valid ? last : `acc:${defaultPurchaseAccount()}`;
 }
 
@@ -209,6 +209,12 @@ function renderPurchaseDialog() {
   accSel.replaceChildren(
     ...(cards.length ? [el("optgroup", { label: "Kort" }, ...cards.map((c) => el("option", { value: `card:${c.id}`, text: cardLabel(c) })))] : []),
     el("optgroup", { label: "Konto" }, ...accounts.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) }))),
+    // Paid from a bill or savings account too (fuel from the car account)
+    ...(() => {
+      const others = shownAccounts().filter((a) => !accounts.some((x) => x.id === a.id));
+      return others.length ? [el("optgroup", { label: "Andre kontoer" },
+        ...others.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) })))] : [];
+    })(),
     ...(typeof openAdvances === "function" ? [el("optgroup", { label: "Penger gitt til noen" },
       ...advances.map((a) => el("option", { value: `adv:${a.id}`, text: `Pengene ${advanceLabel(a)} fikk (${kr(a.amount)})` })),
       el("option", { value: "adv:new", text: "Penger jeg ga noen til å handle …" }))] : []));
@@ -439,8 +445,10 @@ function savePurchase() {
   const label = `Kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`;
   const cardId = payWithCard(purchase.payWith);
   const advanceId = purchase.payWith?.startsWith("adv:") ? purchase.payWith.slice(4) : null;
-  // One spending account and no card: the item's own account (null), as before
-  const accountId = spendingAccounts().length > 1 || cardId ? purchase.accountId : null;
+  // One spending account and no card: the item's own account (null), as
+  // before; another kind of account is always kept
+  const other = purchase.accountId && !spendingAccounts().some((a) => a.id === purchase.accountId);
+  const accountId = spendingAccounts().length > 1 || cardId || other ? purchase.accountId : null;
   // An advance is for this once, not the next purchase
   if (!advanceId) { try { localStorage.setItem(PAY_WITH_KEY, purchase.payWith); } catch { /* next time */ } }
   // Spending items get purchases; a bill (e.g. a subscription's receipt) gets
