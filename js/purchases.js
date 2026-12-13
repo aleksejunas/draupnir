@@ -204,7 +204,7 @@ function renderPurchaseDialog() {
   accSel.value = purchase.payWith;
   document.getElementById("pAccountField").hidden = accounts.length < 2 && !cards.length;
   fillOptions("storeList", [...new Set(Store.purchases({ after: addDays(isoDate(new Date()), -365) })
-    .filter((p) => !isHiddenPurchase(p)).map((p) => p.store).filter(Boolean))].slice(0, 40));
+    .filter((p) => !purchaseHidden(p)).map((p) => p.store).filter(Boolean))].slice(0, 40));
 
   const box = document.getElementById("pParts");
   if (!items.length) {
@@ -611,9 +611,10 @@ function purchasesSince(accountId, date, at) {
 // same purchase: the receipt takes its place. The closest date wins.
 function matchingBankPurchase(total, date) {
   const receipts = new Map();
+  const hidden = hiddenItemIds();
   for (const p of Store.purchases({ after: addDays(date, -4) })) {
     // Someone else's private purchase is never taken by this person's receipt
-    if (p.source !== "bank" || p.date > addDays(date, 4) || isHiddenPurchase(p)) continue;
+    if (p.source !== "bank" || p.date > addDays(date, 4) || purchaseHidden(p, hidden)) continue;
     const r = receipts.get(p.receipt_id) || { id: p.receipt_id, sum: 0, date: p.date, store: p.store };
     r.sum += p.amount;
     receipts.set(p.receipt_id, r);
@@ -625,8 +626,9 @@ function matchingBankPurchase(total, date) {
 function matchingPurchase(tx, used = new Set()) {
   if (tx.amount >= 0) return null;
   const receipts = new Map();
+  const hidden = hiddenItemIds();
   for (const p of Store.purchases({ after: addDays(tx.date, -4) })) {
-    if (p.date > addDays(tx.date, 3) || p.source === "bank") continue;
+    if (p.date > addDays(tx.date, 3) || p.source === "bank" || purchaseHidden(p, hidden)) continue;
     const r = receipts.get(p.receipt_id) || { id: p.receipt_id, sum: 0, store: p.store, date: p.date };
     r.sum += p.amount;
     receipts.set(p.receipt_id, r);

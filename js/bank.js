@@ -602,7 +602,7 @@ function bankSort(account, txs) {
   const seen = bankSeen(account.id);
   const since = seen.since || bankFirstDay();
   const tx = { ...seen.tx };
-  const items = Store.items();
+  const items = choosableItems();
   const rules = Store.importRules();
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
   const used = new Set();

@@ -1021,8 +1021,9 @@ document.getElementById("addPrizeBtn").addEventListener("click", () => { prizeFo
 // Tagged lines from receipts dated after `after`: [{ date, ym, tag, text, amount }]
 function treatLines(after) {
   const out = [];
+  const hidden = hiddenItemIds();
   for (const p of Store.purchases({ after })) {
-    if (!p.lines) continue;
+    if (!p.lines || purchaseHidden(p, hidden)) continue;
     for (const l of JSON.parse(p.lines)) {
       if (l.tag && LINE_TAGS[l.tag]) out.push({ date: p.date, ym: p.ym, tag: l.tag, text: l.text, amount: l.amount });
     }
@@ -1038,7 +1039,7 @@ async function tagOldReceipts() {
   tagging = "running";
   renderTreats();
   try {
-    const rows = Store.purchases().filter((p) => p.lines && JSON.parse(p.lines).some((l) => !("tag" in l)));
+    const rows = Store.purchases().filter((p) => p.lines && !purchaseHidden(p) && JSON.parse(p.lines).some((l) => !("tag" in l)));
     const learned = learnedTagRules();
     const ask = [...new Set(rows.flatMap((p) => JSON.parse(p.lines).filter((l) => !("tag" in l) && !learned.has(lineKey(l.text))).map((l) => l.text)))];
     const answers = ask.length ? await tagLineTexts(ask) : new Map();
@@ -1086,7 +1087,7 @@ function treatLimitBox(total) {
 
 // Receipts read before lines were tagged
 function untaggedReceipts() {
-  return new Set(Store.purchases().filter((p) => p.lines && JSON.parse(p.lines).some((l) => !("tag" in l)))
+  return new Set(Store.purchases().filter((p) => p.lines && !purchaseHidden(p) && JSON.parse(p.lines).some((l) => !("tag" in l)))
     .map((p) => p.receipt_id)).size;
 }
 

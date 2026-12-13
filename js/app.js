@@ -188,6 +188,24 @@ function isHiddenPrivate(it) {
 function isHiddenPurchase(p) {
   return !!p.private_person && p.private_person !== me;
 }
+// Ids of the items that are someone else's private ones
+function hiddenItemIds() {
+  return new Set(Store.items().filter(isHiddenPrivate).map((it) => it.id));
+}
+// A purchase the others shouldn't see: on someone else's private item, or
+// from an account someone else has shared as «private»
+function purchaseHidden(p, hidden = hiddenItemIds()) {
+  return isHiddenPurchase(p) || hidden.has(p.item_id);
+}
+// Invoices on someone else's private items are left out everywhere
+function visibleInvoices() {
+  const hidden = hiddenItemIds();
+  return Store.invoices().filter((r) => !hidden.has(r.item_id));
+}
+// The items someone may choose or be offered (bank import, rules): not someone else's private ones
+function choosableItems() {
+  return Store.items().filter((it) => !isHiddenPrivate(it));
+}
 
 function budgetItems() {
   const items = Store.items();

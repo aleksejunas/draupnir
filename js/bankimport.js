@@ -461,7 +461,7 @@ async function openBankImport(file) {
 // The dialog for a list of transactions. `accountId`: the account they are
 // from, when that is known (the bank feed)
 function openImportTxs(txs, accountId = "") {
-  const items = Store.items();
+  const items = choosableItems();
   const rules = Store.importRules();
   const used = new Set();
   const known = accountId && Store.accounts().find((a) => a.id === accountId);
@@ -485,7 +485,7 @@ function openImportTxs(txs, accountId = "") {
 }
 
 function renderBankImport() {
-  const items = Store.items();
+  const items = choosableItems();
   const options = (kind) => [el("option", { value: "", text: "Ignorer" }),
     ...items.filter((it) => it.kind === kind).map((it) => el("option", { value: it.id, text: `${it.name} (${it.category || NO_CATEGORY})` }))];
   const row = (r) => {
