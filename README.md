@@ -582,10 +582,13 @@ til side.
     oppføringer fra før ryddes bort (`bankDropDoubles`). En id banken ikke
     lenger gir, innenfor perioden som er hentet, tas for samme transaksjon
     som en med samme beløp innen tre dager: den flyttes dit, eller fjernes
-    hvis den nye allerede er tatt. I «Til godkjenning» fjerner «Fjern
-    duplikater» (`bankLikelyDoubles`) ventende rader med samme beløp innen
-    tre dager og et ord felles i teksten; en ekte rad som går, tas igjen ved
-    neste henting fordi banken fortsatt gir id-en. Reserverte kjøp tas når
+    hvis den nye allerede er tatt. «Ny post …» i listen lager en post fra
+    raden (navn, kategori, eier, og kontoen raden er fra); står navnet til
+    noen i husstanden i teksten (`importPersonOf`), foreslås «Fra <navn>»,
+    kategori «Bidrag» og den personen som eier. I «Til godkjenning» fjerner
+    «Fjern duplikater» (`bankLikelyDoubles`) ventende rader med samme beløp
+    innen tre dager og et ord felles i teksten; en ekte rad som går, tas igjen
+    ved neste henting fordi banken fortsatt gir id-en. Reserverte kjøp tas når
     de er bokført,
     og egne overføringer, mikrosparing og kvitteringer du allerede har,
     hoppes over.

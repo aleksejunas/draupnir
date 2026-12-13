@@ -495,6 +495,51 @@ function openImportTxs(txs, accountId = "") {
   document.getElementById("importDialog").showModal();
 }
 
+// Someone in the household the money came from or went to, by name in the text
+function importPersonOf(tx) {
+  const text = String(tx.text || "").toLowerCase();
+  return Store.people().find((p) => {
+    const first = String(p.name || "").trim().toLowerCase().split(/\s+/)[0];
+    return first.length >= 3 && new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u").test(text);
+  }) || null;
+}
+
+// «Ny post …»: an item made from the row, with name, category and owner.
+// Money from someone in the household: «Fra <name>», theirs, kept on this
+// account (what it is earmarked for)
+function importNewItemBox(r) {
+  const income = r.tx.amount > 0;
+  const person = importPersonOf(r.tx);
+  if (!r.newItem) {
+    const words = bankPattern(r.tx.text);
+    const fallback = words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
+    r.newItem = person
+      ? { name: `${income ? "Fra" : "Til"} ${person.name}`, category: income ? "Bidrag" : "Overføring", person_id: person.id }
+      : { name: fallback, category: income ? "Annen inntekt" : "", person_id: "" };
+  }
+  const n = r.newItem;
+  const field = (key, label, attrs = {}) => el("input", { type: "text", value: n[key] || "", placeholder: label, "aria-label": label,
+    oninput: (e) => { n[key] = e.target.value; }, ...attrs });
+  return el("div", { class: "import-new-item" },
+    field("name", "Navn på posten"),
+    field("category", "Kategori"),
+    el("select", { "aria-label": "Hvem posten tilhører", onchange: (e) => { n.person_id = e.target.value; } },
+      el("option", { value: "", selected: !n.person_id || null, text: "Felles" }),
+      ...Store.people().map((p) => el("option", { value: p.id, selected: n.person_id === p.id || null, text: p.name }))),
+    el("button", { type: "button", class: "btn-primary small-btn", text: "Opprett",
+      onclick: () => {
+        if (!String(n.name || "").trim()) return;
+        const kind = income ? "income" : "expense";
+        const id = Store.saveItem({ kind, name: n.name.trim(), category: (n.category || "").trim(), type: "variable", frequency: 1,
+          amount: Math.round(Math.abs(r.tx.amount)), person_id: n.person_id || null, account_id: importAccount.id || importFeed?.accountId || null });
+        // The same sender in other rows gets it too
+        const pattern = bankPattern(r.tx.text);
+        for (const x of importRows) if (x === r || (!x.itemId && pattern && bankPattern(x.tx.text) === pattern && (x.tx.amount > 0) === income)) x.itemId = id;
+        delete r.newItem;
+        renderBankImport();
+      } }));
+}
+
 function renderBankImport() {
   const items = choosableItems();
   const options = (kind) => [el("option", { value: "", text: "Ignorer" }),
@@ -505,9 +550,11 @@ function renderBankImport() {
       onchange: (e) => {
         const was = r.itemId;
         r.itemId = e.target.value; r.ai = false; r.dupIgnored = false;
-        if ((was === "adv:new") !== (r.itemId === "adv:new")) renderBankImport(); else updateImportSummary();
+        if ((was === "adv:new") !== (r.itemId === "adv:new") || (was === "new") !== (r.itemId === "new")) renderBankImport();
+        else updateImportSummary();
       } },
-    ...options(kind), ...(typeof advanceOptions === "function" ? advanceOptions(kind) : []));
+    ...options(kind), ...(typeof advanceOptions === "function" ? advanceOptions(kind) : []),
+    el("option", { value: "new", text: "Ny post …" }));
     sel.value = r.itemId;
     // Who got the money, for a new advance
     const advName = r.itemId === "adv:new" ? el("input", { type: "text", class: "import-adv-name", placeholder: "Hvem fikk pengene? (f.eks. Sønnen)",
@@ -528,7 +575,7 @@ function renderBankImport() {
       el("span", { class: "import-date", text: `${Number(r.tx.date.slice(8))}.${Number(r.tx.date.slice(5, 7))}.` }),
       el("span", { class: "import-text", text: `${r.ai ? "✨ " : ""}${r.tx.text}` }),
       el("span", { class: "import-amount", text: kr(r.tx.amount) }),
-      sel, advName, suggest);
+      sel, advName, r.itemId === "new" ? importNewItemBox(r) : null, suggest);
   };
   const matched = importRows.filter((r) => r.itemId);
   const logged = importRows.filter((r) => !r.itemId && r.logged);
@@ -882,6 +929,8 @@ function initBankImport() {
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); stop(); });
   dialog.addEventListener("close", () => { importFeed = null; });
   document.getElementById("importApplyBtn").addEventListener("click", () => {
+    // «Ny post …» without «Opprett»: ignored, like no item
+    for (const r of importRows) if (r.itemId === "new") r.itemId = "";
     const moves = importMoveSuggestions().map((it) => it.id).filter((id) => importMoves.get(id));
     const balance = parseAmount(importAccount.balance);
     const prices = importPriceSuggestions().filter((p) => importPriceTicks.get(p.item.id))

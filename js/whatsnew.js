@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 142, date: "2026-12-13", items: [
+    "«Til godkjenning» og bankimporten: velg «Ny post …» for å lage en post rett fra transaksjonen. Penger fra noen i husstanden, for eksempel til huslånet, foreslås som «Fra <navn>» med vedkommende som eier.",
+  ] },
   { v: 141, date: "2026-12-13", items: [
     "«Hvem skylder hvem»: felles utgifter kan nå deles etter inntekt eller egen prosent i stedet for likt. Velg under «Felles deles» øverst på kortet.",
   ] },
