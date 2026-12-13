@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 136, date: "2026-12-13", items: [
+    "Passordet for private poster: 1Password og andre passordbehandlere kan nå lage, lagre og fylle det inn (under navnet «Draupnir – deg»).",
+  ] },
   { v: 135, date: "2026-12-13", items: [
     "Penger til noen som handler for deg: gir du sønnen 350 kr og han handler for 170, er det bare 170 kr som føres på posten. Resten vises som «Penger ute» på Oversikt til den er tilbake på konto, kontant, eller han får beholde den.",
   ] },
