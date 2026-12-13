@@ -884,6 +884,10 @@ const paydayOpen = new Set(); // accounts whose bill list is unfolded
 
 // What belongs to one spending account: the figure, its balance field and
 // the bills before payday
+// «Varsel om lav saldo»: a limit for «Igjen til neste utbetaling» (synced; notify.js warns below it)
+const lowBalanceLimit = () => Store.setting("low_balance")?.limit || null;
+const belowLimit = (left) => lowBalanceLimit() !== null && left !== null && left < lowBalanceLimit();
+
 function paydayContent(a, f, compact = false) {
   const key = `balance:${a.id}`;
   const input = el("input", {
@@ -912,7 +916,8 @@ function paydayContent(a, f, compact = false) {
     : el("div", {},
       // In the shared card the row's summary already shows the figure
       compact ? null : el("div", { class: `payday-big ${f.left >= 0 ? "good" : "bad"}`, text: paydayAmountText(f) }),
-      el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }));
+      el("div", { class: "payday-sub", text: `≈ ${kr(Math.floor(f.left / f.days))} per dag i ${f.days} ${f.days === 1 ? "dag" : "dager"} · ${nextText}` }),
+      belowLimit(f.left) ? el("div", { class: "payday-low", text: `Under grensen din på ${kr(lowBalanceLimit())}` }) : null);
   const rows = [...f.arrived.map((p) => ({ ...p, in: true })), ...f.bills];
   const spentLine = f.spent ? el("div", { class: "payday-sub", text: `Kjøp ført siden saldoen: −${kr(f.spent)}${f.micro ? ` · mikrospar −${kr(f.micro)}` : ""}` }) : null;
   return [big,

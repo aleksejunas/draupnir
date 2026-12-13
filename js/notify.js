@@ -21,6 +21,14 @@ function billSchedule() {
     .map((p) => ({ date: p.date, name: p.it.name, amount: p.amount, estimate: !!p.estimate || !!p.it.currency, efaktura: p.it.pay_method === "efaktura" }));
 }
 
+// Spending accounts with less left until payday than the limit: { name, left, limit }
+function lowBalances() {
+  const limit = lowBalanceLimit();
+  if (limit === null) return [];
+  return spendingAccounts().filter(accountVisible).map((a) => ({ a, f: paydayFigures(a) }))
+    .filter(({ f }) => belowLimit(f.left)).map(({ a, f }) => ({ name: a.name, left: Math.round(f.left), limit }));
+}
+
 let notifyWritten = "";
 async function writeNotifySchedule() {
   if (!("caches" in window)) return;
@@ -31,16 +39,19 @@ async function writeNotifySchedule() {
     return;
   }
   const bills = billSchedule();
-  const key = JSON.stringify(bills);
+  const low = lowBalances();
+  const key = JSON.stringify({ bills, low });
   if (key === notifyWritten) return;
   // Keep what the service worker has already shown
   const old = await cache.match(NOTIFY_FILE).then((r) => r?.json()).catch(() => null);
-  await cache.put(NOTIFY_FILE, new Response(JSON.stringify({ bills, shown: old?.shown || "" }), { headers: { "Content-Type": "application/json" } }));
+  await cache.put(NOTIFY_FILE, new Response(JSON.stringify({ bills, low, shown: old?.shown || "", lowShown: old?.lowShown || "" }),
+    { headers: { "Content-Type": "application/json" } }));
   notifyWritten = key;
 }
 
 let notifyTimer = null;
 function scheduleNotifyWrite() {
+  renderLowBalance();
   if (!notifyOn()) return;
   clearTimeout(notifyTimer);
   notifyTimer = setTimeout(() => writeNotifySchedule().catch((e) => console.warn("notify schedule", e)), 1500);
@@ -116,7 +127,23 @@ async function renderNotify() {
       : "Denne nettleseren kan ikke vise varsler.";
 }
 
+// The limit field (shown whether notifications are on or not: the card warns too)
+function renderLowBalance() {
+  const input = document.getElementById("lowBalanceLimit");
+  if (document.activeElement !== input) input.value = lowBalanceLimit() ?? "";
+}
+
 function initNotify() {
+  const input = document.getElementById("lowBalanceLimit");
+  input.addEventListener("change", () => {
+    const n = parseAmount(input.value);
+    const limit = input.value.trim() === "" ? null : Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+    if (limit === undefined) { input.classList.add("invalid"); return; }
+    input.classList.remove("invalid");
+    Store.setSetting("low_balance", limit === null ? null : { limit }, limit === null ? "Fjernet grensen for lav saldo" : `Grense for lav saldo: ${kr(limit)}`);
+    render();
+  });
+  renderLowBalance();
   document.getElementById("notifyOnBtn").addEventListener("click", turnNotifyOn);
   document.getElementById("notifyOffBtn").addEventListener("click", turnNotifyOff);
   document.getElementById("notifyTestBtn").addEventListener("click", () => sendTestNotification().catch((e) => alert(`Fikk ikke sendt: ${e.message}`)));

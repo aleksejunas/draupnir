@@ -68,7 +68,7 @@ Kildene er Snorres *Edda* (*Gylvaginning* og *Skaldskaparmål*) og eddadiktet *S
   - **Hva det kommer av:** viser de siste utgiftene og oppgjørene. Private poster vises som «Privat» for de andre.
   - **Ukjent betaler:** felles beløp der appen ikke vet hvilken konto som ble brukt, telles ikke, og kortet sier hvor mange det er.
   - **Oppsett:** kontoene må ha eier under *Oppsett → Kontoer*. Funksjonen kan slås av under *Funksjoner*.
-- **Varsler om regninger** (*Oppsett → Varsler*): et varsel dagen før og samme dag som regninger trekkes, samlet i én melding, for eksempel «I morgen: Strøm ≈ 1 200 kr, Netflix 129 kr». Regninger med eFaktura merkes «godkjenn».
+- **Varsler om regninger** (*Oppsett → Varsler*): et varsel dagen før og samme dag som regninger trekkes, samlet i én melding, for eksempel «I morgen: Strøm ≈ 1 200 kr, Netflix 129 kr». Regninger med eFaktura merkes «godkjenn». **Lav saldo:** en grense for «Igjen til neste utbetaling» (feltet under Varsler, innstillingen `low_balance`, synket). Under grensen viser kortet «Under grensen din på 1 000 kr», og appen skriver brukskontoene som er under (navn, beløp, grense) i den samme filen til service workeren, som viser «Lite igjen på Brukskonto» én gang per nytt beløp.
   - **Ingen server:** appen legger de neste fem ukenes regninger i en liten fil på telefonen, og Android vekker appen omtrent én gang i døgnet (Periodic Background Sync) for å sjekke. Ingenting sendes fra telefonen.
   - **Krav:** appen må være installert på hjemskjermen i Chrome på Android.
   - **Tidspunkt:** Chrome bestemmer når på døgnet varselet kommer, og bruker du appen sjelden, kan det gå lenger mellom hver gang.
