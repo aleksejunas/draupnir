@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 141, date: "2026-12-13", items: [
+    "«Hvem skylder hvem»: felles utgifter kan nå deles etter inntekt eller egen prosent i stedet for likt. Velg under «Felles deles» øverst på kortet.",
+  ] },
   { v: 140, date: "2026-12-13", items: [
     "Retting: appen kunne ikke starte («can't convert undefined to object») på en enhet der en privat konto fra banken var låst med passord. Den starter nå, og den låste kontoen venter på passordet som før.",
   ] },
