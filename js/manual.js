@@ -206,7 +206,7 @@ const MANUAL = [
       <ul>
         <li>Filteret <b>Hvem</b> øverst viser én person om gangen.</li>
         <li>En post kan merkes 🔒 <b>privat</b>. På andres enheter vises den bare som én samlet linje («Privat – Kari: 129 kr»). Kjøp, kvitteringer og fakturaer på posten er skjult overalt for de andre: i søk, butikkforslag, Kos og småkjøp, bankimporten og betalingslisten. I «Hvem skylder hva» står de som én sum per måned.</li>
-        <li><b>Lås private poster med passord</b> (Oppsett → Personer): navn og kategori på dine private poster, og butikk og kvittering på kjøpene, krypteres før de forlater enhetene dine. Beløpene står åpne, så summene går opp for de andre. På en ny enhet skriver du passordet én gang («Lås opp» på Oversikt). <b>Glemmer du passordet, er navnene borte for godt</b>, så ta gjerne en kopi først. Du kan bytte passord, låse enheten igjen eller slå det av.</li>
+        <li><b>Lås private poster med passord</b> (Oppsett → Personer): navn og kategori på dine private poster, kjøpene, betalingene og fakturaene på dem, bankreglene og det banken har hentet fra dine private kontoer, krypteres før det forlater enhetene dine. Beløpene står åpne, så summene går opp for de andre. Trykk «Vis» ved feltet for å se det du skriver, og «Vis passordene» for å sammenligne de to. På en ny enhet skriver du passordet én gang («Lås opp» på Oversikt); til da hentes ikke kjøp fra dine private kontoer. <b>Glemmer du passordet, er det krypterte borte for godt</b>, så ta gjerne en kopi først. Du kan bytte passord, låse enheten igjen eller slå det av.</li>
         <li>Dette er diskresjon, ikke sikkerhet: alle data ligger i den delte databasen.</li>
       </ul>`,
   },

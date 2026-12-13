@@ -1142,3 +1142,8 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .seal-banner { border-left: 4px solid var(--violet); }
 .seal-form { display: flex; flex-direction: column; gap: 4px; min-width: min(360px, 80vw); }
 .seal-warn { background: color-mix(in srgb, var(--orange) 12%, transparent); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }
+.seal-input { display: flex; gap: 6px; align-items: center; }
+.seal-input input { flex: 1; min-width: 0; }
+.seal-show { flex: none; min-width: 64px; }
+.seal-showall { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
+.seal-same { margin: 0 0 6px; min-height: 1.2em; }

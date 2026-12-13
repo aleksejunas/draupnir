@@ -424,13 +424,15 @@ function savePurchase() {
       Store.setActual(itemId, ym, ps.reduce((n, p) => n + p.amount, 0));
     }
     const key = storeKey(purchase.store);
+    // Rules from a private purchase are the owner's (locked with theirs, seal.js)
+    const rulePerson = privatePerson || parts.map((p) => Store.item(p.item_id)).find((it) => it?.private)?.person_id || null;
     // A receipt is placed line by line, so its store says little about the item
-    if (key && parts.length === 1 && purchase.source !== "receipt") Store.setImportRule(`butikk:${key}`, parts[0].item_id);
+    if (key && parts.length === 1 && purchase.source !== "receipt") Store.setImportRule(`butikk:${key}`, parts[0].item_id, rulePerson);
     for (const p of parts.filter((x) => x.unassigned)) {
       for (const l of p.lines || []) { const k = lineKey(l.text); if (k && !learnedLines.has(k)) learnedLines.set(k, p.item_id); }
     }
-    for (const [k, itemId] of learnedLines) Store.setImportRule(`vare:${k}`, itemId);
-    for (const [k, tag] of learnedTags) Store.setImportRule(`merke:${k}`, tag || "-");
+    for (const [k, itemId] of learnedLines) Store.setImportRule(`vare:${k}`, itemId, rulePerson);
+    for (const [k, tag] of learnedTags) Store.setImportRule(`merke:${k}`, tag || "-", rulePerson);
     if (!purchase.editing && typeof awardLogged === "function") points = awardLogged(purchase.receiptId, purchase.date);
   });
   learnedLines = new Map();

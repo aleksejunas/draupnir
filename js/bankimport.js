@@ -289,7 +289,7 @@ function applyBankImport(choices, opts = {}) {
     }
     for (const { tx, itemId } of choices) {
       const pattern = bankPattern(tx.text);
-      if (itemId && pattern) Store.setImportRule(pattern, itemId);
+      if (itemId && pattern) Store.setImportRule(pattern, itemId, opts.privatePerson || null);
     }
     // For the import reminder and the month close. csvUpto: how far a file
     // reached, where the bank feed starts on accounts linked later (bank.js);
