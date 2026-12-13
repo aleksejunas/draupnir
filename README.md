@@ -444,7 +444,10 @@ til side.
   inntekt kan betale én regning («Øremerket til» på inntektsposten). I «Sett
   av» og overføringslisten på lønningsdagen trekkes regningen ned med det
   inntekten gir i måneden (`earmarkedFor`); det som er til overs, blir stående
-  på kontoen.
+  på kontoen. «Lag sparemål» gjør resten til et sparemål på samme konto
+  (setting `earmarkrest`); `fillRestGoals` setter inn resten hver måned
+  inntekten er kommet (hendelse `rest:<mål>:<måned>`, én gang), og målet er
+  ikke med i overføringslisten.
 - **Hvem skylder hvem** (på *Oversikt* når dere er minst to personer): appen
   holder regnskap med hvem som har betalt for hva.
   - **Felles utgift fra egen konto:** betaler én person en felles utgift fra sin

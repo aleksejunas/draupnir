@@ -1156,6 +1156,7 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .seal-same { margin: 0 0 6px; min-height: 1.2em; }
 /* Money given to someone who shops for you (advance.js) */
 .import-row .import-adv-name { grid-column: 2 / -1; width: 100%; min-width: 0; }
+.earmark-rest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 12px 8px; }
 .import-new-item { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .import-new-item input, .import-new-item select { flex: 1 1 140px; min-width: 0; width: auto; }
 @media (max-width: 600px) { .import-new-item { grid-column: 1 / -1; } }

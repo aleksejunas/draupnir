@@ -968,7 +968,9 @@ function paydayTransfers() {
   const list = setAsideGroups().filter((g) => g.perMonth > 0).map((g) => ({
     key: `acc:${g.a.id}`, name: g.spending ? "Store regninger (egen sparekonto)" : g.a.name,
     account: g.spending ? null : g.a, amount: g.perMonth }));
+  const restGoals = restGoalIds();
   for (const g of Store.goals().filter(goalVisible)) {
+    if (restGoals.has(g.id)) continue; // filled by earmarked money, not moved by you
     const amount = goalMonthly(g);
     if (!(amount > 0)) continue;
     const a = g.account_id && Store.accounts().find((x) => x.id === g.account_id);
@@ -1404,6 +1406,57 @@ function earmarkedFor(bill, ym = todayYm()) {
     .map((it) => ({ it, amount: Math.max(0, monthly(it, ym)) })).filter((x) => x.amount > 0);
 }
 
+// What an earmarked income brings beyond its bill, saved: setting
+// earmarkrest = { incomeId: { goal, from: 'YYYY-MM' } }. Each month the income
+// has come in, the rest goes into the goal (event rest:<goal>:<ym>, once).
+// It isn't money you move, so the goal is left out of the payday list.
+function earmarkRests() {
+  return Store.setting("earmarkrest") || {};
+}
+function restGoalOf(incomeId) {
+  const r = earmarkRests()[incomeId];
+  return r && Store.goals().find((g) => g.id === r.goal) ? r : null;
+}
+function restGoalIds() {
+  return new Set(Object.values(earmarkRests()).map((r) => r.goal));
+}
+// The rest a month: the income's planned amount beyond the bill's
+function earmarkRest(income, ym = todayYm()) {
+  const bill = Store.item(earmarkOf(income.id) || "");
+  return bill ? Math.max(0, monthly(income, ym) - monthly(bill, ym)) : 0;
+}
+function restGoalName(income) {
+  return /^fra\s/i.test(income.name) ? `Rest ${income.name.charAt(0).toLowerCase()}${income.name.slice(1)}` : `Rest av ${income.name}`;
+}
+function makeRestGoal(income) {
+  const rest = earmarkRest(income);
+  if (!rest || restGoalOf(income.id)) return null;
+  const acc = Store.item(earmarkOf(income.id))?.account_id || income.account_id || null;
+  const name = restGoalName(income);
+  let id = null;
+  Store.batch(`Nytt sparemål «${name}»`, () => {
+    id = Store.saveGoal({ name, target: rest * 12, saved: 0, monthly: rest, account_id: acc, sort: Store.goals().length });
+    Store.setSetting("earmarkrest", { ...earmarkRests(), [income.id]: { goal: id, from: todayYm() } }, `Nytt sparemål «${name}»`);
+  });
+  return id;
+}
+// Called after the bank is logged and at start: the months the income came in
+function fillRestGoals() {
+  for (const [incomeId, link] of Object.entries(earmarkRests())) {
+    const income = Store.item(incomeId);
+    const bill = Store.item(earmarkOf(incomeId) || "");
+    if (!income || !bill) continue;
+    for (let ym = link.from; ym <= todayYm(); ym = shiftYm(ym, 1)) {
+      const goal = Store.goals().find((g) => g.id === link.goal);
+      if (!goal || Store.event(`rest:${goal.id}:${ym}`)) continue;
+      const came = Store.actualsFor(ym).get(incomeId);
+      if (!(came > 0)) continue;
+      const rest = Math.round(came - monthly(bill, ym));
+      if (rest > 0) Store.depositGoal(goal, rest, `${kr(rest)} til «${goal.name}»`, { id: `rest:${goal.id}:${ym}`, ...(ym < todayYm() ? { date: `${ym}-28` } : {}) });
+    }
+  }
+}
+
 function setAsideGroups() {
   const items = Store.items().filter((it) => !isHiddenPrivate(it) && it.kind === "expense" && activeIn(it, todayYm())
     || (it.once_date && it.once_date.slice(0, 7) > todayYm() && it.kind === "expense" && !isHiddenPrivate(it)));
@@ -1456,7 +1509,7 @@ function renderSetAside() {
             return g.saved ? el("span", { class: "muted", text: `bør stå ${kr(g.saved)}` }) : null;
           })())),
       g.spending ? null : billCoverageBox(g.a),
-      ...g.rows.map((r) => el("button", {
+      ...g.rows.flatMap((r) => [el("button", {
         type: "button", class: "setaside-row", "data-nav": `setaside:${g.a.id}:${r.it.id}`, "data-item": r.it.id,
         onclick: () => openItemDialog(Store.item(r.it.id)),
       },
@@ -1468,7 +1521,28 @@ function renderSetAside() {
           r.covered ? el("div", { class: "row-meta earmark-meta", text: `${kr(r.covered)} dekkes av ${r.coveredBy.map((it) => it.name).join(" og ")}` }) : null),
         r.saved !== null && r.saved !== undefined ? el("div", { class: "setaside-bar" },
           el("div", { style: `width:${Math.min(100, (r.saved / (r.target || 1)) * 100)}%` })) : null,
-        el("div", { class: "row-amount", text: `${kr(r.perMonth)}/mnd` }))))));
+        el("div", { class: "row-amount", text: `${kr(r.perMonth)}/mnd` })),
+      ...(r.coveredBy || []).map((inc) => earmarkRestLine(inc)).filter(Boolean)]))));
+}
+
+// Under a bill paid by earmarked money: what is left over, and its goal
+function earmarkRestLine(income) {
+  const rest = earmarkRest(income);
+  if (!rest) return null;
+  const link = restGoalOf(income.id);
+  const goal = link && Store.goals().find((g) => g.id === link.goal);
+  return el("div", { class: "earmark-rest muted small" },
+    el("span", { text: goal ? `${kr(rest)}/mnd til overs fra ${income.name} spares i «${goal.name}»`
+      : `${kr(rest)}/mnd til overs fra ${income.name} blir stående på kontoen` }),
+    goal ? null : el("button", { type: "button", class: "btn-ghost small-btn", text: "Lag sparemål",
+      onclick: () => {
+        let id = null;
+        // The goal and what has come in already: one undo step
+        Store.batch(`Nytt sparemål «${restGoalName(income)}»`, () => { id = makeRestGoal(income); if (id) fillRestGoals(); });
+        if (!id) return;
+        render();
+        showToast(`Sparemål «${restGoalName(income)}» laget`, () => undoSteps(1));
+      } }));
 }
 const setAsideOpen = new Set();
 
@@ -1652,6 +1726,11 @@ function renderGoals() {
       el("button", { type: "button", class: "goal-main item-main", onclick: () => openGoalDialog(g) },
         el("div", { class: "row-name", text: g.name }),
         el("div", { class: "row-meta", text: `${kr(g.saved)} av ${kr(g.target)}${g.monthly ? ` · ${kr(g.monthly)}/mnd` : ""} · ${st.text}` }),
+        (() => {
+          const from = Object.entries(earmarkRests()).find(([, r]) => r.goal === g.id);
+          const inc = from && Store.item(from[0]);
+          return inc ? el("div", { class: "row-meta", text: `Fylles av seg selv med resten fra ${inc.name}` }) : null;
+        })(),
         g.account_id && Store.accounts().find((a) => a.id === g.account_id)
           ? el("div", { class: "row-meta" }, `på ${Store.accounts().find((a) => a.id === g.account_id).name}`, accountNumberChip(Store.accounts().find((a) => a.id === g.account_id))) : null),
       el("button", {
@@ -1685,7 +1764,10 @@ function openGoalDialog(goal) {
   document.getElementById("gMonthly").value = goal?.monthly ? String(goal.monthly) : "";
   document.getElementById("gDeadline").value = goal?.deadline || "";
   sel.value = goal?.person_id || defaultPerson() || "";
-  const savings = savingsAccounts();
+  const savings = [...savingsAccounts()];
+  // A goal kept on another account (the rest of earmarked money) keeps it
+  const own = goal?.account_id && Store.accounts().find((a) => a.id === goal.account_id);
+  if (own && !savings.some((a) => a.id === own.id)) savings.push(own);
   const accSel = document.getElementById("gAccount");
   accSel.replaceChildren(el("option", { value: "", text: "Ingen valgt" }), ...savings.map((a) => el("option", { value: a.id, text: a.name })));
   accSel.value = goal?.account_id && savings.some((a) => a.id === goal.account_id) ? goal.account_id : "";
@@ -3452,6 +3534,7 @@ async function main() {
   safely("search", initSearch);
   safely("exchange rates", initFx);
   safely("bank", initBank);
+  safely("earmark rests", fillRestGoals);
   safely("household", initHousehold);
   safely("sync", () => initSync(renderFromSync));
   safely("backup", () => Backup.init());

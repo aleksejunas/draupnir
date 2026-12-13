@@ -306,6 +306,8 @@ function applyBankImport(choices, opts = {}) {
     if (upto) Store.setSetting("last_import", { date: isoToday(), upto: max(prev?.upto, upto),
       csvUpto: opts.feed ? prev?.csvUpto || null : max(prev?.csvUpto, upto),
       csvDate: opts.feed ? prev?.csvDate || null : isoToday() });
+    // Earmarked money that came in: its rest into its goal (app.js)
+    if (typeof fillRestGoals === "function") fillRestGoals();
   });
   return sums.size + asPurchases.length + asTransactions.length;
 }
