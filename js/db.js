@@ -90,6 +90,15 @@ CREATE TABLE IF NOT EXISTS loans(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS assets(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,            -- «Bolig», «Bil», «Aksjefond»
+  value INTEGER NOT NULL DEFAULT 0,      -- kr it is worth (your own estimate)
+  value_date TEXT,               -- 'YYYY-MM-DD' the value was set
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS goals(
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -210,6 +219,7 @@ const SYNCED_TABLES = {
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "account_id", "sort", "updated_at", "deleted"],
+  assets: ["id", "name", "value", "value_date", "sort", "updated_at", "deleted"],
   loans: ["id", "name", "kind", "balance", "balance_ym", "rate", "end_ym", "fee", "original", "item_id", "person_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
     "image_path", "account_id", "card_id", "private_person", "updated_at", "deleted"],
@@ -998,6 +1008,29 @@ const Store = {
     return id;
   },
 
+  // Things owned, for net worth (worth.js)
+  assets() {
+    return this.cached("assets", () => queryAll(this.db, "SELECT * FROM assets WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")).map((r) => ({ ...r }));
+  },
+
+  saveAsset(asset, label) {
+    const id = asset.id || crypto.randomUUID();
+    this.remember(label || (asset.id ? `Endret «${asset.name.trim()}»` : `Ny eiendel «${asset.name.trim()}»`), [["assets", id]]);
+    const cols = SYNCED_TABLES.assets;
+    const row = { id, name: asset.name.trim(), value: Math.round(asset.value || 0), value_date: asset.value_date || null,
+      sort: asset.sort || 0, updated_at: this.stamp(), deleted: 0 };
+    this.db.run(`INSERT OR REPLACE INTO assets(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`, cols.map((c) => row[c]));
+    this.changed();
+    return id;
+  },
+
+  deleteAsset(id) {
+    const name = queryAll(this.db, "SELECT name FROM assets WHERE id = ?", [id])[0]?.name || "eiendel";
+    this.remember(`Slettet «${name}»`, [["assets", id]]);
+    this.db.run("UPDATE assets SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.changed();
+  },
+
   // Loans and debt (loans.js)
   loans() {
     return this.cached("loans", () => queryAll(this.db, "SELECT * FROM loans WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")).map((r) => ({ ...r }));
@@ -1196,6 +1229,12 @@ const Store = {
     const value = this.cached(`setting:${id}`, () =>
       queryAll(this.db, "SELECT value FROM settings WHERE id = ? AND deleted = 0", [id])[0]?.value ?? null);
     return value === null ? null : JSON.parse(value);
+  },
+
+  // Every setting whose id starts with prefix: [{ id, value }], by id
+  settingsWithPrefix(prefix) {
+    return queryAll(this.db, "SELECT id, value FROM settings WHERE deleted = 0 AND id >= ? AND id < ? ORDER BY id", [prefix, `${prefix}\uffff`])
+      .map((r) => ({ id: r.id, value: JSON.parse(r.value) }));
   },
 
   setSetting(id, value, label) {
