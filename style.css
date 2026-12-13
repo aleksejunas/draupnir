@@ -1111,3 +1111,9 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .name-clash { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 10px; }
 .name-clash p { margin: 4px 0; }
 .name-clash ul { margin: 4px 0; padding-left: 18px; }
+.close-carry { margin: 8px 0; }
+.close-carry p { margin: 4px 0; }
+.close-carry-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 15px; color: var(--text); }
+.close-carry-row input { width: auto; margin: 0; }
+.close-carry-row .muted { white-space: nowrap; align-self: center; margin: 0; }
+.close-carry-row > span:nth-child(2) { flex: 1; }

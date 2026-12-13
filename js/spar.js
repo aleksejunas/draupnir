@@ -852,16 +852,17 @@ function monthSurplus(ym) {
   const items = monthItems(ym).filter((it) => !it.synthetic);
   const acts = Store.actualsFor(ym);
   const kept = [];
+  const unusedOf = new Map();
   let unused = 0;
   for (const it of items.filter((x) => x.kind === "expense" && x.type === "variable" && !x.interval_days)) {
     if (!acts.has(it.id)) continue;
     const budget = monthly(it, ym);
     const actual = acts.get(it.id);
-    if (budget > 0 && actual <= budget) { kept.push(it); unused += budget - actual; }
+    if (budget > 0 && actual <= budget) { kept.push(it); unused += budget - actual; unusedOf.set(it.id, budget - actual); }
   }
   const t = totals(items, acts, ym);
   const left = Math.max(0, t.incomeActual - t.expenseActual);
-  return { kept, unused, amount: Math.min(unused, left), left };
+  return { kept, unused, unusedOf, amount: Math.min(unused, left), left };
 }
 
 function budgetEvents(ym, items) {
@@ -882,6 +883,19 @@ function awardOldBudgets() {
 }
 
 let closeSplit = 80; // % of the surplus to savings
+const closeCarry = new Set(); // items whose unused budget follows them into next month
+
+// What is taken along: each chosen item's unused budget, no more in all than what is left over
+function carryPlan(s) {
+  const out = new Map();
+  let room = s.amount;
+  for (const it of s.kept) {
+    if (!closeCarry.has(it.id) || room <= 0) continue;
+    const kr = Math.min(s.unusedOf.get(it.id), room);
+    if (kr > 0) { out.set(it.id, kr); room -= kr; }
+  }
+  return out;
+}
 
 // How the month went: the result against the budget and the items that
 // stood out (at least 100 kr off)
@@ -941,15 +955,28 @@ function renderMonthClose() {
   const goalSel = el("select", { id: "closeGoal", "aria-label": "Sparemål" }, el("option", { value: "", text: "Ikke sett av" }),
     ...goals.map((g) => el("option", { value: g.id, text: g.name })));
   goalSel.value = Store.setting("close_goal") && goals.some((g) => g.id === Store.setting("close_goal")) ? Store.setting("close_goal") : (goals[0]?.id || "");
-  const save = Math.round((s.amount * closeSplit) / 100);
-  const treat = s.amount - save;
+  const carry = carryPlan(s);
+  const carried = [...carry.values()].reduce((a, b) => a + b, 0);
+  const pool = s.amount - carried;
+  const save = Math.round((pool * closeSplit) / 100);
+  const treat = pool - save;
+  const next = MONTH_NAMES[Number(shiftYm(ym, 1).slice(5)) - 1];
+  // A third choice: the unused budget follows the item into next month
+  const carryBox = s.kept.some((it) => s.unusedOf.get(it.id) > 0) ? el("div", { class: "close-carry" },
+    el("p", { class: "small", text: `Ta med til ${next} (ekstra budsjett på posten):` }),
+    ...s.kept.filter((it) => s.unusedOf.get(it.id) > 0).map((it) => el("label", { class: "close-carry-row" },
+      el("input", { type: "checkbox", checked: closeCarry.has(it.id) || null,
+        onchange: (e) => { if (e.target.checked) closeCarry.add(it.id); else closeCarry.delete(it.id); renderMonthClose(); } }),
+      el("span", { text: it.name }),
+      el("span", { class: "muted small", text: carry.has(it.id) ? `+${kr(carry.get(it.id))} i ${next}` : `${kr(s.unusedOf.get(it.id))} ubrukt` })))) : null;
   const surplus = s.amount > 0 ? el("div", { class: "close-surplus" },
     el("p", {}, s.kept.length ? `Du holdt budsjettet på ${s.kept.map((it) => it.name).join(", ")} – ` : "", el("strong", { text: `${kr(s.amount)} til overs` })),
-    el("label", { class: "close-split", for: "closeSplit" }, el("span", { text: `Kos ${kr(treat)}` }),
+    carryBox,
+    pool > 0 ? el("label", { class: "close-split", for: "closeSplit" }, el("span", { text: `Kos ${kr(treat)}` }),
       el("input", { type: "range", id: "closeSplit", min: "0", max: "100", step: "10", value: String(closeSplit),
         oninput: (e) => { closeSplit = Number(e.target.value); renderMonthClose(); document.getElementById("closeSplit")?.focus(); } }),
-      el("span", { text: `Spar ${kr(save)}` })),
-    goals.length ? el("div", { class: "field" }, el("label", { for: "closeGoal", text: "Spar på" }), goalSel) : null)
+      el("span", { text: `Spar ${kr(save)}` })) : el("p", { class: "muted small", text: `Alt tas med til ${next}.` }),
+    goals.length && pool > 0 ? el("div", { class: "field" }, el("label", { for: "closeGoal", text: "Spar på" }), goalSel) : null)
     : el("p", { class: "muted small", text: s.kept.length ? `Du holdt budsjettet på ${s.kept.map((it) => it.name).join(", ")}.` : "Ingen ubrukt budsjett å fordele denne gangen – det er helt greit." });
   document.getElementById("closeBox").replaceChildren(
     monthSummaryBox(ym),
@@ -960,10 +987,10 @@ function renderMonthClose() {
       hint ? el("span", { class: "muted small close-hint", text: hint }) : null))),
     surplus,
     el("div", { class: "suggest-actions" },
-      el("button", { type: "button", class: "btn-primary", text: `Fullfør ${name}`, onclick: () => finishMonth(ym, s, save, treat, goalSel.value) })));
+      el("button", { type: "button", class: "btn-primary", text: `Fullfør ${name}`, onclick: () => finishMonth(ym, s, save, treat, goalSel.value, carry) })));
 }
 
-function finishMonth(ym, s, save, treat, goalId) {
+function finishMonth(ym, s, save, treat, goalId, carry = new Map()) {
   const name = MONTH_NAMES[Number(ym.slice(5)) - 1];
   const label = `Avsluttet ${name}`;
   const goal = goalId ? Store.goals().find((g) => g.id === goalId) : null;
@@ -971,6 +998,7 @@ function finishMonth(ym, s, save, treat, goalId) {
   let treatPoints = 0;
   Store.batch(label, () => {
     if (goal && save > 0) deposit = depositToGoal(goal, save, label);
+    if (carry.size) Store.setSetting(`carry:${shiftYm(ym, 1)}`, { ...(Store.setting(`carry:${shiftYm(ym, 1)}`) || {}), ...Object.fromEntries(carry) }, "Budsjett tatt med");
     budgetEvents(ym, s.kept);
     if (treatEvent(ym)) treatPoints = POINTS.treats;
     Store.addEvent({ id: `close:${ym}`, kind: "close", ref: ym, amount: s.amount, points: POINTS.close });
@@ -979,7 +1007,9 @@ function finishMonth(ym, s, save, treat, goalId) {
   render();
   const pts = featureOn("points") ? POINTS.close + s.kept.length * POINTS.budget + deposit + treatPoints : 0;
   celebrate(`${name[0].toUpperCase()}${name.slice(1)} er avsluttet!${treat > 0 ? ` Kos for ${kr(treat)} – fortjent!` : ""}${pointsText(pts)}`);
-  showToast(`🎉 ${label}${goal && save > 0 ? ` · ${kr(save)} på «${goal.name}»` : ""}${treat > 0 ? ` · kos for ${kr(treat)}` : ""}${pointsText(pts)}`, () => undoSteps(1));
+  const carried = [...carry.values()].reduce((a, b) => a + b, 0);
+  showToast(`🎉 ${label}${goal && save > 0 ? ` · ${kr(save)} på «${goal.name}»` : ""}${treat > 0 ? ` · kos for ${kr(treat)}` : ""}${carried ? ` · ${kr(carried)} tatt med` : ""}${pointsText(pts)}`, () => undoSteps(1));
+  closeCarry.clear();
 }
 
 document.getElementById("addPrizeBtn").addEventListener("click", () => { prizeForm = {}; renderPrizes(); document.getElementById("prizeName")?.focus(); });

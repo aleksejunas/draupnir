@@ -190,7 +190,7 @@ const MANUAL = [
         <li><b>Mikrosparing:</b> legg inn bankens mikrosparing (for eksempel 5 kr per kortkjøp), så regnes den med.</li>
         <li><b>Poeng og rekke:</b> poeng for å føre kjøp, holde budsjettet og spare. Ukesrekka teller uker på rad du har ført noe.</li>
         <li><b>Premier:</b> egne belønninger du kjøper med poeng.</li>
-        <li><b>Månedsavslutning:</b> de første dagene i måneden: hvordan forrige måned gikk, en sjekkliste, og hva du gjør med det som ble til overs.</li>
+        <li><b>Månedsavslutning:</b> de første dagene i måneden: hvordan forrige måned gikk, en sjekkliste, og hva du gjør med det som ble til overs. Det kan deles mellom kos og sparing, eller du kan krysse av poster under <i>Ta med til</i>: det de ikke brukte, blir ekstra budsjett på posten neste måned (for eksempel Mat +500 kr). Måned viser det som «inkl. 500 kr fra november».</li>
         <li><b>Kos og småkjøp:</b> godteri, snacks, brus, alkohol, snus og ferdigmat fra kvitteringene, med valgfri grense.</li>
         <li><b>Finn penger:</b> abonnementer, prisøkninger og poster som går over eller under budsjett.</li>
       </ul>`,
