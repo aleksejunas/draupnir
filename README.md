@@ -469,6 +469,9 @@ til side.
     på telefonen, og Android vekker appen omtrent én gang i døgnet (Periodic
     Background Sync) for å sjekke. Ingenting sendes fra telefonen.
   - **Krav:** appen må være installert på hjemskjermen i Chrome på Android.
+    Andre nettlesere (for eksempel Vivaldi) lar ikke appen sjekke i
+    bakgrunnen. Der kommer varslene bare når appen åpnes, og *Oppsett →
+    Varsler* sier fra om det.
   - **Tidspunkt:** Chrome bestemmer når på døgnet varselet kommer, og bruker du
     appen sjelden, kan det gå lenger mellom hver gang.
   - **Andres poster:** private poster som tilhører andre, varsles ikke.

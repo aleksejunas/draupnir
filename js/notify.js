@@ -123,7 +123,7 @@ async function renderNotify() {
   status.textContent = support === "ok"
     ? "På. Telefonen sjekker omtrent én gang i døgnet – når, bestemmer Chrome. Bruker du appen sjelden, kan det gå lenger mellom."
     : support === "nobg"
-      ? "Varslene kan bare komme når appen er installert på hjemskjermen i Chrome på Android. Installer appen, og slå varsler av og på igjen."
+      ? "Delvis: denne nettleseren lar ikke appen sjekke i bakgrunnen, så varslene kommer bare når du åpner appen. I Chrome på Android kommer de også når appen er lukket, når den er installert på hjemskjermen derfra. Har du nettopp installert den, slå varsler av og på igjen."
       : "Denne nettleseren kan ikke vise varsler.";
 }
 
