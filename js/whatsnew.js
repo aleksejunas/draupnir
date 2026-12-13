@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 147, date: "2026-12-13", items: [
+    "Hent fra banken rett fra Oversikt: trykk «↻ hentet …» øverst i «Igjen til neste utbetaling». Knappen viser også når det sist ble hentet.",
+    "I «Betalt med» heter gruppen under brukskontoene nå «Regnings- og sparekontoer».",
+  ] },
   { v: 146, date: "2026-12-13", items: [
     "Faktura og abonnement lest av Claude får nå datoen pengene trekkes (forfallsdato eller trekkdato), ikke fakturadatoen.",
     "Retting: etter v144 kunne nye kjøp og poster uten konto havne på den alfabetisk første brukskontoen. Nå er det igjen hovedkontoen, den du la inn først.",

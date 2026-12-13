@@ -572,6 +572,8 @@ til side.
   «tilhører».
 - **Bankkobling** (*Oppsett → Bankkobling*, krever husstand): saldoen hentes fra
   SpareBank 1 når appen åpnes (høyst hver tredje time) eller med *Hent nå*.
+  Knappen «↻ hentet 14:32» øverst i «Igjen til neste utbetaling» på Oversikt
+  gjør det samme (`bankFetchNow`) og viser når det sist ble hentet.
   - **Oppsett:** hver person lager en gratis *Personlig klient* på
     developer.sparebank1.no med serverens `…/bank/sb1/callback` som redirect
     URI, limer inn client id og secret og logger inn med BankID. Godtar ikke

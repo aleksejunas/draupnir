@@ -894,12 +894,41 @@ async function renderBank() {
       eb?.sessionId ? bankStatus("eb", eb.needsLogin || (eb.validUntil && Date.parse(eb.validUntil) < Date.now()), bankRun(ebStartLogin), eb.validUntil)
         : ebSetup()),
     at ? el("p", { class: "muted small", text: `Sist hentet ${new Date(at).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" })}.` }) : null,
-    myFeeds("sb1").length || myFeeds("eb").length ? el("button", { type: "button", class: "btn-ghost", id: "bankFetchBtn", text: "Hent nå", onclick: async (e) => {
-      e.target.disabled = true; e.target.textContent = "Henter …";
-      const r = await bankRefresh({ force: true });
-      if (r && !r.error) showToast(`Hentet saldo for ${r.balances} ${r.balances === 1 ? "konto" : "kontoer"}`);
-      renderBank();
-    } }) : null);
+    bankCanFetch() ? el("button", { type: "button", class: "btn-ghost", id: "bankFetchBtn", text: "Hent nå",
+      onclick: (e) => bankFetchNow(e.currentTarget) }) : null);
+}
+
+// This device fetches from a bank
+function bankCanFetch() {
+  return typeof featureOn === "function" && featureOn("bankfeed") && (myFeeds("sb1").length > 0 || myFeeds("eb").length > 0);
+}
+// «hentet 14:32», «hentet i går 09:10», «hentet 3.12.»
+function bankFetchedText() {
+  const at = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
+  if (!at) return "ikke hentet ennå";
+  const d = new Date(at);
+  const time = d.toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" });
+  const days = daysBetween(isoDate(d), isoDate(new Date()));
+  return days <= 0 ? `hentet ${time}` : days === 1 ? `hentet i går ${time}` : `hentet ${shortDate(isoDate(d))}`;
+}
+// «Hent nå», from Oppsett or Oversikt: balances and transactions, the
+// result or the error as a message
+async function bankFetchNow(btn) {
+  if (btn) { btn.disabled = true; btn.dataset.text = btn.textContent; btn.textContent = "Henter …"; }
+  try {
+    const r = await bankRefresh({ force: true });
+    if (!r) showToast("Henter allerede, eller ingen kontoer å hente");
+    else if (r.error) showToast(r.error);
+    else {
+      const parts = [`saldo for ${r.balances} ${r.balances === 1 ? "konto" : "kontoer"}`];
+      if (r.pending) parts.push(`${r.pending} til godkjenning`);
+      showToast(`Hentet ${parts.join(" · ")}`);
+    }
+  } finally {
+    if (btn?.isConnected) { btn.disabled = false; btn.textContent = btn.dataset.text; }
+    renderBank();
+    render();
+  }
 }
 
 // A button whose action may fail: the message instead of a broken page
