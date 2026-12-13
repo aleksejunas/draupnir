@@ -1319,8 +1319,21 @@ function fillPayFrom(kind, item) {
   for (const id of ["fNewCardName", "fNewCardBank", "fNewCardLast4"]) document.getElementById(id).value = "";
 }
 
+// «Øremerket til» on an income: the bills it can pay
+function fillEarmark(item) {
+  const sel = document.getElementById("fEarmark");
+  if (!sel) return;
+  const bills = Store.items().filter((it) => it.kind === "expense" && !isHiddenPrivate(it) && itemMode(it) !== "spending");
+  const current = item ? earmarkOf(item.id) : null;
+  sel.replaceChildren(el("option", { value: "", text: "Ikke øremerket" }),
+    ...bills.map((it) => el("option", { value: it.id, text: `${it.name}${accountOf(it) ? ` (${accountNameOf(accountOf(it))})` : ""}` })));
+  sel.value = current || "";
+}
+
 function updatePayFields() {
   const expense = segValue("kindSeg") === "expense";
+  const earmarkField = document.getElementById("earmarkField");
+  if (earmarkField) earmarkField.hidden = expense;
   const from = document.getElementById("fPayFrom").value;
   const accounts = Store.accounts();
   document.getElementById("accountLabel").textContent = expense ? "Betales fra" : "Kommer inn på";
@@ -1367,6 +1380,30 @@ function setAsideFor(it, today = new Date()) {
 
 // What should go to each bill account every month (and the big bills on a
 // spending account, to put aside), for the accounts in the person filter
+// Earmarked money: an income that pays (part of) one bill (setting earmarks
+// = { incomeItemId: billItemId }), such as a partner's transfer for the
+// mortgage. It is taken off what has to be moved to the bill's account; what
+// is left over stays there.
+function earmarks() {
+  return Store.setting("earmarks") || {};
+}
+function earmarkOf(incomeId) {
+  const id = earmarks()[incomeId];
+  return id && Store.item(id) ? id : null;
+}
+function setEarmark(incomeId, billId) {
+  const next = { ...earmarks() };
+  if (billId) next[incomeId] = billId; else delete next[incomeId];
+  const bill = billId && Store.item(billId);
+  Store.setSetting("earmarks", next, bill ? `Øremerket til «${bill.name}»` : "Fjernet øremerking");
+}
+// The incomes earmarked for a bill, and what they bring a month
+function earmarkedFor(bill, ym = todayYm()) {
+  const marks = earmarks();
+  return Store.items().filter((it) => it.kind === "income" && marks[it.id] === bill.id && activeIn(it, ym))
+    .map((it) => ({ it, amount: Math.max(0, monthly(it, ym)) })).filter((x) => x.amount > 0);
+}
+
 function setAsideGroups() {
   const items = Store.items().filter((it) => !isHiddenPrivate(it) && it.kind === "expense" && activeIn(it, todayYm())
     || (it.once_date && it.once_date.slice(0, 7) > todayYm() && it.kind === "expense" && !isHiddenPrivate(it)));
@@ -1382,7 +1419,12 @@ function setAsideGroups() {
       const s = setAsideFor(it);
       if (spendingIds.has(a.id)) return s ? { it, ...s } : null;
       return s ? { it, ...s } : { it, perMonth: averageMonthly(it), saved: null };
-    }).filter((r) => r && (r.perMonth > 0 || r.saved));
+    }).filter(Boolean).map((r) => {
+      // Paid by earmarked money: only the rest is to be moved
+      const by = earmarkedFor(r.it);
+      const covered = Math.min(r.perMonth, by.reduce((sum, x) => sum + x.amount, 0));
+      return covered > 0 ? { ...r, perMonth: r.perMonth - covered, covered, coveredBy: by.map((x) => x.it) } : r;
+    }).filter((r) => r.perMonth > 0 || r.saved || r.covered);
     if (!rows.length) continue;
     groups.push({ a, rows, spending: spendingIds.has(a.id),
       perMonth: rows.reduce((s, r) => s + r.perMonth, 0),
@@ -1422,7 +1464,8 @@ function renderSetAside() {
           el("div", { class: "row-name", text: r.it.name }),
           el("div", { class: "row-meta", text: r.saved !== null && r.saved !== undefined
             ? `${kr(r.saved)} av ${kr(r.target)} · trekkes ${monthShort(r.next)}`
-            : r.once ? `${kr(r.target)} ${monthShort(r.next)}` : dueLabel(r.it) })),
+            : r.once ? `${kr(r.target)} ${monthShort(r.next)}` : dueLabel(r.it) }),
+          r.covered ? el("div", { class: "row-meta earmark-meta", text: `${kr(r.covered)} dekkes av ${r.coveredBy.map((it) => it.name).join(" og ")}` }) : null),
         r.saved !== null && r.saved !== undefined ? el("div", { class: "setaside-bar" },
           el("div", { style: `width:${Math.min(100, (r.saved / (r.target || 1)) * 100)}%` })) : null,
         el("div", { class: "row-amount", text: `${kr(r.perMonth)}/mnd` }))))));
@@ -2802,6 +2845,7 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fAnchor").value = v.anchor_date || v.once_date || "";
   document.getElementById("fPrivate").checked = !!v.private;
   fillPayFrom(v.kind || "expense", v);
+  fillEarmark(item);
   setSeg("modeSeg", (v.kind || "expense") === "expense" ? (item ? itemMode(item) : v.mode || "bill") : "bill");
   setSeg("paySeg", v.pay_method === "kort" ? "" : v.pay_method || "");
   fillBankOptions();
@@ -2935,15 +2979,13 @@ function initDialog() {
       due_day: kind === "expense" && segValue("modeSeg") === "spending" ? null : Number(document.getElementById("fDueDay").value) || null,
       due_month: Number(document.getElementById("fDueMonth").value) || null,
     });
-    if (card) {
-      // The card and the item as one undo step
-      Store.batch(`${editingId ? "Endret" : "Ny post"} «${name}»`, () => {
-        Store.saveCard(card);
-        save();
-      });
-    } else {
-      save();
-    }
+    // An income's earmark goes with it in the same undo step
+    const earmark = kind === "income" ? document.getElementById("fEarmark")?.value || "" : "";
+    Store.batch(`${editingId ? "Endret" : "Ny post"} «${name}»`, () => {
+      if (card) Store.saveCard(card);
+      const id = save();
+      if (id && (earmark || earmarks()[id])) setEarmark(id, earmark || null);
+    });
     render();
   });
   document.getElementById("deleteItemBtn").addEventListener("click", () => {

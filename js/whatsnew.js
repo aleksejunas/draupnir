@@ -6,6 +6,7 @@
 const WHATS_NEW = [
   { v: 142, date: "2026-12-13", items: [
     "«Til godkjenning» og bankimporten: velg «Ny post …» for å lage en post rett fra transaksjonen. Penger fra noen i husstanden, for eksempel til huslånet, foreslås som «Fra <navn>» med vedkommende som eier.",
+    "Øremerking: en inntekt kan betale en bestemt regning, for eksempel at Kari dekker huslånet. Da trekkes den fra det du må overføre til kontoen og sette av, og det som blir til overs, blir stående på kontoen. Velg «Øremerket til» på inntektsposten.",
   ] },
   { v: 141, date: "2026-12-13", items: [
     "«Hvem skylder hvem»: felles utgifter kan nå deles etter inntekt eller egen prosent i stedet for likt. Velg under «Felles deles» øverst på kortet.",
