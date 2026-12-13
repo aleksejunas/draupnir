@@ -463,6 +463,12 @@ function openSealDialog(mode) {
   };
   if (two) inputs.forEach(([i]) => { if (i.name === "pw" || i.name === "pw2") i.addEventListener("input", checkSame); });
   const submit = el("button", { type: "submit", class: "btn-primary", text: { enable: "Lås", unlock: "Lås opp", change: "Bytt", disable: "Slå av" }[mode] });
+  // Who the password is for, so a password manager (1Password, Chrome) offers
+  // to make one, saves it under this name and fills it in later. Hidden, as
+  // Chrome advises for a form without a visible username.
+  const who = Store.people().find((p) => p.id === me)?.name || "";
+  const account = el("input", { type: "text", name: "username", autocomplete: "username", value: `Draupnir – ${who}`,
+    readonly: true, tabindex: "-1", "aria-hidden": "true", style: "display:none" });
   const form = el("form", { class: "seal-form", onsubmit: async (e) => {
     e.preventDefault();
     const f = e.target.elements;
@@ -492,7 +498,7 @@ function openSealDialog(mode) {
     showToast({ enable: "Dine private poster er låst med passord", unlock: "Låst opp", change: "Passordet er byttet", disable: "Krypteringen er slått av" }[mode]);
     render();
   } },
-  ...[el("h2", { text: titles[mode] }), warn, ...fields, showAll, same, error].filter(Boolean),
+  ...[el("h2", { text: titles[mode] }), warn, account, ...fields, showAll, same, error].filter(Boolean),
   el("div", { class: "dialog-actions" }, el("span", { class: "spacer" }),
     el("button", { type: "button", class: "btn-ghost", text: "Avbryt", onclick: () => d.close() }), submit));
   d.replaceChildren(form);
