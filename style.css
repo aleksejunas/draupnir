@@ -1130,3 +1130,6 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .worth-svg .worth-point:hover .hit { fill: color-mix(in srgb, var(--violet) 10%, transparent); }
 .asset-row .asset-value { width: 110px; text-align: right; padding: 3px 6px; }
 .asset-row > .muted { align-self: center; }
+.whats-new-entry ul { margin: 4px 0 12px; padding-left: 20px; }
+.whats-new-entry li { margin-bottom: 6px; }
+.whats-new-entry .settings-sub { margin-top: 4px; }
