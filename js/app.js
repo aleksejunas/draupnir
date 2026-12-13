@@ -89,7 +89,13 @@ function monthly(item, ym = todayYm()) {
     if (!item.anchor_date) return averageMonthly(item);
     return amountAt(item, ym) * paymentDays(item, ym).length;
   }
-  return Math.round(amountAt(item, ym) / (item.frequency || 1));
+  return Math.round(amountAt(item, ym) / (item.frequency || 1)) + carriedInto(ym, item.id);
+}
+
+// Unused budget taken along from the month before at the month close (spar.js):
+// setting carry:<ym> = { itemId: kr }, extra budget for that month only
+function carriedInto(ym, itemId) {
+  return Store.setting(`carry:${ym}`)?.[itemId] || 0;
 }
 // Typical month, for overviews that aren't about one specific month
 function averageMonthly(item, ym = todayYm()) {
@@ -2348,7 +2354,8 @@ function renderMonth() {
     },
       el("div", { class: "row-text" },
         el("div", { class: "row-name", text: it.name }),
-        el("div", { class: "row-meta", text: [`budsjett ${it.unsure || it.currency ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.currency ? fxText(it.currency, amountAtFx(it, viewYm)) : "", it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it), AMOUNT_SOURCES[acts.source.get(it.id)] || ""].filter(Boolean).join(" · ") }),
+        el("div", { class: "row-meta", text: [`budsjett ${it.unsure || it.currency ? "≈ " : ""}${kr(monthly(it, viewYm))}`, it.currency ? fxText(it.currency, amountAtFx(it, viewYm)) : "", it.type === "variable" ? "varierer" : "", paydaysLabel(it, viewYm) || dueLabel(it), AMOUNT_SOURCES[acts.source.get(it.id)] || "",
+          carriedInto(viewYm, it.id) ? `inkl. ${kr(carriedInto(viewYm, it.id))} fra ${MONTH_NAMES[Number(shiftYm(viewYm, -1).slice(5)) - 1]}` : ""].filter(Boolean).join(" · ") }),
         has ? unusualBadge(it, acts.get(it.id), usual(it)) : null,
         acts.source.get(it.id) === "manual" && acts.computed.has(it.id) && acts.computed.get(it.id) !== acts.get(it.id)
           ? el("button", { type: "button", class: "link-btn small", text: `Overstyrt · bruk beregnet (${kr(acts.computed.get(it.id))})`,
