@@ -114,7 +114,7 @@ const MANUAL = [
         <li><b>Snart</b> viser regninger de neste dagene, inntekt som må føres, kvitteringer som venter og gammel saldo.</li>
         <li><b>Igjen til neste utbetaling:</b> skriv inn saldoen på brukskontoen. Appen trekker fra regningene før neste lønning og viser hva du har til mat og forbruk, og omtrent per dag. Etter noen dager blir tallet et anslag («≈»).</li>
         <li><b>Forbruk denne måneden</b> viser hva som er igjen av forbruksbudsjettet. Bryteren <b>Uke</b> viser det for uka.</li>
-        <li><b>Sjekkliste på lønningsdagen:</b> overføringene til regningskonto og sparemål, med kontonummer du trykker for å kopiere.</li>
+        <li><b>Sjekkliste på lønningsdagen:</b> overføringene til regningskonto og sparemål, med kontonummer du trykker for å kopiere. Er SpareBank 1 koblet til på enheten, har hver rad knappen <b>Overfør</b>: du ser beløp, fra- og tilkonto, og ingenting sendes før du trykker «Overfør» i vinduet. Svarer ikke banken, står det «Sjekk nettbanken» på raden. Appen prøver aldri på nytt av seg selv, så du sender ikke dobbelt.</li>
         <li><b>Betalingsplan</b>, <b>Året</b>, <b>Prisendringer</b> og <b>Per person</b> ligger lenger ned og åpnes ved å trykke på overskriften.</li>
       </ul>`,
   },

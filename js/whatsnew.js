@@ -4,9 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
-  { v: 129, date: "2026-12-13", items: [
+  { v: 130, date: "2026-12-13", items: [
     "Personvern (Oppsett → Hjelp): hva appen lagrer hvor, og hvem som kan se det.",
     "Husstanden kan slettes fra serveren under Administrer husstanden.",
+    "Overfør rett fra sjekklisten på lønningsdagen, når SpareBank 1 er koblet til: bekreft beløp og kontoer, så sendes overføringen.",
   ] },
   { v: 128, date: "2026-12-13", items: [
     "Lån og gjeld (Spar): restgjeld, rente og når lånet er nedbetalt. Se hva det gir å betale litt ekstra hver måned, eller et engangsbeløp.",

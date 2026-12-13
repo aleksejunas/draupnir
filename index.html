@@ -671,6 +671,33 @@
       </form>
     </dialog>
 
+    <dialog id="transferDialog" aria-labelledby="transferTitle">
+      <h2 id="transferTitle">Overfør i SpareBank 1</h2>
+      <label class="field">
+        <span>Fra</span>
+        <select id="trFrom"></select>
+      </label>
+      <label class="field">
+        <span>Til</span>
+        <strong id="trTo"></strong>
+      </label>
+      <label class="field">
+        <span>Beløp (kr)</span>
+        <input type="text" id="trAmount" inputmode="decimal" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Melding</span>
+        <input type="text" id="trMessage" maxlength="40" autocomplete="off" />
+      </label>
+      <p class="small" id="trSummary"></p>
+      <p class="bad-text small" id="trError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" id="trCancel">Avbryt</button>
+        <button type="button" class="btn-primary" id="trSend">Overfør</button>
+      </div>
+    </dialog>
+
     <dialog id="privacyDialog" class="manual-dialog" aria-labelledby="privacyTitle">
       <h2 id="privacyTitle">Personvern</h2>
       <p class="muted small" id="privacyUpdated"></p>
@@ -932,6 +959,7 @@
     <script src="js/worth.js"></script>
     <script src="js/whatsnew.js"></script>
     <script src="js/privacy.js"></script>
+    <script src="js/transfer.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/owe.js"></script>
     <script src="js/notify.js"></script>

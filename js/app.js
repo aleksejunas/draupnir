@@ -975,16 +975,30 @@ function renderPaydayChecklist() {
   if (!pay || !transfers.length || state.dismissed || !left.length) { box.replaceChildren(); return; }
   const save = (next, label) => { Store.setSetting(key, next, label); render(); };
   const total = left.reduce((s, t) => s + t.amount, 0);
+  // «Overfør» straight from the list with this device's SpareBank 1 login (transfer.js)
+  const canSend = transferSources().length > 0;
+  const sent = state.sent || {};
+  const sendBtn = (t) => {
+    const s = sent[t.key];
+    if (s) return el("span", { class: `transfer-sent${s.unsure ? " unsure" : ""}`,
+      text: s.unsure ? "Sjekk nettbanken" : "Sendt", title: s.unsure ? "Fikk ikke svar fra banken. Sjekk i nettbanken om overføringen gikk." : `Sendt til banken ${shortDate(s.at.slice(0, 10))}` });
+    if (!canSend || state.done.includes(t.key) || !transferTarget(t)) return null;
+    return el("button", { type: "button", class: "btn-ghost small-btn transfer-btn", text: "Overfør",
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); openTransfer(t, pay, key); } });
+  };
   box.replaceChildren(el("div", { class: "card payday-list" },
     el("h2", {}, el("span", { text: `${pay.it.name} er kommet – overfør ${kr(total)}` })),
-    el("p", { class: "muted small", text: "Huk av etter hvert som du overfører i nettbanken. Trykk på kontonummeret for å kopiere det." }),
+    el("p", { class: "muted small", text: canSend
+      ? "Trykk «Overfør» for å sende overføringen i SpareBank 1, eller huk av når du har gjort det i nettbanken."
+      : "Huk av etter hvert som du overfører i nettbanken. Trykk på kontonummeret for å kopiere det." }),
     ...transfers.map((t) => el("label", { class: `payday-list-row${state.done.includes(t.key) ? " done" : ""}`, "data-nav": `paydaylist:${t.key}` },
       el("input", { type: "checkbox", checked: state.done.includes(t.key) || null,
         onchange: (e) => save({ ...state, done: e.target.checked ? [...state.done, t.key] : state.done.filter((k) => k !== t.key) },
           `${e.target.checked ? "Overført" : "Ikke overført"}: ${t.name}`) }),
       el("span", { class: "name", text: t.name }),
       t.account ? accountNumberChip(t.account) : null,
-      el("strong", { class: "amt", text: kr(t.amount) }))),
+      el("strong", { class: "amt", text: kr(t.amount) }),
+      sendBtn(t))),
     el("div", { class: "type-suggest-actions" },
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke nå", onclick: () => save({ ...state, dismissed: true }, "Skjulte overføringslisten") }))));
 }
@@ -3369,6 +3383,7 @@ async function main() {
   safely("manual", initManual);
   safely("whats new", initWhatsNew);
   safely("privacy", initPrivacy);
+  safely("transfers", initTransfer);
   safely("search", initSearch);
   safely("exchange rates", initFx);
   safely("bank", initBank);
