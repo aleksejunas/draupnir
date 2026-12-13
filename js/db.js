@@ -74,6 +74,22 @@ CREATE TABLE IF NOT EXISTS cards(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS loans(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'annuity',  -- 'annuity' (same payment every month) | 'serial' (same instalment)
+  balance INTEGER NOT NULL DEFAULT 0,    -- kr owed at balance_ym, after that month's payment
+  balance_ym TEXT NOT NULL,      -- 'YYYY-MM' the balance is from
+  rate REAL NOT NULL DEFAULT 0,  -- nominal interest, % a year
+  end_ym TEXT NOT NULL,          -- 'YYYY-MM' of the last payment
+  fee INTEGER NOT NULL DEFAULT 0,        -- kr per payment (termingebyr)
+  original INTEGER,              -- kr first borrowed, optional (how much is paid down)
+  item_id TEXT,                  -- the bill the payment is drawn as, optional
+  person_id TEXT,                -- NULL = shared
+  sort INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS goals(
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -194,6 +210,7 @@ const SYNCED_TABLES = {
   settings: ["id", "value", "updated_at", "deleted"],
   import_rules: ["id", "item_id", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "account_id", "sort", "updated_at", "deleted"],
+  loans: ["id", "name", "kind", "balance", "balance_ym", "rate", "end_ym", "fee", "original", "item_id", "person_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
     "image_path", "account_id", "card_id", "private_person", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
@@ -979,6 +996,33 @@ const Store = {
       cols.map((c) => row[c]));
     this.changed();
     return id;
+  },
+
+  // Loans and debt (loans.js)
+  loans() {
+    return this.cached("loans", () => queryAll(this.db, "SELECT * FROM loans WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")).map((r) => ({ ...r }));
+  },
+
+  saveLoan(loan, label) {
+    const id = loan.id || crypto.randomUUID();
+    this.remember(label || (loan.id ? `Endret lån «${loan.name.trim()}»` : `Nytt lån «${loan.name.trim()}»`), [["loans", id]]);
+    const cols = SYNCED_TABLES.loans;
+    const row = {
+      id, name: loan.name.trim(), kind: loan.kind === "serial" ? "serial" : "annuity", balance: Math.round(loan.balance || 0),
+      balance_ym: loan.balance_ym, rate: Number(loan.rate) || 0, end_ym: loan.end_ym, fee: Math.round(loan.fee || 0),
+      original: loan.original ? Math.round(loan.original) : null, item_id: loan.item_id || null, person_id: loan.person_id || null,
+      sort: loan.sort || 0, updated_at: this.stamp(), deleted: 0,
+    };
+    this.db.run(`INSERT OR REPLACE INTO loans(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`, cols.map((c) => row[c]));
+    this.changed();
+    return id;
+  },
+
+  deleteLoan(id) {
+    const name = queryAll(this.db, "SELECT name FROM loans WHERE id = ?", [id])[0]?.name || "lån";
+    this.remember(`Slettet lån «${name}»`, [["loans", id]]);
+    this.db.run("UPDATE loans SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.changed();
   },
 
   deleteGoal(id) {

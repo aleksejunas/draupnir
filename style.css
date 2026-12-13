@@ -1118,3 +1118,6 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .close-carry-row .muted { white-space: nowrap; align-self: center; margin: 0; }
 .close-carry-row > span:nth-child(2) { flex: 1; }
 .payday-low { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--bad, #c0392b); }
+.loan-total { display: flex; justify-content: space-between; padding: 8px 2px 0; border-top: 1px solid var(--border); margin-top: 6px; }
+.loan-facts .hint, .loan-extra .hint { margin: 4px 0 8px; }
+.loan-extra .settings-sub { margin-top: 8px; }
