@@ -1139,3 +1139,6 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .transfer-sent { margin-left: 6px; font-size: 12px; color: var(--teal); font-weight: 600; }
 .transfer-sent.unsure { color: var(--orange); }
 #transferDialog #trTo { display: block; padding: 6px 0; }
+.seal-banner { border-left: 4px solid var(--violet); }
+.seal-form { display: flex; flex-direction: column; gap: 4px; min-width: min(360px, 80vw); }
+.seal-warn { background: color-mix(in srgb, var(--orange) 12%, transparent); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }

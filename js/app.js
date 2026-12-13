@@ -180,7 +180,8 @@ function actualOf(item, acts, ym) {
 let me = localStorage.getItem("draupnir-me") || "";
 
 function isHiddenPrivate(it) {
-  return !!it.private && !!it.person_id && it.person_id !== me;
+  // Sealed (seal.js): someone else's, or this person's on a device without the key
+  return (!!it.private && !!it.person_id && it.person_id !== me) || !!it.sealed;
 }
 
 // Purchases from a bank account shared as «private» (bank.js): others see
@@ -195,7 +196,7 @@ function hiddenItemIds() {
 // A purchase the others shouldn't see: on someone else's private item, or
 // from an account someone else has shared as «private»
 function purchaseHidden(p, hidden = hiddenItemIds()) {
-  return isHiddenPurchase(p) || hidden.has(p.item_id);
+  return isHiddenPurchase(p) || hidden.has(p.item_id) || !!p.sealed;
 }
 // Invoices on someone else's private items are left out everywhere
 function visibleInvoices() {
@@ -3146,9 +3147,10 @@ function render() {
   const label = document.getElementById("monthLabel");
   label.textContent = monthTitle(viewYm);
   label.classList.toggle("is-current", viewYm === ymOf(new Date()));
+  if (typeof renderSealBanner === "function") renderSealBanner();
   if (currentTab === "overview") renderOverview();
   else if (currentTab === "month") renderMonth();
-  else if (currentTab === "settings") renderSettings();
+  else if (currentTab === "settings") { renderSettings(); if (typeof renderSealSettings === "function") renderSealSettings(); }
   else if (currentTab === "spar") renderSpar();
   else renderItems();
   if (currentTab !== "overview") renderSoon(); // keeps the app icon badge current
@@ -3323,6 +3325,7 @@ async function main() {
     me = e.target.value;
     localStorage.setItem("draupnir-me", me);
     render();
+    if (typeof initSeal === "function") initSeal();
   });
   document.getElementById("addPersonForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -3402,6 +3405,7 @@ async function main() {
   safely("whats new", initWhatsNew);
   safely("privacy", initPrivacy);
   safely("transfers", initTransfer);
+  safely("seal", initSeal);
   safely("search", initSearch);
   safely("exchange rates", initFx);
   safely("bank", initBank);

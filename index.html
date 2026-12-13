@@ -71,6 +71,7 @@
             <p class="muted small">Abonnementer har lett for å bli liggende. Et lite spørsmål hvert halvår.</p>
             <div id="reviewList"></div>
           </div>
+          <div id="sealBanner"></div>
           <div id="paydayChecklist"></div>
           <div id="paydayCards"></div>
           <div class="cards" id="summaryCards"></div>
@@ -231,6 +232,8 @@
               <input type="text" id="newPersonName" placeholder="Navn, f.eks. Kari" autocomplete="off" />
               <button type="submit" class="btn-primary">Legg til</button>
             </form>
+            <h3 class="settings-sub">Lås private poster med passord</h3>
+            <div id="sealSettings"></div>
           </div>
 
           <div class="card settings">
@@ -671,6 +674,8 @@
       </form>
     </dialog>
 
+    <dialog id="sealDialog" aria-label="Passord for private poster"></dialog>
+
     <dialog id="transferDialog" aria-labelledby="transferTitle">
       <h2 id="transferTitle">Overfør i SpareBank 1</h2>
       <label class="field">
@@ -960,6 +965,7 @@
     <script src="js/whatsnew.js"></script>
     <script src="js/privacy.js"></script>
     <script src="js/transfer.js"></script>
+    <script src="js/seal.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/owe.js"></script>
     <script src="js/notify.js"></script>

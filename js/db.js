@@ -213,7 +213,7 @@ const SYNCED_TABLES = {
   items: ["id", "kind", "name", "category", "subcategory", "type",
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
-    "account_id", "pay_method", "card_id", "mode", "unsure", "currency", "updated_at", "deleted"],
+    "account_id", "pay_method", "card_id", "mode", "unsure", "currency", "sealed", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "number", "type", "hidden", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "last4", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "updated_at", "deleted"],
@@ -222,7 +222,7 @@ const SYNCED_TABLES = {
   assets: ["id", "name", "value", "value_date", "sort", "updated_at", "deleted"],
   loans: ["id", "name", "kind", "balance", "balance_ym", "rate", "end_ym", "fee", "original", "item_id", "person_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
-    "image_path", "account_id", "card_id", "private_person", "updated_at", "deleted"],
+    "image_path", "account_id", "card_id", "private_person", "sealed", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -241,6 +241,9 @@ function ensureSchema(db) {
   const purchaseCols = queryAll(db, "PRAGMA table_info(purchases)").map((c) => c.name);
   if (!purchaseCols.includes("card_id")) db.exec("ALTER TABLE purchases ADD COLUMN card_id TEXT");
   if (!purchaseCols.includes("private_person")) db.exec("ALTER TABLE purchases ADD COLUMN private_person TEXT");
+  // Encrypted with the owner's password (seal.js); the readable columns hold neutral values
+  if (!purchaseCols.includes("sealed")) db.exec("ALTER TABLE purchases ADD COLUMN sealed TEXT");
+  if (!queryAll(db, "PRAGMA table_info(items)").some((c) => c.name === "sealed")) db.exec("ALTER TABLE items ADD COLUMN sealed TEXT");
   const invoiceCols = queryAll(db, "PRAGMA table_info(invoices)").map((c) => c.name);
   if (!invoiceCols.includes("doc")) db.exec("ALTER TABLE invoices ADD COLUMN doc TEXT");
   if (!invoiceCols.includes("part")) db.exec("ALTER TABLE invoices ADD COLUMN part TEXT");
@@ -678,6 +681,7 @@ const Store = {
       mode: item.kind === "expense" ? itemMode(item) : null,
       unsure: item.unsure ? 1 : 0,
       currency: item.currency && item.currency !== "NOK" ? item.currency : null,
+      sealed: null,
       updated_at: this.stamp(),
       deleted: 0,
     };
@@ -1194,7 +1198,7 @@ const Store = {
         card_id: r.card_id || null,
         // Kept when an edit doesn't say (the owner editing a private purchase)
         private_person: r.private_person !== undefined ? r.private_person || null : old.find((o) => o.id === r.id)?.private_person || null,
-        updated_at: this.stamp(), deleted: 0,
+        sealed: null, updated_at: this.stamp(), deleted: 0,
       };
       this.db.run(`INSERT OR REPLACE INTO purchases(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,
         cols.map((c) => row[c]));
@@ -1250,7 +1254,7 @@ const Store = {
     return queryAll(
       this.db,
       `SELECT DISTINCT category FROM items
-       WHERE deleted = 0 AND kind = ? AND category != '' ORDER BY category COLLATE NOCASE`,
+       WHERE deleted = 0 AND sealed IS NULL AND kind = ? AND category != '' ORDER BY category COLLATE NOCASE`,
       [kind],
     ).map((r) => r.category);
   },
@@ -1259,7 +1263,7 @@ const Store = {
     return queryAll(
       this.db,
       `SELECT DISTINCT subcategory FROM items
-       WHERE deleted = 0 AND category = ? AND subcategory != '' ORDER BY subcategory COLLATE NOCASE`,
+       WHERE deleted = 0 AND sealed IS NULL AND category = ? AND subcategory != '' ORDER BY subcategory COLLATE NOCASE`,
       [category],
     ).map((r) => r.subcategory);
   },
