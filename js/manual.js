@@ -167,7 +167,7 @@ const MANUAL = [
       </ol>
       <ul>
         <li><b>Transaksjoner</b> hentes også. De appen kjenner igjen (du har valgt post for samme butikk før), føres av seg selv, og du får «Angre» på dem. Resten står i <i>Snart</i> som «… til godkjenning». Trykk, velg post, og neste gang føres de samme av seg selv.</li>
-        <li>Hver transaksjon tas bare én gang, også om begge telefonene henter, og også om banken gir den ny id, dato eller tekst ved en senere henting. Finnes ingen passende post, velger du <b>Ny post …</b> nederst i listen: skriv navn, kategori og hvem den tilhører, og trykk <i>Opprett</i>. Kommer pengene fra noen i husstanden (for eksempel en overføring fra Kari til huslånet), foreslår appen «Fra Kari» med Kari som eier og kontoen pengene kom inn på. Neste gang føres samme avsender av seg selv. Ligger det likevel duplikater i <i>Til godkjenning</i>, trykker du <b>Fjern duplikater</b> øverst der: rader med samme beløp innen tre dager og lik tekst slås sammen til én. Det kan angres, og en ekte transaksjon som ble fjernet, kommer tilbake ved neste henting. Kortkjøp som bare er reservert, venter til de er bokført. Overføringer mellom egne kontoer, mikrosparing og kjøp du alt har tatt bilde av kvitteringen til, føres ikke.</li>
+        <li>Hver transaksjon tas bare én gang, også om begge telefonene henter, og også om banken gir den ny id, dato eller tekst ved en senere henting. Finnes ingen passende post, velger du <b>Ny post …</b> nederst i listen: skriv navn, kategori og hvem den tilhører, og trykk <i>Opprett</i>. Kommer pengene fra noen i husstanden (for eksempel en overføring fra Kari til huslånet), foreslår appen «Fra Kari» med Kari som eier og kontoen pengene kom inn på. Neste gang føres samme avsender av seg selv. Pengene kan også <b>øremerkes</b> en regning (se under). Ligger det likevel duplikater i <i>Til godkjenning</i>, trykker du <b>Fjern duplikater</b> øverst der: rader med samme beløp innen tre dager og lik tekst slås sammen til én. Det kan angres, og en ekte transaksjon som ble fjernet, kommer tilbake ved neste henting. Kortkjøp som bare er reservert, venter til de er bokført. Overføringer mellom egne kontoer, mikrosparing og kjøp du alt har tatt bilde av kvitteringen til, føres ikke.</li>
         <li>Første gang hentes transaksjonene fra starten av måneden, men ikke det en CSV-import allerede har dekket.</li>
         <li>Det er <b>disponibelt beløp</b> som hentes, altså saldo minus kortkjøp som er reservert men ikke bokført. For kredittkort hentes det du skylder.</li>
         <li>Saldoen hentes når appen åpnes (høyst hver tredje time), eller med <b>Hent nå</b>.</li>
@@ -221,6 +221,16 @@ const MANUAL = [
         <li>En post kan merkes 🔒 <b>privat</b>. På andres enheter vises den bare som én samlet linje («Privat – Kari: 129 kr»). Kjøp, kvitteringer og fakturaer på posten er skjult overalt for de andre: i søk, butikkforslag, Kos og småkjøp, bankimporten og betalingslisten. I «Hvem skylder hva» står de som én sum per måned.</li>
         <li><b>Lås private poster med passord</b> (Oppsett → Personer): navn og kategori på dine private poster, kjøpene, betalingene og fakturaene på dem, bankreglene og det banken har hentet fra dine private kontoer, krypteres før det forlater enhetene dine. Beløpene står åpne, så summene går opp for de andre. Trykk «Vis» ved feltet for å se det du skriver, og «Vis passordene» for å sammenligne de to. Bruker du 1Password eller en annen passordbehandler, trykker du i feltet <i>før</i> du trykker «Vis»: da tilbyr den å lage passordet og lagrer det som «Draupnir – navnet ditt». På en ny enhet skriver du passordet én gang («Lås opp» på Oversikt); til da hentes ikke kjøp fra dine private kontoer. <b>Glemmer du passordet, er det krypterte borte for godt</b>, så ta gjerne en kopi først. Du kan bytte passord, låse enheten igjen eller slå det av.</li>
         <li>Dette er diskresjon, ikke sikkerhet: alle data ligger i den delte databasen.</li>
+      </ul>`,
+  },
+  {
+    title: "Øremerkede penger",
+    body: `
+      <p>En inntekt kan betale én bestemt regning, for eksempel når Kari overfører til huslånet hver måned.</p>
+      <ul>
+        <li>Velg <b>Øremerket til</b> på inntektsposten (eller i <i>Ny post …</i> i <i>Til godkjenning</i>).</li>
+        <li>Regningen trekkes fra det du må overføre til kontoen og sette av hver måned, opp til det inntekten gir. Under <i>Sett av</i> står det «dekkes av Fra Kari».</li>
+        <li>Gir inntekten mer enn regningen, blir resten stående på kontoen. Den brukes ikke til de andre regningene der.</li>
       </ul>`,
   },
   {

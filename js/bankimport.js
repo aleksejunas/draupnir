@@ -518,6 +518,16 @@ function importNewItemBox(r) {
       : { name: fallback, category: income ? "Annen inntekt" : "", person_id: "" };
   }
   const n = r.newItem;
+  // Money in: which bill it pays, if any. From someone in the household:
+  // the biggest bill on this account it covers
+  const accountId = importAccount.id || importFeed?.accountId || null;
+  const bills = income && typeof earmarks === "function"
+    ? choosableItems().filter((it) => it.kind === "expense" && itemMode(it) !== "spending") : [];
+  if (n.earmark === undefined) {
+    const fits = bills.filter((it) => accountOf(it) === accountId && monthly(it) > 0 && monthly(it) <= r.tx.amount)
+      .sort((a, b) => monthly(b) - monthly(a));
+    n.earmark = person && fits[0] ? fits[0].id : "";
+  }
   const field = (key, label, attrs = {}) => el("input", { type: "text", value: n[key] || "", placeholder: label, "aria-label": label,
     oninput: (e) => { n[key] = e.target.value; }, ...attrs });
   return el("div", { class: "import-new-item" },
@@ -526,12 +536,19 @@ function importNewItemBox(r) {
     el("select", { "aria-label": "Hvem posten tilhører", onchange: (e) => { n.person_id = e.target.value; } },
       el("option", { value: "", selected: !n.person_id || null, text: "Felles" }),
       ...Store.people().map((p) => el("option", { value: p.id, selected: n.person_id === p.id || null, text: p.name }))),
+    bills.length ? el("select", { "aria-label": "Øremerket til", onchange: (e) => { n.earmark = e.target.value; } },
+      el("option", { value: "", selected: !n.earmark || null, text: "Ikke øremerket" }),
+      ...bills.map((it) => el("option", { value: it.id, selected: n.earmark === it.id || null, text: `Øremerket ${it.name}` }))) : null,
     el("button", { type: "button", class: "btn-primary small-btn", text: "Opprett",
       onclick: () => {
         if (!String(n.name || "").trim()) return;
         const kind = income ? "income" : "expense";
-        const id = Store.saveItem({ kind, name: n.name.trim(), category: (n.category || "").trim(), type: "variable", frequency: 1,
-          amount: Math.round(Math.abs(r.tx.amount)), person_id: n.person_id || null, account_id: importAccount.id || importFeed?.accountId || null });
+        let id = null;
+        Store.batch(`Ny post «${n.name.trim()}»`, () => {
+          id = Store.saveItem({ kind, name: n.name.trim(), category: (n.category || "").trim(), type: "variable", frequency: 1,
+            amount: Math.round(Math.abs(r.tx.amount)), person_id: n.person_id || null, account_id: accountId });
+          if (income && n.earmark) setEarmark(id, n.earmark);
+        });
         // The same sender in other rows gets it too
         const pattern = bankPattern(r.tx.text);
         for (const x of importRows) if (x === r || (!x.itemId && pattern && bankPattern(x.tx.text) === pattern && (x.tx.amount > 0) === income)) x.itemId = id;

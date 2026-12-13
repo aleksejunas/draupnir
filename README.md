@@ -440,6 +440,11 @@ til side.
     snittet (rundet til nærmeste hundrelapp) fra denne måneden. Det kan angres,
     og tidligere måneder beholder det gamle budsjettet. Ellers endrer kortet
     ingenting.
+- **Øremerkede penger** (setting `earmarks` = { inntekt: regning }): en
+  inntekt kan betale én regning («Øremerket til» på inntektsposten). I «Sett
+  av» og overføringslisten på lønningsdagen trekkes regningen ned med det
+  inntekten gir i måneden (`earmarkedFor`); det som er til overs, blir stående
+  på kontoen.
 - **Hvem skylder hvem** (på *Oversikt* når dere er minst to personer): appen
   holder regnskap med hvem som har betalt for hva.
   - **Felles utgift fra egen konto:** betaler én person en felles utgift fra sin
@@ -585,7 +590,8 @@ til side.
     hvis den nye allerede er tatt. «Ny post …» i listen lager en post fra
     raden (navn, kategori, eier, og kontoen raden er fra); står navnet til
     noen i husstanden i teksten (`importPersonOf`), foreslås «Fra <navn>»,
-    kategori «Bidrag» og den personen som eier. I «Til godkjenning» fjerner
+    kategori «Bidrag» og den personen som eier, øremerket den største
+    regningen på kontoen som beløpet dekker. I «Til godkjenning» fjerner
     «Fjern duplikater» (`bankLikelyDoubles`) ventende rader med samme beløp
     innen tre dager og et ord felles i teksten; en ekte rad som går, tas igjen
     ved neste henting fordi banken fortsatt gir id-en. Reserverte kjøp tas når
