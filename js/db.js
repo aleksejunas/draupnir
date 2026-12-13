@@ -149,6 +149,9 @@ CREATE TABLE IF NOT EXISTS invoices(
   due TEXT,                      -- 'YYYY-MM-DD'
   ym TEXT NOT NULL,              -- 'YYYY-MM': the month it counts for
   amount INTEGER NOT NULL,       -- kr
+  doc TEXT,                      -- one part of an invoice split over bills: the invoice's id (its parts share it)
+  part TEXT,                     -- what the part is («Bilforsikring»)
+  autopay INTEGER NOT NULL DEFAULT 0,    -- 1 = drawn automatically (AvtaleGiro, autotrekk)
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
@@ -198,7 +201,7 @@ const SYNCED_TABLES = {
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
   events: ["id", "date", "kind", "ref", "amount", "points", "updated_at", "deleted"],
   rewards: ["id", "name", "points", "repeat", "claimed_at", "sort", "updated_at", "deleted"],
-  invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "updated_at", "deleted"],
+  invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "doc", "part", "autopay", "updated_at", "deleted"],
   transactions: ["id", "date", "ym", "item_id", "amount", "account_id", "counterparty", "kid", "text", "manual", "updated_at", "deleted"],
   allocations: ["id", "tx_id", "tx_date", "invoice_id", "amount", "updated_at", "deleted"],
 };
@@ -211,6 +214,10 @@ function ensureSchema(db) {
   const purchaseCols = queryAll(db, "PRAGMA table_info(purchases)").map((c) => c.name);
   if (!purchaseCols.includes("card_id")) db.exec("ALTER TABLE purchases ADD COLUMN card_id TEXT");
   if (!purchaseCols.includes("private_person")) db.exec("ALTER TABLE purchases ADD COLUMN private_person TEXT");
+  const invoiceCols = queryAll(db, "PRAGMA table_info(invoices)").map((c) => c.name);
+  if (!invoiceCols.includes("doc")) db.exec("ALTER TABLE invoices ADD COLUMN doc TEXT");
+  if (!invoiceCols.includes("part")) db.exec("ALTER TABLE invoices ADD COLUMN part TEXT");
+  if (!invoiceCols.includes("autopay")) db.exec("ALTER TABLE invoices ADD COLUMN autopay INTEGER NOT NULL DEFAULT 0");
   const accountCols = queryAll(db, "PRAGMA table_info(accounts)").map((c) => c.name);
   if (!accountCols.includes("number")) db.exec("ALTER TABLE accounts ADD COLUMN number TEXT");
   if (!accountCols.includes("type")) db.exec("ALTER TABLE accounts ADD COLUMN type TEXT");
@@ -728,10 +735,10 @@ const Store = {
   saveInvoice(row) {
     this.remember(`Faktura for «${this.itemName(row.item_id)}»`, [["invoices", row.id]]);
     this.db.run(
-      `INSERT OR REPLACE INTO invoices(id, item_id, creditor, invoice_no, kid, period_start, period_end, due, ym, amount, updated_at, deleted)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      `INSERT OR REPLACE INTO invoices(id, item_id, creditor, invoice_no, kid, period_start, period_end, due, ym, amount, doc, part, autopay, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       [row.id, row.item_id, row.creditor, row.invoice_no || null, row.kid || null, row.period_start || null,
-        row.period_end || null, row.due || null, row.ym, Math.round(row.amount), this.stamp()],
+        row.period_end || null, row.due || null, row.ym, Math.round(row.amount), row.doc || null, row.part || null, row.autopay ? 1 : 0, this.stamp()],
     );
     this.changed();
   },

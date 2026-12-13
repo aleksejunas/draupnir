@@ -1098,3 +1098,9 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .pay-thumb { font-size: 0.85em; }
 .pay-drop { margin: 4px 0 10px; padding-left: 18px; }
 .pay-drop li { margin-bottom: 4px; }
+.invoice-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; margin-bottom: 10px; }
+.invoice-part-text { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.invoice-part select { min-width: 0; }
+.invoice-part-amount { white-space: nowrap; }
+.invoice-part-amount input { width: 72px !important; text-align: right; }
+.invoice-part-of { margin: 2px 0; }
