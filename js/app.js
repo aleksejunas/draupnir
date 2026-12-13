@@ -204,6 +204,42 @@ function visibleInvoices() {
   return Store.invoices().filter((r) => !hidden.has(r.item_id));
 }
 // The items someone may choose or be offered (bank import, rules): not someone else's private ones
+// ---- Sorting a list: «Sorter: Navn | Beløp» ----
+// The choice is per device (localStorage draupnir-sort:<list>). `sorters` is
+// [[value, label, compare]]; the first is the default. A compare puts what is
+// unknown (null) last.
+function sortChoice(key, sorters) {
+  const v = localStorage.getItem(`draupnir-sort:${key}`);
+  return sorters.find(([value]) => value === v) || sorters[0];
+}
+function sortedBy(key, list, sorters) {
+  return [...list].sort(sortChoice(key, sorters)[2]);
+}
+function sortToggle(key, sorters) {
+  const current = sortChoice(key, sorters)[0];
+  return el("div", { class: "sort-toggle", role: "group", "aria-label": "Sorter" },
+    el("span", { class: "muted small", text: "Sorter:" }),
+    ...sorters.map(([value, label]) => el("button", { type: "button", class: `sort-btn${value === current ? " is-on" : ""}`,
+      "aria-pressed": value === current ? "true" : "false", text: label,
+      onclick: () => { localStorage.setItem(`draupnir-sort:${key}`, value); render(); } })));
+}
+// Largest first, unknown last
+function byAmountDesc(get) {
+  return (a, b) => {
+    const x = get(a), y = get(b);
+    if (x === null || x === undefined) return y === null || y === undefined ? 0 : 1;
+    if (y === null || y === undefined) return -1;
+    return y - x;
+  };
+}
+
+// Items as options grouped by category (in Store.items() order: categories
+// and names in Norwegian order)
+function itemOptgroups(items, text = (it) => it.name) {
+  return [...groupBy(items, (it) => it.category || NO_CATEGORY)].map(([cat, list]) => el("optgroup", { label: cat },
+    ...list.map((it) => el("option", { value: it.id, text: text(it) }))));
+}
+
 function choosableItems() {
   return Store.items().filter((it) => !isHiddenPrivate(it));
 }
@@ -1039,7 +1075,8 @@ function renderPayday() {
   const total = known.reduce((n, x) => n + x.f.left, 0);
   // Accounts in use (a balance, bills or income on them) get a row each; the
   // rest wait together on one folded line instead of making the card long
-  const used = figures.filter(({ f }) => f.balance || f.bills.length || f.next);
+  const sorters = [["name", "Navn", (x, y) => byName(x.a, y.a)], ["left", "Mest igjen", byAmountDesc((x) => x.f.left)]];
+  const used = sortedBy("payday", figures.filter(({ f }) => f.balance || f.bills.length || f.next), sorters);
   const idle = figures.filter((x) => !used.includes(x));
   const row = ({ a, f }) => el("details", { class: "payday-account", open: paydayAccountsOpen.has(a.id) || null,
     ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add(a.id); else paydayAccountsOpen.delete(a.id); } },
@@ -1053,6 +1090,7 @@ function renderPayday() {
     known.length ? el("div", { class: `payday-big ${total >= 0 ? "good" : "bad"}`, text: kr(total) }) : null,
     el("div", { class: "payday-sub", text: [used.length ? `${used.length} brukskontoer i bruk` : `${accounts.length} brukskontoer`, known.length < used.length ? `saldo mangler på ${used.length - known.length}` : ""].filter(Boolean).join(" · ") }),
     accountTypeSuggestBox(),
+    used.length > 1 ? sortToggle("payday", sorters) : null,
     ...used.map(row),
     idle.length ? el("details", { class: "payday-idle", open: idleOpen || null,
       ontoggle: (e) => { if (e.target.open) paydayAccountsOpen.add("idle"); else paydayAccountsOpen.delete("idle"); } },
@@ -1139,9 +1177,14 @@ function renderAccountSettings() {
     ...people.map((p) => el("option", { value: p.id, text: p.name })));
   personSel.value = keep;
   personSel.hidden = people.length === 0;
+  // By type, then by name or by the balance last known (none last)
   const order = { spending: 0, bills: 1, savings: 2 };
-  const accounts = Store.accounts().sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name, "nb"));
-  document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox(), nameClashBox()].filter(Boolean));
+  const balanceOf = (a) => Store.setting(`balance:${a.id}`)?.amount ?? null;
+  const sorters = [["name", "Navn", byName], ["balance", "Saldo", byAmountDesc(balanceOf)]];
+  const within = sortChoice("accounts", sorters)[2];
+  const accounts = Store.accounts().sort((a, b) => order[a.type] - order[b.type] || within(a, b));
+  document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox(), nameClashBox(),
+    accounts.length > 1 ? sortToggle("accounts", sorters) : null].filter(Boolean));
   document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
     el("div", { class: `account-row${a.hidden ? " is-hidden" : ""}`, "data-nav": `account:${a.id}` },
       nameInput(a, "kontoen", (name) => Store.saveAccount({ ...a, name })),
@@ -1154,7 +1197,8 @@ function renderAccountSettings() {
         sel.value = a.type;
         return sel;
       })(),
-      el("span", { class: "tag", text: [a.hidden ? "skjult" : "", a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
+      el("span", { class: "tag", text: [balanceOf(a) !== null ? kr(balanceOf(a)) : "", a.hidden ? "skjult" : "",
+        a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
       el("button", {
         type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
         onclick: () => { Store.deleteAccount(a.id); render(); },
@@ -1328,7 +1372,7 @@ function fillEarmark(item) {
   const bills = Store.items().filter((it) => it.kind === "expense" && !isHiddenPrivate(it) && itemMode(it) !== "spending");
   const current = item ? earmarkOf(item.id) : null;
   sel.replaceChildren(el("option", { value: "", text: "Ikke øremerket" }),
-    ...bills.map((it) => el("option", { value: it.id, text: `${it.name}${accountOf(it) ? ` (${accountNameOf(accountOf(it))})` : ""}` })));
+    ...itemOptgroups(bills, (it) => `${it.name}${accountOf(it) ? ` (${accountNameOf(accountOf(it))})` : ""}`));
   sel.value = current || "";
 }
 
@@ -1713,14 +1757,17 @@ function goalPaceButton(g) {
 }
 
 function renderGoals() {
-  const goals = Store.goals().filter(goalVisible);
+  const sorters = [["name", "Navn", byName],
+    ["near", "Nærmest målet", byAmountDesc((g) => (g.target > 0 ? Math.min(1, g.saved / g.target) : null))],
+    ["saved", "Mest spart", byAmountDesc((g) => g.saved)]];
+  const goals = sortedBy("goals", Store.goals().filter(goalVisible), sorters);
   const box = document.getElementById("goalList");
   if (!goals.length) {
     box.replaceChildren(el("p", { class: "muted small", text:
       "Ingen sparemål ennå. En buffer, en ferie eller noe du drømmer om – legg det inn, så ser du hvor langt du har kommet." }));
     return;
   }
-  box.replaceChildren(...goals.map((g) => {
+  box.replaceChildren(...[goals.length > 1 ? sortToggle("goals", sorters) : null, ...goals.map((g) => {
     const st = goalStatus(g);
     return el("div", { class: `goal-row${st.done ? " done" : st.behind ? " behind" : ""}`, "data-nav": `goal:${g.id}` },
       el("button", { type: "button", class: "goal-main item-main", onclick: () => openGoalDialog(g) },
@@ -1745,7 +1792,7 @@ function renderGoals() {
       }),
       el("div", { class: "goal-track" }, el("div", { style: `width:${Math.min(100, (g.saved / (g.target || 1)) * 100)}%` })),
       goalPaceButton(g));
-  }));
+  })].filter(Boolean));
 }
 
 const goalDialog = document.getElementById("goalDialog");
@@ -2674,21 +2721,27 @@ function initItemsView() {
   });
 }
 
+// Poster: «Enkel» is biggest first unless Navn is chosen; «Etter kategori»
+// sorts the items within each (sub)category by name unless Beløp is chosen
+const SIMPLE_SORTERS = [["amount", "Beløp", (a, b) => b.m - a.m], ["name", "Navn", (a, b) => byName(a.it, b.it)]];
+const ITEM_SORTERS = [["name", "Navn", byName], ["amount", "Beløp", byAmountDesc((it) => averageMonthly(it))]];
+
 function simpleExpenses(items) {
   const all = items.filter((it) => it.kind === "expense");
   const once = all.filter((it) => it.once_date);
-  const rows = all.filter((it) => !it.once_date).map((it) => ({ it, m: averageMonthly(it) }))
-    .filter((r) => r.m > 0).sort((a, b) => b.m - a.m);
+  const rows = sortedBy("items-simple", all.filter((it) => !it.once_date).map((it) => ({ it, m: averageMonthly(it) }))
+    .filter((r) => r.m > 0), SIMPLE_SORTERS);
   const total = rows.reduce((s, r) => s + r.m, 0);
   if (!rows.length) return [el("div", { class: "card muted", text: "Ingen utgifter ennå." })];
   const fixed = rows.filter((r) => r.it.type === "fixed").reduce((s, r) => s + r.m, 0);
-  const max = rows[0].m;
+  const max = Math.max(...rows.map((r) => r.m));
   return [
     el("div", { class: "card simple-total" },
       el("div", { class: "stat-label", text: "Utgifter" }),
       el("div", { class: "simple-big", text: `${kr(total)} i måneden` }),
       el("div", { class: "muted small", text: `${kr(total * 12)} i året · ${rows.length} utgifter · faste ${kr(fixed)}, varierende ${kr(total - fixed)}` })),
     el("div", { class: "card simple-list" },
+      rows.length > 1 ? sortToggle("items-simple", SIMPLE_SORTERS) : null,
       ...rows.map(({ it, m }) => {
         const cat = it.category || NO_CATEGORY;
         const freq = it.frequency > 1 ? ` · ${kr(amountAt(it, todayYm()))} ${freqLabel(it)}` : "";
@@ -2742,10 +2795,11 @@ function renderItems() {
           })),
         ...(collapsed ? [] : [...groupBy(catItems, (it) => it.subcategory)]).map(([sub, rows]) => [
           sub ? el("div", { class: "sub-head", text: sub }) : null,
-          ...rows.map(itemRow),
+          ...sortedBy("items", rows, ITEM_SORTERS).map(itemRow),
         ])));
     }
   }
+  if (items.length > 1) parts.unshift(sortToggle("items", ITEM_SORTERS));
   if (archived.length) {
     parts.push(el("h2", { class: "section-title muted-title", text: "Tidligere" }));
     const collapsed = collapsedGroups.has("archive");

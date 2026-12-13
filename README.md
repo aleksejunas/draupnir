@@ -723,6 +723,24 @@ Kopiene er vanlige SQLite-filer. De kan åpnes med `sqlite3` eller importeres me
 pilene ‹ › for å bytte måned, og trykker på en rad for å redigere den. Dette er
 standard.
 
+**Rekkefølge:** kontoer, kort, sparemål, lån, eiendeler, personer, kategorier
+og poster står alfabetisk i norsk rekkefølge, med Æ, Ø og Å til slutt og
+«Konto 2» før «Konto 10» (`nbCompare` og `byName` i js/db.js). Kontoene står
+fortsatt gruppert etter type. Nedtrekksmenyene for poster er gruppert etter
+kategori (`itemOptgroups`).
+
+Lister med beløp har bryteren «Sorter» (`sortToggle` og `sortedBy`). Valget
+huskes på enheten (`draupnir-sort:<liste>`):
+
+- Sparekontoene: navn eller mest penger.
+- Lønningskortet: navn eller mest igjen.
+- Oppsett → Kontoer: navn eller saldo, som også vises.
+- Sparemål: navn, nærmest målet eller mest spart.
+- Lån: navn eller mest gjeld.
+- Poster: beløp eller navn.
+
+Det som er ukjent, havner sist.
+
 **Med vim-taster** er alt dette tilgjengelig fra tastaturet. Slå det på under
 *Oppsett → Tastatur*. Innstillingen gjelder bare den enheten du slår den på, så
 den forstyrrer ingen andre. Trykk `?` for å se alle hurtigtastene.

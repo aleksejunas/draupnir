@@ -538,9 +538,13 @@ function importNewItemBox(r) {
     el("select", { "aria-label": "Hvem posten tilhører", onchange: (e) => { n.person_id = e.target.value; } },
       el("option", { value: "", selected: !n.person_id || null, text: "Felles" }),
       ...Store.people().map((p) => el("option", { value: p.id, selected: n.person_id === p.id || null, text: p.name }))),
-    bills.length ? el("select", { "aria-label": "Øremerket til", onchange: (e) => { n.earmark = e.target.value; } },
-      el("option", { value: "", selected: !n.earmark || null, text: "Ikke øremerket" }),
-      ...bills.map((it) => el("option", { value: it.id, selected: n.earmark === it.id || null, text: `Øremerket ${it.name}` }))) : null,
+    bills.length ? (() => {
+      const sel = el("select", { "aria-label": "Øremerket til", onchange: (e) => { n.earmark = e.target.value; } },
+        el("option", { value: "", text: "Ikke øremerket" }),
+        ...itemOptgroups(bills, (it) => `Øremerket ${it.name}`));
+      sel.value = n.earmark || "";
+      return sel;
+    })() : null,
     el("button", { type: "button", class: "btn-primary small-btn", text: "Opprett",
       onclick: () => {
         if (!String(n.name || "").trim()) return;
@@ -561,8 +565,7 @@ function importNewItemBox(r) {
 
 function renderBankImport() {
   const items = choosableItems();
-  const options = (kind) => [el("option", { value: "", text: "Ignorer" }),
-    ...items.filter((it) => it.kind === kind).map((it) => el("option", { value: it.id, text: `${it.name} (${it.category || NO_CATEGORY})` }))];
+  const options = (kind) => [el("option", { value: "", text: "Ignorer" }), ...itemOptgroups(items.filter((it) => it.kind === kind))];
   const row = (r) => {
     const kind = r.tx.amount > 0 ? "income" : "expense";
     const sel = el("select", { "aria-label": `Post for ${r.tx.text}`,

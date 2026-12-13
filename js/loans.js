@@ -110,8 +110,9 @@ function renderLoans() {
       "Ingen lån lagt inn. Legg inn boliglån, billån eller studielån, så ser du restgjelden, når de er nedbetalt, og hva det gir å betale ekstra." }));
     return;
   }
-  const facts = loans.map((loan) => ({ loan, f: loanFacts(loan, ym) }));
-  box.replaceChildren(...[...facts.map(({ loan, f }) => {
+  const sorters = [["name", "Navn", (x, y) => byName(x.loan, y.loan)], ["debt", "Mest gjeld", byAmountDesc((x) => x.f.balance)]];
+  const facts = sortedBy("loans", loans.map((loan) => ({ loan, f: loanFacts(loan, ym) })), sorters);
+  box.replaceChildren(...[facts.length > 1 ? sortToggle("loans", sorters) : null, ...facts.map(({ loan, f }) => {
     const item = loan.item_id && Store.item(loan.item_id);
     // The bill the loan is drawn as, at another amount than the payment
     const off = item && f.payment && Math.abs(item.amount - f.payment) > Math.max(10, f.payment * 0.01);
