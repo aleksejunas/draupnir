@@ -4,7 +4,7 @@ Funksjoner som er bestemt, men ikke laget ennå. Stryk dem når de er ferdige, o
 
 ## Funksjoner
 
-- [ ] **Bankkobling: overføringer fra sjekklisten på lønningsdagen.** Knappen «Overfør» ved hver rad sender overføringen mellom egne SpareBank 1-kontoer (`transfer/debit`) etter en bekreftelse, og krysser av raden.
+Ingenting akkurat nå.
 
 ## Valgfritt
 

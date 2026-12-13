@@ -1135,3 +1135,7 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .whats-new-entry .settings-sub { margin-top: 4px; }
 .privacy-body h3 { margin: 14px 0 4px; font-size: 15px; }
 .privacy-body p, .privacy-body li { font-size: 14px; line-height: 1.45; }
+.payday-list-row .transfer-btn { margin-left: 6px; padding: 2px 10px; }
+.transfer-sent { margin-left: 6px; font-size: 12px; color: var(--teal); font-weight: 600; }
+.transfer-sent.unsure { color: var(--orange); }
+#transferDialog #trTo { display: block; padding: 6px 0; }
