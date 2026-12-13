@@ -636,7 +636,7 @@ function openPayment(txId, after = () => render()) {
       invoiceField("Dato", longDate(tx.date)),
       invoiceField("Beløp", kr(paid)),
       invoiceField("Tekst", tx.text || "–"),
-      account ? invoiceField("Konto", account.name) : null,
+      account ? invoiceField("Konto", accountLabel(account)) : null,
       invoiceField("Post", Store.item(tx.item_id)?.name || "–")),
     el("h3", { class: "settings-sub", text: "Betaler fakturaene" }),
     rows.length ? el("div", { class: "tx-invoices" }, ...rows.map((x) => x.node)) : el("p", { class: "muted", text: "Ingen ubetalte fakturaer å velge." }),

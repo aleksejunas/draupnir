@@ -902,7 +902,7 @@ function bankLinkForm() {
             taken ? `hentes allerede av ${Store.people().find((p) => p.id === bankFeed(taken.id).person)?.name || "en annen enhet"}` : ""].filter(Boolean).join(" · ") })),
         el("select", { "aria-label": `Konto i appen for ${b.name}`, onchange: (e) => choices.set(b.ext, e.target.value) },
           el("option", { value: "", text: "Ikke hent", selected: choices.get(b.ext) === "" || null }),
-          ...Store.accounts().map((a) => el("option", { value: a.id, text: a.name, selected: choices.get(b.ext) === a.id || null })),
+          ...Store.accounts().map((a) => el("option", { value: a.id, text: accountLabel(a), selected: choices.get(b.ext) === a.id || null })),
           el("option", { value: "new", text: "Ny konto i appen", selected: choices.get(b.ext) === "new" || null })));
     }),
     el("div", { class: "footer-actions" },
