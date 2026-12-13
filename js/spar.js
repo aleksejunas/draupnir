@@ -395,6 +395,7 @@ const FEATURES = [
   ["billcover", "Dekker regningskontoen?", "Saldo på regningskontoene, og varsel når den ikke rekker til trekkene før neste lønning."],
   ["unusual", "Uvanlige trekk", "Regninger langt over det vanlige, og samme trekk to ganger – i bankimporten og på Måned."],
   ["savingsbalance", "Saldo på sparekontoer", "Hva som står på sparekontoene, og hvor mye som hører til sparemålene."],
+  ["loans", "Lån og gjeld", "Restgjeld, rente og nedbetalingsplan, og hva det gir å betale ekstra."],
   ["goalpace", "Sparemål i takt med fristen", "Mål med frist får beløpet som trengs per måned, regnet ut på nytt hver måned."],
   ["importremind", "Påminnelse om bankimport", "Når det er over ti dager siden sist, eller lønna er kommet etter siste import."],
   ["bankfeed", "Bankkobling", "Saldo og transaksjoner hentes automatisk fra SpareBank 1 og Revolut når appen åpnes."],
@@ -1157,6 +1158,8 @@ function renderSpar() {
   if (featureOn("micro")) renderMicro();
   renderSavingsAccounts();
   renderGoals();
+  document.getElementById("loanCard").hidden = !featureOn("loans");
+  if (featureOn("loans")) renderLoans();
   renderPrizes();
   renderTreats();
   renderFindMoney();

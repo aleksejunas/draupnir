@@ -3354,6 +3354,7 @@ async function main() {
   safely("dialog", initDialog);
   safely("price editor", initPriceEditor);
   safely("goals", initGoals);
+  safely("loans", initLoans);
   safely("bank import", initBankImport);
   safely("purchases", initPurchases);
   safely("receipts", initReceipts);

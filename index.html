@@ -158,6 +158,13 @@
               </div>
               <div id="goalList"></div>
             </div>
+            <div class="card loan-card" id="loanCard">
+              <div class="card-head">
+                <h2>Lån og gjeld</h2>
+                <button type="button" class="btn-ghost small-btn" id="addLoanBtn">+ Nytt lån</button>
+              </div>
+              <div id="loanList"></div>
+            </div>
             <div class="card prize-card" id="prizeCard">
               <div class="card-head">
                 <h2>Premier</h2>
@@ -656,6 +663,78 @@
       </form>
     </dialog>
 
+    <dialog id="loanDialog">
+      <form id="loanForm" method="dialog">
+        <h2 id="loanDialogTitle">Nytt lån</h2>
+        <div class="field">
+          <label for="lName">Navn</label>
+          <input type="text" id="lName" placeholder="F.eks. boliglån, billån, studielån" autocomplete="off" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="lBalance">Restgjeld nå</label>
+            <input type="text" id="lBalance" inputmode="numeric" placeholder="1 800 000" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="lRate">Rente (% i året)</label>
+            <input type="text" id="lRate" inputmode="decimal" placeholder="5,2" autocomplete="off" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="lEnd">Nedbetalt</label>
+            <input type="month" id="lEnd" />
+          </div>
+          <div class="field">
+            <label for="lKind">Type</label>
+            <select id="lKind">
+              <option value="annuity">Annuitet (likt beløp hver måned)</option>
+              <option value="serial">Serie (likt avdrag)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="lFee">Termingebyr</label>
+            <input type="text" id="lFee" inputmode="numeric" placeholder="0" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="lOriginal">Lånt opprinnelig (valgfritt)</label>
+            <input type="text" id="lOriginal" inputmode="numeric" placeholder="2 500 000" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="lItem">Trekkes som regningen</label>
+          <select id="lItem"></select>
+        </div>
+        <div class="field" id="loanPersonField">
+          <label for="lPerson">Hvem</label>
+          <select id="lPerson"></select>
+        </div>
+        <div class="loan-facts" id="loanFacts"></div>
+        <div class="loan-extra" id="loanExtraBox">
+          <h3 class="settings-sub">Hva om du betaler ekstra?</h3>
+          <div class="row">
+            <div class="field">
+              <label for="lExtra">Ekstra per måned</label>
+              <input type="text" id="lExtra" inputmode="numeric" placeholder="1 000" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="lLump">Engangsbeløp nå</label>
+              <input type="text" id="lLump" inputmode="numeric" placeholder="50 000" autocomplete="off" />
+            </div>
+          </div>
+          <p class="hint" id="loanExtraText"></p>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn-danger" id="deleteLoanBtn">Slett</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-ghost" id="cancelLoanBtn">Avbryt</button>
+          <button type="submit" class="btn-primary">Lagre</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="invoiceDialog" class="invoice-dialog">
       <h2>Regning fra faktura</h2>
       <div id="invoiceBody"></div>
@@ -822,6 +901,7 @@
     <script src="js/receipt.js"></script>
     <script src="js/invoice.js"></script>
     <script src="js/spar.js"></script>
+    <script src="js/loans.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/owe.js"></script>
     <script src="js/notify.js"></script>
