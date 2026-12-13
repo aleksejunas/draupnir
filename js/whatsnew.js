@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 139, date: "2026-12-13", items: [
+    "«Til godkjenning» har nå knappen «Fjern duplikater» når samme transaksjon ser ut til å være hentet flere ganger (samme beløp innen tre dager og lik tekst). Den kan angres, og en ekte transaksjon som fjernes ved en feil, kommer tilbake ved neste henting.",
+  ] },
   { v: 138, date: "2026-12-13", items: [
     "Retting: duplikater fra banken der også datoen eller teksten hadde endret seg (for eksempel Boliglån 6.12. og 7.12.), ryddes nå bort ved neste henting. Trykk «Hent nå» under Bankkobling for å rydde med en gang.",
   ] },
