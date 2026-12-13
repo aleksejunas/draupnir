@@ -231,6 +231,7 @@ const MANUAL = [
         <li>Velg <b>Øremerket til</b> på inntektsposten (eller i <i>Ny post …</i> i <i>Til godkjenning</i>).</li>
         <li>Regningen trekkes fra det du må overføre til kontoen og sette av hver måned, opp til det inntekten gir. Under <i>Sett av</i> står det «dekkes av Fra Kari».</li>
         <li>Gir inntekten mer enn regningen, blir resten stående på kontoen. Den brukes ikke til de andre regningene der.</li>
+        <li>Trykk <b>Lag sparemål</b> under regningen, så spares resten i et eget sparemål på samme konto. Hver måned inntekten har kommet inn, settes resten inn av seg selv. Sparemålet står ikke i overføringslisten på lønningsdagen, for det er ikke du som overfører pengene.</li>
       </ul>`,
   },
   {

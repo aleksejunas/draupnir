@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 143, date: "2026-12-13", items: [
+    "Øremerkede penger som blir til overs (for eksempel 125 kr når Kari dekker huslånet), kan bli et sparemål: trykk «Lag sparemål» under regningen i «Overføringer og avsetning». Resten settes inn av seg selv hver måned pengene kommer, og står ikke i overføringslisten din.",
+  ] },
   { v: 142, date: "2026-12-13", items: [
     "«Til godkjenning» og bankimporten: velg «Ny post …» for å lage en post rett fra transaksjonen. Penger fra noen i husstanden, for eksempel til huslånet, foreslås som «Fra <navn>» med vedkommende som eier.",
     "Øremerking: en inntekt kan betale en bestemt regning, for eksempel at Kari dekker huslånet. Da trekkes den fra det du må overføre til kontoen og sette av, og det som blir til overs, blir stående på kontoen. Velg «Øremerket til» på inntektsposten.",
