@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 138, date: "2026-12-13", items: [
+    "Retting: duplikater fra banken der også datoen eller teksten hadde endret seg (for eksempel Boliglån 6.12. og 7.12.), ryddes nå bort ved neste henting. Trykk «Hent nå» under Bankkobling for å rydde med en gang.",
+  ] },
   { v: 137, date: "2026-12-13", items: [
     "Retting: når banken ga samme transaksjon en ny id ved hver henting, ble den tatt inn flere ganger (for eksempel lønna 11 ganger til godkjenning). Nå kjennes den igjen på dato, beløp og tekst, og duplikatene ryddes bort ved neste henting.",
     "Varsler: Oppsett sier nå tydelig når nettleseren bare viser varsler mens appen er åpen (for eksempel Vivaldi), og at Chrome også varsler når appen er lukket.",

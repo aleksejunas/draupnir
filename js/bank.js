@@ -611,7 +611,7 @@ const bankTxSig = (date, amount, text) => `${date}|${amount}|${String(text || ""
 // Entries taken twice under different ids (the bank gave a transaction a new
 // id on a later fetch): beyond as many as this fetch has, the extra ones go,
 // those waiting for approval first. -> [the entries that were logged and went]
-function bankDropDoubles(tx, txs, since) {
+function bankDropDoubles(tx, txs, since, from = since, moved = { n: 0 }) {
   const fetched = new Map();
   for (const t of txs) if (t.booked && t.date >= since) fetched.set(bankTxSig(t.date, t.amount, t.text), (fetched.get(bankTxSig(t.date, t.amount, t.text)) || 0) + 1);
   const bySig = new Map();
@@ -628,14 +628,35 @@ function bankDropDoubles(tx, txs, since) {
     const order = [...ids].sort((a, b) => (current.has(a) - current.has(b)) || ((tx[a].s !== "?") - (tx[b].s !== "?")));
     for (const id of order.slice(0, extra)) { dropped.push(tx[id]); delete tx[id]; }
   }
+  // An id the bank no longer gives, inside the fetched period, while it gives
+  // one of the same amount within three days: the same transaction, moved to
+  // a new id and often a new date or text. What it became stays with the
+  // current one if that is still waiting.
+  const byId = new Map(txs.filter((t) => t.booked).map((t) => [t.id, t]));
+  for (const [id, e] of Object.entries(tx).sort(([, a], [, b]) => (a.s === "?") - (b.s === "?"))) {
+    if (current.has(id) || e.d < from) continue;
+    // An untaken one first, then the nearest day and the same text
+    const twin = [...byId.values()].filter((t) => t.amount === e.a && Math.abs(daysBetween(t.date, e.d)) <= 3 && t.date >= since)
+      .sort((a, b) => (!!tx[a.id] - !!tx[b.id]) || (Math.abs(daysBetween(a.date, e.d)) - Math.abs(daysBetween(b.date, e.d)))
+        || ((a.text.slice(0, 80) !== e.t) - (b.text.slice(0, 80) !== e.t)))[0];
+    if (!twin) continue;
+    const kept = tx[twin.id];
+    delete tx[id];
+    // Not taken yet under the new id: moved there as it is
+    if (!kept) { tx[twin.id] = { ...e, d: twin.date, t: twin.text.slice(0, 80) }; moved.n++; continue; }
+    if (kept.s === "?" && e.s !== "?") tx[twin.id] = { ...kept, s: e.s, ...(e.f ? { f: e.f } : {}) };
+    dropped.push(e);
+  }
   return dropped;
 }
 
-function bankSort(account, txs) {
+function bankSort(account, txs, from = null) {
   const seen = bankSeen(account.id);
   const since = seen.since || bankFirstDay();
   const tx = { ...seen.tx };
-  const dropped = bankDropDoubles(tx, txs, since);
+  from = from && from > since ? from : since;
+  const moved = { n: 0 };
+  const dropped = bankDropDoubles(tx, txs, since, from, moved);
   // Each transaction of this fetch: how many there are, and how many are taken
   const count = new Map();
   for (const t of txs) if (t.booked && t.date >= since) count.set(bankTxSig(t.date, t.amount, t.text), (count.get(bankTxSig(t.date, t.amount, t.text)) || 0) + 1);
@@ -684,7 +705,7 @@ function bankSort(account, txs) {
   const cut = addDays(isoDate(new Date()), -BANK_SEEN_DAYS);
   let pruned = false;
   for (const [id, e] of Object.entries(tx)) if (e.d < cut) { delete tx[id]; pruned = true; }
-  const changed = !seen.since || pruned || dropped.length > 0 || Object.keys(fresh).length > 0;
+  const changed = !seen.since || pruned || dropped.length > 0 || moved.n > 0 || Object.keys(fresh).length > 0;
   // A logged double that went: what is left of its item that month is worked out again
   const retouch = [];
   for (const e of dropped.filter((x) => !BANK_NOT_ITEM.has(x.s))) {
@@ -720,7 +741,7 @@ async function bankFetchTransactions(feeds, provider) {
   const from = froms.reduce((a, b) => (a < b ? a : b));
   const byExt = await provider.transactions(feeds.map(({ feed }) => feed.ext), from, today);
   return feeds.map(({ account, feed }, i) =>
-    ({ account, ...bankSort(account, (byExt[feed.ext] || []).filter((t) => t.date >= froms[i])) }));
+    ({ account, ...bankSort(account, (byExt[feed.ext] || []).filter((t) => t.date >= froms[i]), froms[i]) }));
 }
 
 // «Angre» on what was logged by itself: undone, but the transactions stay

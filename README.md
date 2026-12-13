@@ -575,9 +575,12 @@ til side.
     ganger. Banken kan gi samme transaksjon en ny id ved neste henting, så en
     transaksjon kjennes også igjen på dato, beløp og tekst: av like
     transaksjoner tas aldri flere enn hentingen har (`bankTxSig`), og ekstra
-    oppføringer fra før ryddes bort (`bankDropDoubles`). Reserverte kjøp tas
-    når de er bokført, og egne overføringer, mikrosparing og kvitteringer du
-    allerede har, hoppes over.
+    oppføringer fra før ryddes bort (`bankDropDoubles`). En id banken ikke
+    lenger gir, innenfor perioden som er hentet, tas for samme transaksjon
+    som en med samme beløp innen tre dager: den flyttes dit, eller fjernes
+    hvis den nye allerede er tatt. Reserverte kjøp tas når de er bokført,
+    og egne overføringer, mikrosparing og kvitteringer du allerede har,
+    hoppes over.
   - **Hva de andre ser, per konto** (`bankshare:<konto>`, synket): *Alt*,
     *Private kjøp* (kjøpene får `purchases.private_person`, og andre ser dem
     bare som én sum per post og måned i Måned, søk og «Hvem skylder hvem») eller
