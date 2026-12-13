@@ -1,0 +1,57 @@
+// «Nytt i Draupnir»: after an update, what has changed, once per version on
+// each device (localStorage), and again from Oppsett → Hjelp. Newest first;
+// v is the version in sw.js (CACHE_NAME). Add an entry with every version
+// that changes something people will notice, in plain Norwegian.
+
+const WHATS_NEW = [
+  { v: 128, date: "2026-12-13", items: [
+    "Lån og gjeld (Spar): restgjeld, rente og når lånet er nedbetalt. Se hva det gir å betale litt ekstra hver måned, eller et engangsbeløp.",
+    "Formue (Spar): sparekontoer og det dere eier, minus gjeld, med en kurve som fylles ut måned for måned.",
+    "Månedsavslutningen: ubrukt budsjett kan tas med til neste måned på posten, for eksempel Mat +500 kr.",
+    "Varsel om lav saldo: sett en grense under Oppsett → Varsler, så sier appen fra når «Igjen til neste utbetaling» går under den.",
+    "Dette vinduet: etter en oppdatering ser du hva som er nytt. Det kan åpnes igjen under Oppsett → Hjelp.",
+  ] },
+  { v: 123, date: "2026-12-13", items: [
+    "Kontoer og kort som heter nesten det samme, viser hva de er i listene, for eksempel «Revolut (kort ··1234)».",
+    "Navnet på kontoer og kort kan endres ved å trykke på det i Oppsett → Kontoer.",
+  ] },
+  { v: 122, date: "2026-12-13", items: [
+    "Én faktura kan fordeles på flere poster, for eksempel alle forsikringene på én faktura.",
+    "Fakturaer med AvtaleGiro kjennes igjen og står under «Trekkes automatisk» i betalingslisten.",
+  ] },
+  { v: 120, date: "2026-12-12", items: [
+    "Betalingsliste: velg mange fakturaer og purringer på en gang, så viser appen hva som faktisk skal betales.",
+    "Betalinger fra banken kobles til fakturaene når KID eller kontonummer og beløp stemmer.",
+  ] },
+  { v: 117, date: "2026-12-11", items: [
+    "Regning fra faktura: ta et skjermbilde eller velg en PDF av en faktura eller purring under Poster → Faktura.",
+  ] },
+];
+
+const WHATS_NEW_SEEN = "draupnir-seen-version";
+
+function openWhatsNew(entries = WHATS_NEW.slice(0, 5)) {
+  document.getElementById("whatsNewBody").replaceChildren(...entries.map((e) => el("section", { class: "whats-new-entry" },
+    el("h3", { class: "settings-sub", text: `Versjon ${e.v} · ${longDate(e.date)}` }),
+    el("ul", {}, ...e.items.map((text) => el("li", { text }))))));
+  const d = document.getElementById("whatsNewDialog");
+  if (!d.open) d.showModal();
+}
+
+// Once per new version. A new, empty app has nothing «new»: it only notes the version.
+function maybeShowWhatsNew() {
+  if (document.body.classList.contains("app-locked")) { setTimeout(maybeShowWhatsNew, 1000); return; }
+  const latest = WHATS_NEW[0].v;
+  const seen = Number(localStorage.getItem(WHATS_NEW_SEEN)) || 0;
+  if (seen >= latest) return;
+  localStorage.setItem(WHATS_NEW_SEEN, String(latest));
+  if (!seen && !Store.items().length) return;
+  // Not seen before on this device: just the latest; else everything since
+  openWhatsNew(seen ? WHATS_NEW.filter((e) => e.v > seen) : WHATS_NEW.slice(0, 1));
+}
+
+function initWhatsNew() {
+  document.getElementById("whatsNewOk").addEventListener("click", () => document.getElementById("whatsNewDialog").close());
+  document.getElementById("whatsNewBtn").addEventListener("click", () => openWhatsNew());
+  setTimeout(maybeShowWhatsNew, 600);
+}

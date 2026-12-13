@@ -3367,6 +3367,7 @@ async function main() {
   safely("export", () => initExport({ getYm: () => viewYm, onImported: render, showToast }));
   safely("notifications", initNotify);
   safely("manual", initManual);
+  safely("whats new", initWhatsNew);
   safely("search", initSearch);
   safely("exchange rates", initFx);
   safely("bank", initBank);
