@@ -584,8 +584,11 @@ function bankSeenLocked(accountId) {
   return queryAll(Store.db, "SELECT 1 FROM settings WHERE id = ? AND sealed IS NOT NULL", [`bankseen:${accountId}`]).length > 0;
 }
 
+// A locked account's is sealed ("{}" until the password is given): read as
+// empty, and never written over (bankSeenLocked)
 function bankSeen(accountId) {
-  return Store.setting(`bankseen:${accountId}`) || { since: null, tx: {} };
+  const seen = Store.setting(`bankseen:${accountId}`);
+  return seen && seen.tx && typeof seen.tx === "object" ? seen : { since: seen?.since || null, tx: {} };
 }
 
 // Where fetching starts the first time: this month, but not before what a CSV
@@ -751,6 +754,7 @@ function bankUndoAuto(list) {
   undoSteps(1);
   Store.batch("Til godkjenning", () => {
     for (const { accountId, fresh } of list) {
+      if (bankSeenLocked(accountId)) continue;
       const seen = bankSeen(accountId);
       const tx = { ...seen.tx };
       for (const [id, e] of Object.entries(fresh)) tx[id] = BANK_NOT_ITEM.has(e.s) ? e : { ...e, s: "?" };
@@ -787,6 +791,7 @@ function bankLikelyDoubles(accountId) {
 }
 
 function bankDropPending(accountId, ids) {
+  if (bankSeenLocked(accountId)) return 0;
   const seen = bankSeen(accountId);
   const tx = { ...seen.tx };
   let n = 0;
@@ -808,7 +813,7 @@ function openBankReview(accountId) {
 // From the dialog: what each row became; rows without an item are ignored
 function bankApplyReviewed(accountId, rows, opts) {
   const account = Store.accounts().find((a) => a.id === accountId);
-  if (!account) return 0;
+  if (!account || bankSeenLocked(accountId)) return 0;
   const seen = bankSeen(accountId);
   const tx = { ...seen.tx };
   const ids = [];

@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 140, date: "2026-12-13", items: [
+    "Retting: appen kunne ikke starte («can't convert undefined to object») på en enhet der en privat konto fra banken var låst med passord. Den starter nå, og den låste kontoen venter på passordet som før.",
+  ] },
   { v: 139, date: "2026-12-13", items: [
     "«Til godkjenning» har nå knappen «Fjern duplikater» når samme transaksjon ser ut til å være hentet flere ganger (samme beløp innen tre dager og lik tekst). Den kan angres, og en ekte transaksjon som fjernes ved en feil, kommer tilbake ved neste henting.",
   ] },
