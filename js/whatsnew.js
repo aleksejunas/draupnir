@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 145, date: "2026-12-13", items: [
+    "Kjøp: under «Betalt med» kan du nå også velge regnings- og sparekontoer (under «Andre kontoer»), for eksempel drivstoff betalt fra bilkontoen.",
+  ] },
   { v: 144, date: "2026-12-13", items: [
     "Alt står nå alfabetisk med riktig norsk rekkefølge (Æ, Ø, Å til slutt): kontoer, sparemål, lån, kategorier og poster. I valglistene er postene samlet under kategorien sin.",
     "«Sorter» over listene med beløp: sparekontoer etter mest penger, kontoer etter saldo, sparemål etter nærmest målet, lån etter mest gjeld og poster etter beløp eller navn.",
