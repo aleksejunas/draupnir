@@ -791,7 +791,8 @@ function renderSavingsAccounts() {
   card.hidden = !featureOn("savingsbalance") || !accounts.length;
   if (card.hidden) return;
   const today = isoDate(new Date());
-  const rows = accounts.map((a) => ({ a, f: savingsFigures(a) }));
+  const sorters = [["name", "Navn", (x, y) => byName(x.a, y.a)], ["amount", "Mest penger", byAmountDesc((r) => r.f.now)]];
+  const rows = sortedBy("savings", accounts.map((a) => ({ a, f: savingsFigures(a) })), sorters);
   const known = rows.filter((r) => r.f.now !== null);
   const estimated = known.some((r) => r.f.since);
   document.getElementById("savingsBox").replaceChildren(...[
@@ -799,6 +800,7 @@ function renderSavingsAccounts() {
     el("p", { class: "muted small", text: known.length === rows.length ? "Til sammen på sparekontoene"
       : known.length ? `Til sammen på ${known.length} av ${rows.length} sparekontoer – resten mangler saldo`
         : "Skriv inn det som står på hver sparekonto nå." }),
+    rows.length > 1 ? sortToggle("savings", sorters) : null,
     ...rows.map(({ a, f }) => {
       const input = balanceInput(a);
       const age = f.balance ? daysBetween(f.balance.date, today) : null;

@@ -1,6 +1,16 @@
 // SQLite storage (sql.js): schema, local persistence in IndexedDB, queries
 // and row-level merge used by the Dropbox sync.
 
+// Names in Norwegian order (Æ, Ø, Å last; «konto 2» before «konto 10»).
+// SQLite's NOCASE puts Å before Æ and Ø, so lists are sorted here instead.
+const NB_COLLATOR = new Intl.Collator("nb", { sensitivity: "base", numeric: true });
+function nbCompare(a, b) {
+  return NB_COLLATOR.compare(String(a ?? ""), String(b ?? ""));
+}
+function byName(a, b) {
+  return nbCompare(a.name, b.name);
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items(
   id TEXT PRIMARY KEY,
@@ -668,10 +678,9 @@ const Store = {
   items() {
     return this.cached("items", () => queryAll(
       this.db,
-      `SELECT * FROM items WHERE deleted = 0
-       ORDER BY kind DESC, category COLLATE NOCASE, subcategory COLLATE NOCASE,
-                sort, name COLLATE NOCASE`,
-    )).map((r) => ({ ...r }));
+      "SELECT * FROM items WHERE deleted = 0",
+    ).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "income" ? -1 : 1)
+      || nbCompare(a.category, b.category) || nbCompare(a.subcategory, b.subcategory) || byName(a, b))).map((r) => ({ ...r }));
   },
 
   item(id) {
@@ -975,7 +984,7 @@ const Store = {
   },
 
   people() {
-    return this.cached("people", () => queryAll(this.db, "SELECT * FROM people WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE"))
+    return this.cached("people", () => queryAll(this.db, "SELECT * FROM people WHERE deleted = 0").sort(byName))
       .map((r) => ({ ...r }));
   },
 
@@ -1005,9 +1014,9 @@ const Store = {
   // rows only have the `spending` flag, which is still written for old app copies.
   accounts() {
     const order = { spending: 0, bills: 1, savings: 2 };
-    return this.cached("accounts", () => queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")
+    return this.cached("accounts", () => queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0")
       .map((a) => ({ ...a, type: a.type || (a.spending ? "spending" : "bills") }))
-      .sort((a, b) => order[a.type] - order[b.type])).map((a) => ({ ...a }));
+      .sort((a, b) => order[a.type] - order[b.type] || byName(a, b))).map((a) => ({ ...a }));
   },
 
   saveAccount(account) {
@@ -1037,7 +1046,7 @@ const Store = {
   },
 
   cards() {
-    return queryAll(this.db, "SELECT * FROM cards WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE");
+    return queryAll(this.db, "SELECT * FROM cards WHERE deleted = 0").sort(byName);
   },
 
   // Items paid with the card follow the card's account, so «Igjen til neste
@@ -1071,7 +1080,7 @@ const Store = {
   },
 
   goals() {
-    return queryAll(this.db, "SELECT * FROM goals WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE");
+    return queryAll(this.db, "SELECT * FROM goals WHERE deleted = 0").sort(byName);
   },
 
   saveGoal(goal, label) {
@@ -1092,7 +1101,7 @@ const Store = {
 
   // Things owned, for net worth (worth.js)
   assets() {
-    return this.cached("assets", () => queryAll(this.db, "SELECT * FROM assets WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")).map((r) => ({ ...r }));
+    return this.cached("assets", () => queryAll(this.db, "SELECT * FROM assets WHERE deleted = 0").sort(byName)).map((r) => ({ ...r }));
   },
 
   saveAsset(asset, label) {
@@ -1115,7 +1124,7 @@ const Store = {
 
   // Loans and debt (loans.js)
   loans() {
-    return this.cached("loans", () => queryAll(this.db, "SELECT * FROM loans WHERE deleted = 0 ORDER BY sort, name COLLATE NOCASE")).map((r) => ({ ...r }));
+    return this.cached("loans", () => queryAll(this.db, "SELECT * FROM loans WHERE deleted = 0").sort(byName)).map((r) => ({ ...r }));
   },
 
   saveLoan(loan, label) {
@@ -1347,18 +1356,18 @@ const Store = {
     return queryAll(
       this.db,
       `SELECT DISTINCT category FROM items
-       WHERE deleted = 0 AND sealed IS NULL AND kind = ? AND category != '' ORDER BY category COLLATE NOCASE`,
+       WHERE deleted = 0 AND sealed IS NULL AND kind = ? AND category != ''`,
       [kind],
-    ).map((r) => r.category);
+    ).map((r) => r.category).sort(nbCompare);
   },
 
   subcategories(category) {
     return queryAll(
       this.db,
       `SELECT DISTINCT subcategory FROM items
-       WHERE deleted = 0 AND sealed IS NULL AND category = ? AND subcategory != '' ORDER BY subcategory COLLATE NOCASE`,
+       WHERE deleted = 0 AND sealed IS NULL AND category = ? AND subcategory != ''`,
       [category],
-    ).map((r) => r.subcategory);
+    ).map((r) => r.subcategory).sort(nbCompare);
   },
 };
 

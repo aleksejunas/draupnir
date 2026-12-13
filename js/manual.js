@@ -235,6 +235,21 @@ const MANUAL = [
       </ul>`,
   },
   {
+    title: "Rekkefølge og sortering",
+    body: `
+      <p>Kontoer, sparemål, lån, kategorier og poster står alfabetisk, med Æ, Ø og Å til slutt. I valglistene for poster er postene samlet under kategorien sin.</p>
+      <p>Der det står beløp, kan du velge rekkefølge med <b>Sorter</b> over listen. Valget huskes på enheten.</p>
+      <ul>
+        <li><b>Sparekontoer</b> (Spar): navn eller mest penger.</li>
+        <li><b>Igjen til neste utbetaling</b> (Oversikt): navn eller mest igjen.</li>
+        <li><b>Kontoer</b> (Oppsett): navn eller saldo.</li>
+        <li><b>Sparemål</b>: navn, nærmest målet eller mest spart.</li>
+        <li><b>Lån</b>: navn eller mest gjeld.</li>
+        <li><b>Poster</b>: beløp eller navn.</li>
+      </ul>
+      <p>Det som ikke har saldo eller beløp, kommer sist.</p>`,
+  },
+  {
     title: "Hvem skylder hvem",
     body: `
       <p>Kortet på <i>Oversikt</i> (når dere er minst to) holder regnskap med hvem som har lagt ut for hva.</p>

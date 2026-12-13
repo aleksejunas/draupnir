@@ -1169,3 +1169,10 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .purchase-advance { display: grid; gap: 6px; margin: 0 0 8px; }
 .advance-notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .advance-notice p { margin: 0; flex: 1 1 200px; }
+
+/* «Sorter: Navn | Beløp» above a list */
+.sort-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 8px; }
+.sort-toggle > span { margin: 0 4px 0 0; }
+.sort-toggle .sort-btn { background: transparent; color: var(--text-dim); border: 1px solid var(--line, rgba(127,127,127,.3));
+  border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; }
+.sort-toggle .sort-btn.is-on { background: var(--surface-2); color: var(--text); border-color: var(--accent); }
