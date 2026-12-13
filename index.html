@@ -276,7 +276,11 @@
           </div>
           <div class="card settings">
             <h2>Varsler</h2>
-            <p class="muted small">Et varsel dagen før og samme dag som regninger trekkes. Ingenting sendes fra telefonen. Gjelder denne enheten.</p>
+            <p class="muted small">Et varsel dagen før og samme dag som regninger trekkes, og når det er lite igjen til neste utbetaling. Ingenting sendes fra telefonen. Gjelder denne enheten.</p>
+            <div class="field">
+              <label for="lowBalanceLimit">Varsle når «Igjen til neste utbetaling» er under (kr)</label>
+              <input type="text" id="lowBalanceLimit" inputmode="numeric" placeholder="F.eks. 1000 – tomt = ingen grense" autocomplete="off" />
+            </div>
             <button type="button" class="btn-ghost" id="notifyOnBtn">Slå på varsler om regninger</button>
             <div id="notifyOnBox" hidden>
               <p class="muted small" id="notifyStatus"></p>

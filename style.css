@@ -1117,3 +1117,4 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .close-carry-row input { width: auto; margin: 0; }
 .close-carry-row .muted { white-space: nowrap; align-self: center; margin: 0; }
 .close-carry-row > span:nth-child(2) { flex: 1; }
+.payday-low { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--bad, #c0392b); }

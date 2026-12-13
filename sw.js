@@ -1,6 +1,6 @@
 importScripts("./js/receiptqueue.js");
 
-const CACHE_NAME = "draupnir-v124";
+const CACHE_NAME = "draupnir-v125";
 const NOTIFY_CACHE = "draupnir-notify"; // the bills the app wrote for notifications (notify.js)
 const APP_SHELL = [
   "./",
@@ -131,6 +131,16 @@ function billNotification(bills, today, tomorrow) {
   };
 }
 
+// Less left until payday than the limit (notify.js lowBalances): once per new figure
+function lowNotification(low) {
+  if (!low?.length) return null;
+  return {
+    title: low.length === 1 ? `Lite igjen på ${low[0].name}` : "Lite igjen til neste utbetaling",
+    body: low.map((l) => `${l.name}: ${krText(l.left)} igjen til neste utbetaling (grensen er ${krText(l.limit)})`).join("\n"),
+    key: low.map((l) => `${l.name}:${l.left}`).join("|"),
+  };
+}
+
 async function notifyBills() {
   const cache = await caches.open(NOTIFY_CACHE);
   const res = await cache.match("./notify-schedule.json");
@@ -138,12 +148,18 @@ async function notifyBills() {
   const data = await res.json();
   const now = new Date();
   const today = isoLocal(now);
-  if (data.shown === today) return;
+  const low = lowNotification(data.low);
+  if (!low) data.lowShown = ""; // above the limit again: the next time below is news
+  if (low && data.lowShown !== low.key) {
+    await self.registration.showNotification(low.title, { body: low.body, tag: "low-balance", icon: "icons/icon-192.png", data: { url: "./" } });
+    data.lowShown = low.key;
+  }
   const tomorrow = isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-  const n = billNotification(data.bills || [], today, tomorrow);
-  if (!n) return;
-  await self.registration.showNotification(n.title, { body: n.body, tag: "bills", icon: "icons/icon-192.png", data: { url: "./" } });
-  data.shown = today;
+  const n = data.shown === today ? null : billNotification(data.bills || [], today, tomorrow);
+  if (n) {
+    await self.registration.showNotification(n.title, { body: n.body, tag: "bills", icon: "icons/icon-192.png", data: { url: "./" } });
+    data.shown = today;
+  }
   await cache.put("./notify-schedule.json", new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } }));
 }
 
