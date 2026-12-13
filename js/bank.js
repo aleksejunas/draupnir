@@ -551,7 +551,7 @@ async function bankRefresh({ force = false } = {}) {
     Store.batch("Transaksjoner fra banken", () => {
       for (const s of sorted) {
         if (!s.changed) continue;
-        bankApply(s.account, s.next, s.auto, { label: "Transaksjoner fra banken" });
+        bankApply(s.account, s.next, [...s.auto, ...s.retouch], { label: "Transaksjoner fra banken" });
         result.auto += s.auto.length;
         result.pending += s.pending;
       }
@@ -605,10 +605,42 @@ function bankRuleItem(tx, items, rules) {
 }
 
 // New transactions sorted: -> { next (bankseen), auto: [tx ids], pending }
+// The same transaction, whatever id the bank gave it this time
+const bankTxSig = (date, amount, text) => `${date}|${amount}|${String(text || "").slice(0, 80)}`;
+
+// Entries taken twice under different ids (the bank gave a transaction a new
+// id on a later fetch): beyond as many as this fetch has, the extra ones go,
+// those waiting for approval first. -> [the entries that were logged and went]
+function bankDropDoubles(tx, txs, since) {
+  const fetched = new Map();
+  for (const t of txs) if (t.booked && t.date >= since) fetched.set(bankTxSig(t.date, t.amount, t.text), (fetched.get(bankTxSig(t.date, t.amount, t.text)) || 0) + 1);
+  const bySig = new Map();
+  for (const [id, e] of Object.entries(tx)) {
+    const sig = bankTxSig(e.d, e.a, e.t);
+    if (fetched.has(sig)) bySig.set(sig, [...(bySig.get(sig) || []), id]);
+  }
+  const dropped = [];
+  // Ids the bank still uses are kept; then logged ones before waiting ones
+  const current = new Set(txs.map((t) => t.id));
+  for (const [sig, ids] of bySig) {
+    const extra = ids.length - fetched.get(sig);
+    if (extra <= 0) continue;
+    const order = [...ids].sort((a, b) => (current.has(a) - current.has(b)) || ((tx[a].s !== "?") - (tx[b].s !== "?")));
+    for (const id of order.slice(0, extra)) { dropped.push(tx[id]); delete tx[id]; }
+  }
+  return dropped;
+}
+
 function bankSort(account, txs) {
   const seen = bankSeen(account.id);
   const since = seen.since || bankFirstDay();
   const tx = { ...seen.tx };
+  const dropped = bankDropDoubles(tx, txs, since);
+  // Each transaction of this fetch: how many there are, and how many are taken
+  const count = new Map();
+  for (const t of txs) if (t.booked && t.date >= since) count.set(bankTxSig(t.date, t.amount, t.text), (count.get(bankTxSig(t.date, t.amount, t.text)) || 0) + 1);
+  const taken = new Map();
+  for (const e of Object.values(tx)) taken.set(bankTxSig(e.d, e.a, e.t), (taken.get(bankTxSig(e.d, e.a, e.t)) || 0) + 1);
   const items = choosableItems();
   const rules = Store.importRules();
   const own = new Set(Store.accounts().map((a) => a.number).filter(Boolean));
@@ -620,6 +652,10 @@ function bankSort(account, txs) {
   const advances = typeof openAdvances === "function" ? openAdvances() : [];
   for (const t of [...txs].sort((a, b) => a.date.localeCompare(b.date))) {
     if (!t.booked || tx[t.id] || t.date < since) continue;
+    // Taken already under another id
+    const sig = bankTxSig(t.date, t.amount, t.text);
+    if ((taken.get(sig) || 0) >= (count.get(sig) || 0)) continue;
+    taken.set(sig, (taken.get(sig) || 0) + 1);
     let s = "?";
     let f = null;
     const advance = advances.length ? advanceForTx(t, advances) : null;
@@ -648,8 +684,14 @@ function bankSort(account, txs) {
   const cut = addDays(isoDate(new Date()), -BANK_SEEN_DAYS);
   let pruned = false;
   for (const [id, e] of Object.entries(tx)) if (e.d < cut) { delete tx[id]; pruned = true; }
-  const changed = !seen.since || pruned || Object.keys(fresh).length > 0;
-  return { next: { since, tx }, auto, pending, fresh, changed };
+  const changed = !seen.since || pruned || dropped.length > 0 || Object.keys(fresh).length > 0;
+  // A logged double that went: what is left of its item that month is worked out again
+  const retouch = [];
+  for (const e of dropped.filter((x) => !BANK_NOT_ITEM.has(x.s))) {
+    const same = Object.entries(tx).find(([, x]) => x.s === e.s && x.d.slice(0, 7) === e.d.slice(0, 7));
+    if (same && !retouch.includes(same[0])) retouch.push(same[0]);
+  }
+  return { next: { since, tx }, auto, pending, fresh, changed, retouch, dropped: dropped.length };
 }
 
 // Log the transactions in `ids` (already in `next`). A bill's month is the sum

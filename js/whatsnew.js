@@ -5,6 +5,7 @@
 
 const WHATS_NEW = [
   { v: 137, date: "2026-12-13", items: [
+    "Retting: når banken ga samme transaksjon en ny id ved hver henting, ble den tatt inn flere ganger (for eksempel lønna 11 ganger til godkjenning). Nå kjennes den igjen på dato, beløp og tekst, og duplikatene ryddes bort ved neste henting.",
     "Varsler: Oppsett sier nå tydelig når nettleseren bare viser varsler mens appen er åpen (for eksempel Vivaldi), og at Chrome også varsler når appen er lukket.",
   ] },
   { v: 136, date: "2026-12-13", items: [
