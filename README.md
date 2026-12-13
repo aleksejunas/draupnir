@@ -578,7 +578,11 @@ til side.
     oppføringer fra før ryddes bort (`bankDropDoubles`). En id banken ikke
     lenger gir, innenfor perioden som er hentet, tas for samme transaksjon
     som en med samme beløp innen tre dager: den flyttes dit, eller fjernes
-    hvis den nye allerede er tatt. Reserverte kjøp tas når de er bokført,
+    hvis den nye allerede er tatt. I «Til godkjenning» fjerner «Fjern
+    duplikater» (`bankLikelyDoubles`) ventende rader med samme beløp innen
+    tre dager og et ord felles i teksten; en ekte rad som går, tas igjen ved
+    neste henting fordi banken fortsatt gir id-en. Reserverte kjøp tas når
+    de er bokført,
     og egne overføringer, mikrosparing og kvitteringer du allerede har,
     hoppes over.
   - **Hva de andre ser, per konto** (`bankshare:<konto>`, synket): *Alt*,

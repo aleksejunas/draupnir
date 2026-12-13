@@ -765,6 +765,36 @@ function bankPending(accountId) {
     .map(([id, e]) => ({ id, date: e.d, amount: e.a, text: e.t, from: "", to: "" }));
 }
 
+// Waiting rows that look like one transaction taken several times: the same
+// amount within three days and a word of the text in common. -> the ids of
+// all but one of each such group. Removing one by mistake is undone by the
+// next fetch: an id the bank still gives is taken again.
+const BANK_NOISE_WORDS = new Set(["kurs", "nok", "eur", "usd", "dato", "varekjøp", "visa", "betaling", "overføring", "nettgiro", "avtalegiro", "efaktura"]);
+function bankTextWords(text) {
+  return new Set((String(text || "").toLowerCase().match(/\p{L}{4,}/gu) || []).filter((w) => !BANK_NOISE_WORDS.has(w)));
+}
+function bankLikelyDoubles(accountId) {
+  const rows = bankPending(accountId).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const groups = [];
+  for (const r of rows) {
+    const words = bankTextWords(r.text);
+    const same = (k) => k.amount === r.amount && Math.abs(daysBetween(k.date, r.date)) <= 3
+      && (k.text === r.text || [...bankTextWords(k.text)].some((w) => words.has(w)));
+    const g = groups.find((x) => x.some(same));
+    if (g) g.push(r); else groups.push([r]);
+  }
+  return groups.filter((g) => g.length > 1).flatMap((g) => g.slice(1).map((r) => r.id));
+}
+
+function bankDropPending(accountId, ids) {
+  const seen = bankSeen(accountId);
+  const tx = { ...seen.tx };
+  let n = 0;
+  for (const id of ids) if (tx[id]?.s === "?") { delete tx[id]; n++; }
+  if (n) Store.setSetting(`bankseen:${accountId}`, { since: seen.since || bankFirstDay(), tx }, "Fjern duplikater");
+  return n;
+}
+
 // «Til godkjenning»: the import dialog with the waiting transactions
 function openBankReview(accountId) {
   if (!bankShareVisible(accountId)) return;

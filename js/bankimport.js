@@ -549,7 +549,7 @@ function renderBankImport() {
     : `${importRows.length} transaksjoner fra ${monthShort(months[0])}${months.length > 1 ? ` til ${monthShort(months.at(-1))}` : ""}. ` +
     "Velg hvilken post hver hører til. Summen per post og måned blir det faktiske beløpet og erstatter det som er ført for den måneden.";
   document.getElementById("importList").replaceChildren(...[
-    importFeed ? null : importAccountPicker(),
+    importFeed ? importDoublesBox() : importAccountPicker(),
     el("div", { id: "importMoves" }),
     el("div", { id: "importPrices" }),
     el("div", { id: "importMissing" }),
@@ -708,6 +708,24 @@ function renderImportMissing() {
     ...list.map((p) => el("div", { class: "type-suggest-row" },
       el("span", { class: "name", text: p.it.name }),
       el("span", { class: "muted", text: `${shortDate(p.date)} · ${kr(p.amount)}` })))));
+}
+
+// «Til godkjenning»: the same transaction taken several times, removed in one go
+function importDoublesBox() {
+  if (!importFeed || typeof bankLikelyDoubles !== "function") return null;
+  const ids = bankLikelyDoubles(importFeed.accountId);
+  if (!ids.length) return null;
+  const accountId = importFeed.accountId;
+  return el("div", { class: "type-suggest import-doubles" },
+    el("p", { class: "small", text: `${ids.length} ${ids.length === 1 ? "rad ser" : "rader ser"} ut som samme transaksjon hentet flere ganger (samme beløp innen tre dager og lik tekst). Er en av dem likevel ekte, kommer den tilbake ved neste henting.` }),
+    el("button", { type: "button", class: "btn-primary small-btn", text: `Fjern ${ids.length} ${ids.length === 1 ? "duplikat" : "duplikater"}`,
+      onclick: () => {
+        const n = bankDropPending(accountId, ids);
+        document.getElementById("importDialog").close();
+        render();
+        showToast(`${n} ${n === 1 ? "duplikat" : "duplikater"} fjernet`, () => undoSteps(1));
+        if (bankPending(accountId).length) openBankReview(accountId);
+      } }));
 }
 
 // Worth a look before importing: the same charge twice within a few days,
