@@ -212,7 +212,7 @@ function renderPurchaseDialog() {
     // Paid from a bill or savings account too (fuel from the car account)
     ...(() => {
       const others = shownAccounts().filter((a) => !accounts.some((x) => x.id === a.id));
-      return others.length ? [el("optgroup", { label: "Andre kontoer" },
+      return others.length ? [el("optgroup", { label: "Regnings- og sparekontoer" },
         ...others.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) })))] : [];
     })(),
     ...(typeof openAdvances === "function" ? [el("optgroup", { label: "Penger gitt til noen" },

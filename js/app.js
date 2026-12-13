@@ -1071,7 +1071,11 @@ function renderPayday() {
   const box = document.getElementById("paydayCards");
   const accounts = spendingAccounts().filter(accountVisible);
   if (!accounts.length) { box.replaceChildren(); return; }
-  const head = el("h2", {}, el("span", { text: "Igjen til neste utbetaling" }));
+  // Fresh figures from the bank without going to Oppsett
+  const fetchBtn = typeof bankCanFetch === "function" && bankCanFetch()
+    ? el("button", { type: "button", class: "btn-ghost small-btn bank-fetch-now", title: `Hent saldo og transaksjoner fra banken (${bankFetchedText()})`,
+      "aria-label": `Hent fra banken, ${bankFetchedText()}`, text: `↻ ${bankFetchedText()}`, onclick: (e) => bankFetchNow(e.currentTarget) }) : null;
+  const head = el("h2", { class: fetchBtn ? "payday-head" : null }, el("span", { text: "Igjen til neste utbetaling" }), fetchBtn);
   if (accounts.length === 1) {
     box.replaceChildren(el("div", { class: "card payday-card" }, head, ...paydayContent(accounts[0], paydayFigures(accounts[0])).filter(Boolean)));
     return;
