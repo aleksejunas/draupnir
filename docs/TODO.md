@@ -15,4 +15,4 @@ Ingenting akkurat nå.
 
 ## Før en eventuell lansering
 
-- [ ] **Beskyttelse mot spam** når noen lager en husstand (Cloudflare Turnstile i `server/worker.js`).
+- [ ] **Slå på beskyttelse mot spam.** Koden er klar, men av (se README). Lag Turnstile-widgeten i Cloudflare, sett `TURNSTILE_SITE_KEY` og publiser, og sett så `TURNSTILE_SECRET` i workeren og deploy.

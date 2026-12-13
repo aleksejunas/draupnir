@@ -17,6 +17,7 @@ const PRIVACY = `
 
   <h3>Husstand (valgfritt)</h3>
   <p>Deler dere budsjettet i en husstand, går databasen og bildene til Draupnirs egen synkserver (Cloudflare). Alt krypteres på enheten før det sendes (AES-GCM, 256 bit), filnavnene også. Nøkkelen står bare i invitasjonslenken og på enhetene deres, så serveren kan ikke lese noe av det. Den lagrer de krypterte filene og en hash av tilgangsnøkkelen.</p>
+  <p>Når en husstand lages, kan Cloudflare Turnstile sjekke at det ikke er en robot som gjør det. Da lastes et skript fra Cloudflare akkurat i det øyeblikket, og Cloudflare ser noe om nettleseren din for å avgjøre det. Det brukes ikke til noe annet.</p>
   <p>Under <i>Administrer husstanden</i> kan du slette husstanden fra serveren. Da er alt der borte for alle, mens dataene blir liggende på enhetene.</p>
 
   <h3>Dropbox (valgfritt)</h3>

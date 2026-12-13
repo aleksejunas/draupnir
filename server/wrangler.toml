@@ -9,6 +9,9 @@ ORIGINS = "https://aleksejunas.github.io,http://localhost:8765,http://localhost:
 # Where a bank login may send the browser back with its code: only the
 # published app (npm run dev adds localhost for testing)
 RETURN_ORIGINS = "https://aleksejunas.github.io"
+# Hostnames a Turnstile token may come from when a household is created.
+# Only checked once the secret TURNSTILE_SECRET is set (wrangler secret put).
+TURNSTILE_HOSTNAMES = "aleksejunas.github.io"
 
 [[r2_buckets]]
 binding = "BUCKET"

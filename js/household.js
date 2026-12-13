@@ -14,6 +14,11 @@
 const SYNC_URL = "https://draupnir-sync.photo-bba.workers.dev";
 const HOUSEHOLD_KEY = "draupnir-household";
 const HUS = "hus:"; // prefix of stored file paths that live in the household
+// Turnstile site key (public) for spam protection when a household is
+// created. Empty: no check. Set it before the server gets TURNSTILE_SECRET.
+const TURNSTILE_SITE_KEY = "";
+let creationToken = null; // sent with the upload that creates the household
+let creationRefused = false; // the server said no to it (403)
 
 function syncUrl() {
   return localStorage.getItem("draupnir-sync-url") || SYNC_URL;
@@ -153,8 +158,14 @@ const HouseholdRemote = {
   },
   async upload(bytes, rev) {
     const body = await encryptBytes((await keys()).data, bytes);
-    const res = await hhFetch("db", { method: "PUT", body, headers: rev ? { "If-Match": rev } : { "If-None-Match": "*" } });
+    const create = rev ? {} : { "If-None-Match": "*", ...(creationToken ? { "X-Turnstile": creationToken } : {}) };
+    if (!rev) creationToken = null; // a token works once
+    const res = await hhFetch("db", { method: "PUT", body, headers: rev ? { "If-Match": rev } : create });
     if (res.status === 412) return false;
+    if (res.status === 403 && !rev) {
+      creationRefused = true;
+      throw new Error("serveren kunne ikke bekrefte at du ikke er en robot – prøv igjen");
+    }
     if (!res.ok) throw await hhError("opplasting", res);
     markSeen();
     return true;
@@ -208,10 +219,20 @@ function newHouseholdState() {
 // A new household with what is on this device; the first sync uploads it.
 // Coming from Dropbox, the receipt images move along.
 async function createHousehold() {
+  creationToken = await humanToken();
+  creationRefused = false;
   localStorage.setItem(HOUSEHOLD_KEY, JSON.stringify(newHouseholdState()));
   householdKeys = null;
   renderHousehold();
   await sync();
+  // Refused (the check failed): no household after all, so the next sync doesn't try again
+  if (creationRefused && !householdState()?.seen) {
+    creationToken = null;
+    localStorage.removeItem(HOUSEHOLD_KEY);
+    householdKeys = null;
+    renderHousehold();
+    throw new Error("serveren tok ikke imot den nye husstanden. Prøv igjen litt senere.");
+  }
   if (isConnectedDropbox()) await moveFromDropbox();
   renderHousehold();
 }
@@ -284,7 +305,9 @@ async function rotateHouseholdKey() {
     const sealed = await list.json();
     // The database first: it creates the new household
     progress.textContent = "Flytter dataene …";
-    const db = await hhFetch("db", { method: "PUT", body: await encryptBytes(newK.data, Store.exportBytes()), headers: { "If-None-Match": "*" } }, newS, newK);
+    const human = await humanToken();
+    const db = await hhFetch("db", { method: "PUT", body: await encryptBytes(newK.data, Store.exportBytes()),
+      headers: { "If-None-Match": "*", ...(human ? { "X-Turnstile": human } : {}) } }, newS, newK);
     if (!db.ok) throw await hhError("opplasting", db);
     let n = 0;
     for (const sp of sealed) {
@@ -342,6 +365,30 @@ function parseInvite(text) {
 }
 
 const householdDialog = () => document.getElementById("householdDialog");
+
+// A Turnstile token for creating a household; null when there is no site key.
+// Usually nothing to do; now and then Cloudflare asks for a tap.
+let turnstileLoad = null;
+function humanToken() {
+  if (!TURNSTILE_SITE_KEY) return Promise.resolve(null);
+  turnstileLoad ||= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    s.onload = resolve;
+    s.onerror = () => { turnstileLoad = null; reject(new Error("fikk ikke lastet sjekken fra Cloudflare. Er du på nett?")); };
+    document.head.append(s);
+  });
+  return turnstileLoad.then(() => new Promise((resolve, reject) => {
+    const box = el("div", { class: "turnstile-box" });
+    const d = showHouseholdDialog(el("h2", { text: "Et øyeblikk" }),
+      el("p", { class: "muted small", text: "Sjekker at du ikke er en robot før husstanden lages." }), box,
+      el("div", { class: "dialog-actions" }, el("span", { class: "spacer" }),
+        dialogButton("Avbryt", () => { d.close(); reject(new Error("avbrutt")); })));
+    window.turnstile.render(box, { sitekey: TURNSTILE_SITE_KEY, action: "household", appearance: "interaction-only",
+      callback: (token) => { d.close(); resolve(token); },
+      "error-callback": () => { d.close(); reject(new Error("sjekken fra Cloudflare feilet – prøv igjen")); } });
+  }));
+}
 
 function showHouseholdDialog(...children) {
   const d = householdDialog();
@@ -532,7 +579,7 @@ function initHousehold() {
     try {
       await createHousehold();
     } catch (e) {
-      alert(`Fikk ikke laget husstanden: ${e.message}`);
+      if (e.message !== "avbrutt") alert(`Fikk ikke laget husstanden: ${e.message}`);
     }
   });
   document.getElementById("householdInviteBtn").addEventListener("click", openInvite);
