@@ -727,7 +727,9 @@ standard.
 og poster står alfabetisk i norsk rekkefølge, med Æ, Ø og Å til slutt og
 «Konto 2» før «Konto 10» (`nbCompare` og `byName` i js/db.js). Kontoene står
 fortsatt gruppert etter type. Nedtrekksmenyene for poster er gruppert etter
-kategori (`itemOptgroups`).
+kategori (`itemOptgroups`). Hovedbrukskontoen, der poster uten konto trekkes
+og nye kjøp føres, er fortsatt den som ble lagt inn først (`spendingByAge`),
+ikke den første alfabetisk.
 
 Lister med beløp har bryteren «Sorter» (`sortToggle` og `sortedBy`). Valget
 huskes på enheten (`draupnir-sort:<liste>`):

@@ -39,7 +39,7 @@ function learnedStoreItem(store) {
 
 // The spending account this device's person uses, for new purchases
 function defaultPurchaseAccount() {
-  const accounts = spendingAccounts();
+  const accounts = spendingByAge();
   return (accounts.find((a) => a.person_id && a.person_id === me) || accounts.find((a) => !a.person_id) || accounts[0]).id;
 }
 

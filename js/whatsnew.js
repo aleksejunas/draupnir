@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 146, date: "2026-12-13", items: [
+    "Faktura og abonnement lest av Claude får nå datoen pengene trekkes (forfallsdato eller trekkdato), ikke fakturadatoen.",
+    "Retting: etter v144 kunne nye kjøp og poster uten konto havne på den alfabetisk første brukskontoen. Nå er det igjen hovedkontoen, den du la inn først.",
+  ] },
   { v: 145, date: "2026-12-13", items: [
     "Kjøp: under «Betalt med» kan du nå også velge regnings- og sparekontoer (under «Andre kontoer»), for eksempel drivstoff betalt fra bilkontoen.",
   ] },
