@@ -22,7 +22,7 @@ const PRIVACY = `
 
   <h3>Private poster</h3>
   <p>En privat post vises bare for eieren. De andre i husstanden ser bare «Privat – navn» med summen, og kjøpene på posten er skjult overalt i appen. Uten passord er det diskresjon: postene ligger lesbart i den delte databasen.</p>
-  <p>Låser du dine private poster med et passord (Oppsett → Personer), krypteres alt som sier hva postene er og hva som er betalt, før det forlater enhetene dine (AES-GCM, nøkkel fra passordet med PBKDF2): navn og kategori på postene; butikk, kvitteringslinjer og bilde på kjøpene; tekst, mottaker og KID på betalinger og fakturaer; bankreglene; og det banken har hentet fra dine private kontoer. Id-er som før ble laget av bankteksten, blir tilfeldige. Beløpene står åpne, så summene går opp for de andre. Glemt passord betyr at det krypterte er borte for godt.</p>
+  <p>Låser du dine private poster med et passord (Oppsett → Personer), krypteres alt som sier hva postene er og hva som er betalt, før det forlater enhetene dine (AES-GCM, nøkkel fra passordet med PBKDF2): navn og kategori på postene; butikk, kvitteringslinjer og bilde på kjøpene; tekst, mottaker og KID på betalinger og fakturaer; bankreglene; det banken har hentet fra dine private kontoer; og hvem du har gitt penger til å handle fra dem. Id-er som før ble laget av bankteksten, blir tilfeldige. Beløpene står åpne, så summene går opp for de andre. Glemt passord betyr at det krypterte er borte for godt.</p>
   <p>Det som ble lagret før du slo på passordet, har de andre fra før, og det kan ligge igjen i gamle sikkerhetskopier. Det gjelder også id-ene til de radene. Kjøp fra en felles konto ser begge i nettbanken uansett.</p>
 
   <h3>Dropbox (valgfritt)</h3>

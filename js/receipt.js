@@ -406,7 +406,7 @@ async function readIntoPurchase(current, run) {
   Object.assign(current, {
     status: "done", parts, warning, touchedItem: true,
     receiptKind: data.kind || "handel",
-    ...(card ? { payWith: `card:${card.id}`, accountId: payWithAccount(`card:${card.id}`) } : {}),
+    ...(card && !current.payWith?.startsWith("adv:") ? { payWith: `card:${card.id}`, accountId: payWithAccount(`card:${card.id}`) } : {}),
     store: current.store || data.store || "",
     date: receiptDate(data.date),
     summary: [data.store, fx ? `${fxText(fx.currency, fx.total)} → ${kr(total)} (kurs ${fxNumber.format(fx.rate)} + ${String(fxMarkup()).replace(".", ",")} % påslag)` : kr(total)].filter(Boolean).join(" · "),

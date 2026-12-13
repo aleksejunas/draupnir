@@ -86,6 +86,19 @@ const MANUAL = [
       </ul>`,
   },
   {
+    title: "Penger til noen som handler for deg",
+    body: `
+      <p>Gir du noen penger til å handle for deg, for eksempel 350 kr til sønnen som handler mat for 170 kr, er det bare de 170 kronene som er brukt. Resten er <b>penger ute</b> til den er tilbake. Oversikt viser et kort, «Penger ute hos Sønnen», med det som er gitt, brukt og igjen.</p>
+      <ul>
+        <li><b>Pengene ut:</b> når banken henter overføringen, velger du «Penger til noen som handler for meg» i «Til godkjenning» og skriver hvem. Du kan også velge det under <b>Betalt med</b> når du fører kjøpet og skrive hvor mye de fikk. Overføringen kjennes da igjen når den kommer fra banken.</li>
+        <li><b>Kjøpet:</b> «Legg til kjøp» på kortet, eller velg pengene under <b>Betalt med</b>. Uten kvittering skriver du beløpet. Med kvittering trykker du «Kvittering» på kortet. Kommer kvitteringen etter at du skrev inn beløpet, erstatter den det du skrev, så det ikke telles to ganger.</li>
+        <li><b>Resten:</b> kommer den tilbake på konto, kjennes den igjen fra banken av seg selv. Ellers trykker du «Fått kontant», eller «Får beholde» og velger en post, for eksempel Lommepenger.</li>
+        <li><b>Brukt mer enn de fikk:</b> da står det «du skylder». Betaler du på konto, velger du pengene for overføringen i «Til godkjenning», ellers trykker du «Betalt kontant».</li>
+        <li>Verken pengene ut eller det som kommer tilbake, teller på noen post. Kortet forsvinner når resten er 0.</li>
+        <li>Gis pengene fra din egen konto som er satt til «Private kjøp», ser ikke de andre i husstanden kortet.</li>
+      </ul>`,
+  },
+  {
     title: "Regning fra faktura",
     body: `
       <p>Trykk <b>Faktura</b> øverst under <i>Poster</i> og velg et skjermbilde eller en PDF av en faktura eller en purring. Claude leser avsender, totalbeløp, forfall, kontonummer og KID, og hver faktura dokumentet gjelder (fakturanummer, periode, forfall og beløp).</p>

@@ -254,6 +254,24 @@ til side.
   står alltid først og er valgt på forhånd. Finnes det ingen post for mat,
   foreslår kjøpsarket «Mat og dagligvarer» med et anslått budsjett (4 000 kr i
   måneden per person). Den legges til i budsjettet først når du trykker.
+- **Penger til noen som handler for deg** (forskudd, `js/advance.js`): 350 kr
+  til sønnen, som handler mat for 170 kr og har 180 kr igjen.
+  - Bare kjøpene teller på postene. De er vanlige kjøp med
+    `purchases.advance_id`. Pengene ut og det som kommer tilbake, teller ikke.
+  - Tabellen `advances` har det som ble gitt. `advance_moves` har det som kom
+    tilbake: `back` på konto, `cash` kontant, eller `paid` når du betalte dem
+    det de la ut selv (negativt). Resten er gitt − kjøp − det som er flyttet.
+  - Banken: en utgående transaksjon med samme beløp innen ±4 dager knyttes til
+    et forskudd som mangler en, og en inngående fra samme motpart (høyst
+    resten, innen 30 dager) blir `back`. Begge får `"f"` i `bankseen`, med
+    forskuddets id i `f`.
+  - I «Til godkjenning» og bankimporten heter valget «Penger til noen som
+    handler for meg …», og i kjøpsarket under **Betalt med**.
+  - En kvittering erstatter et kjøp på forskuddet som er skrevet inn for hånd,
+    med samme sum. Kortet på Oversikt har «Fått kontant», «Får beholde» (et
+    kjøp på en post du velger) og «Betalt kontant».
+  - Fra en privat konto ser bare eieren forskuddet, og med passord krypteres
+    navn og motpart. Test: `tests/advance.test.mjs` og Puppeteer.
 - **Kvitteringer:** trykk kameraknappen og ta bilde av kvitteringen, eller trykk
   bildeknappen over og velg et skjermbilde av en digital kvittering. Claude
   Haiku 5.5 leser butikk, dato og varer og deler kjøpet på postene dine, så du

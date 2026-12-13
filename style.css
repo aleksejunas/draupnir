@@ -1147,3 +1147,14 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .seal-show { flex: none; min-width: 64px; }
 .seal-showall { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
 .seal-same { margin: 0 0 6px; min-height: 1.2em; }
+/* Money given to someone who shops for you (advance.js) */
+.import-row .import-adv-name { grid-column: 2 / -1; width: 100%; min-width: 0; }
+@media (max-width: 600px) { .import-row .import-adv-name { grid-column: 1 / -1; } }
+.advance-figures { margin: 4px 0 6px; }
+.advance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.advance-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.advance-form .amount-input { width: 90px; }
+.advance-form select { min-width: 0; max-width: 100%; }
+.purchase-advance { display: grid; gap: 6px; margin: 0 0 8px; }
+.advance-notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.advance-notice p { margin: 0; flex: 1 1 200px; }
