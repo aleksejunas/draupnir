@@ -4,6 +4,7 @@ Funksjoner som er bestemt, men ikke laget ennå. Stryk dem når de er ferdige, o
 
 ## Funksjoner
 
+- [ ] **Tydeligere navn på kontoer og kort.** Revolut-regningskontoen og Revolut-kortet har nesten samme navn, så det er lett å blande dem i lister og valg («Betales fra», bankimporten). Vis hva det er ved navnet (konto eller kort, og kortets konto), eller foreslå et annet navn når to heter nesten det samme.
 - [ ] **Lån og gjeld.** Restgjeld, rente og nedbetalingsplan (annuitet eller serie). Vise hvor mye som er betalt ned, og hva det gir å betale ekstra. Terminbeløpet kan kobles til en regningspost, så det trekkes som i dag.
 - [ ] **Formue over tid.** Saldo på sparekontoer og eiendeler (bolig, bil, aksjer) minus gjeld, med en kurve per måned. Krever lån og gjeld, og et øyeblikksbilde av saldoene per måned.
 - [ ] **Varsel om lav saldo.** Bygger på varslene som finnes (`js/notify.js`): varsle når «Igjen til neste utbetaling» går under en grense du setter. Grensen skrives inn i varselplanen, så service workeren kan sjekke den.
