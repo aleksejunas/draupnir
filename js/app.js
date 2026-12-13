@@ -3148,6 +3148,7 @@ function render() {
   label.textContent = monthTitle(viewYm);
   label.classList.toggle("is-current", viewYm === ymOf(new Date()));
   if (typeof renderSealBanner === "function") renderSealBanner();
+  if (typeof renderAdvances === "function") renderAdvances();
   if (currentTab === "overview") renderOverview();
   else if (currentTab === "month") renderMonth();
   else if (currentTab === "settings") { renderSettings(); if (typeof renderSealSettings === "function") renderSealSettings(); }

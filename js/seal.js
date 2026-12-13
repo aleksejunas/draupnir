@@ -30,6 +30,7 @@ const SEAL_SPEC = {
   invoices: { cols: ["creditor", "invoice_no", "kid", "part"], blank: { creditor: "privat", invoice_no: null, kid: null, part: null } },
   import_rules: { cols: ["pattern"], blank: { pattern: null } },
   settings: { cols: ["value"], blank: { value: "{}" } },
+  advances: { cols: ["name", "counterparty"], blank: { name: "Privat", counterparty: null } },
 };
 const sealKeys = new Map(); // person -> { key, kid, ids (base64 secret) }
 
@@ -161,16 +162,19 @@ function sealRows(db, person) {
     .filter((p) => mine.has(p.item_id) || p.private_person === person).map((p) => p.id);
   // What the bank feed remembers of the person's accounts that aren't shared as «Alt»
   const setting = (id) => { try { return JSON.parse(queryAll(db, "SELECT value FROM settings WHERE id = ?", [id])[0]?.value ?? "null"); } catch { return null; } };
-  const settings = queryAll(db, "SELECT id FROM accounts").map((a) => a.id).filter((acc) => {
+  const privAccounts = queryAll(db, "SELECT id FROM accounts").map((a) => a.id).filter((acc) => {
     const feed = setting(`bankfeed:${acc}`);
     const owner = feed?.person || queryAll(db, "SELECT person_id FROM accounts WHERE id = ?", [acc])[0]?.person_id || null;
     const share = setting(`bankshare:${acc}`) || (owner ? "private" : "all");
     return owner === person && share !== "all";
-  }).map((acc) => `bankseen:${acc}`);
+  });
+  const settings = privAccounts.map((acc) => `bankseen:${acc}`);
+  // Money given from a private account to someone who shops (advance.js)
+  const advances = queryAll(db, "SELECT id, account_id FROM advances").filter((a) => privAccounts.includes(a.account_id)).map((a) => a.id);
   // Rules: on the person's items, or made opaque for them (tags, private purchases)
   const rules = queryAll(db, "SELECT id, item_id, pattern FROM import_rules")
     .filter((r) => mine.has(r.item_id) || (r.pattern && privId(r.pattern, person) === r.id)).map((r) => r.id);
-  return { items, purchases, transactions: of("transactions"), invoices: of("invoices"), import_rules: rules, settings };
+  return { items, purchases, transactions: of("transactions"), invoices: of("invoices"), import_rules: rules, settings, advances };
 }
 
 // Seal what `person` owns in `db` (in place; updated_at untouched)

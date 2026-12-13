@@ -574,10 +574,11 @@ async function bankRefresh({ force = false } = {}) {
 // Each transaction is taken once: what became of it is remembered (synced,
 // bankseen:<account>, 120 days), so a second fetch or the other phone doesn't
 // count it again. Values: an item id, "" ignored, "?" waiting for approval,
-// "m" micro-saving, "t" between own accounts, "r" already logged from a receipt.
+// "m" micro-saving, "t" between own accounts, "r" already logged from a receipt,
+// "f" money given to or back from someone who shops for you (advance.js; `f`: its id).
 
 const BANK_SEEN_DAYS = 120;
-const BANK_NOT_ITEM = new Set(["", "?", "m", "t", "r"]);
+const BANK_NOT_ITEM = new Set(["", "?", "m", "t", "r", "f"]);
 
 function bankSeenLocked(accountId) {
   return queryAll(Store.db, "SELECT 1 FROM settings WHERE id = ? AND sealed IS NOT NULL", [`bankseen:${accountId}`]).length > 0;
@@ -616,12 +617,21 @@ function bankSort(account, txs) {
   const auto = [];
   const fresh = {};
   let pending = 0;
+  const advances = typeof openAdvances === "function" ? openAdvances() : [];
   for (const t of [...txs].sort((a, b) => a.date.localeCompare(b.date))) {
     if (!t.booked || tx[t.id] || t.date < since) continue;
     let s = "?";
+    let f = null;
+    const advance = advances.length ? advanceForTx(t, advances) : null;
     if (typeof isMicroSaveTx === "function" && isMicroSaveTx(t)) s = "m";
     else if (isOwnTransfer(t, own, account.number || "")) s = "t";
-    else {
+    else if (advance) {
+      s = "f";
+      f = advance.id;
+      // Taken: a second transaction this round doesn't get the same one
+      if (t.amount < 0) advance.tx_id = t.id;
+      else { const x = advances.find((a) => a.adv === advance); if (x) x.rest -= t.amount; }
+    } else {
       const logged = typeof matchingPurchase === "function" ? matchingPurchase(t, used) : null;
       // A payment that pays stored invoices exactly goes on their bill
       const billed = !logged && typeof invoiceItemForTx === "function" ? invoiceItemForTx(t, kids) : null;
@@ -631,7 +641,7 @@ function bankSort(account, txs) {
     // r, k: account number and KID, to link a payment to invoices when it is logged
     const r = typeof txCounterparty === "function" ? txCounterparty(t) : null;
     const k = typeof txKid === "function" ? txKid(t, kids) : null;
-    tx[t.id] = fresh[t.id] = { d: t.date, a: t.amount, t: t.text.slice(0, 80), s, ...(r ? { r } : {}), ...(k ? { k } : {}) };
+    tx[t.id] = fresh[t.id] = { d: t.date, a: t.amount, t: t.text.slice(0, 80), s, ...(f ? { f } : {}), ...(r ? { r } : {}), ...(k ? { k } : {}) };
     if (!BANK_NOT_ITEM.has(s)) auto.push(t.id);
     else if (s === "?") pending++;
   }
@@ -654,6 +664,7 @@ function bankApply(account, next, ids, opts = {}) {
   const choices = Object.values(next.tx).filter((e) => touched.has(`${e.s}|${e.d.slice(0, 7)}`))
     .map((e) => ({ tx: { date: e.d, amount: e.a, text: e.t, counterparty: e.r || null, kid: e.k || null }, itemId: e.s }));
   Store.setSetting(`bankseen:${account.id}`, next);
+  if (typeof syncAdvanceTxs === "function") syncAdvanceTxs(account.id, next.tx);
   return choices.length ? applyBankImport(choices, { accountId: account.id, privatePerson: bankPrivatePerson(account.id), feed: true, ...opts }) : 0;
 }
 
@@ -711,6 +722,14 @@ function bankApplyReviewed(accountId, rows, opts) {
   for (const r of rows) {
     const id = r.tx.id;
     if (!tx[id]) continue;
+    // An advance: a new one is made here, so the entry can name it
+    if (r.itemId?.startsWith("adv:")) {
+      const t = { date: tx[id].d, amount: tx[id].a, text: tx[id].t, counterparty: tx[id].r || null };
+      const f = r.itemId === "adv:new" ? linkAdvanceTx("new", t, id, accountId, r.advanceName || "") : r.itemId.slice(4);
+      tx[id] = { ...tx[id], s: "f", f };
+      ids.push(id);
+      continue;
+    }
     const s = r.itemId || (r.logged ? "r" : r.micro ? "m" : r.internal ? "t" : "");
     tx[id] = { ...tx[id], s };
     ids.push(id);
@@ -721,7 +740,7 @@ function bankApplyReviewed(accountId, rows, opts) {
     // The choices teach the rules, so the same shop is logged by itself next time
     for (const r of rows) {
       const pattern = bankPattern(r.tx.text);
-      if (r.itemId && pattern) Store.setImportRule(pattern, r.itemId, bankPrivatePerson(accountId));
+      if (r.itemId && !r.itemId.startsWith("adv:") && pattern) Store.setImportRule(pattern, r.itemId, bankPrivatePerson(accountId));
     }
   });
   return n;

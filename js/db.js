@@ -204,6 +204,28 @@ CREATE TABLE IF NOT EXISTS allocations(
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS advances(
+  id TEXT PRIMARY KEY,           -- money given to someone who shops for you (advance.js)
+  date TEXT NOT NULL,            -- 'YYYY-MM-DD' it was given
+  name TEXT NOT NULL DEFAULT '', -- who, e.g. 'Sønnen'
+  amount INTEGER NOT NULL,       -- kr given
+  account_id TEXT,               -- the account it went from
+  person_id TEXT,                -- who in the household gave it
+  counterparty TEXT,             -- their account number or bank text, to know the money back
+  tx_id TEXT,                    -- the bank transaction it went out with
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS advance_moves(
+  id TEXT PRIMARY KEY,
+  advance_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  kind TEXT NOT NULL,            -- 'back' (to the account), 'cash', 'paid' (you paid them; negative)
+  amount INTEGER NOT NULL,       -- kr that left the rest
+  tx_id TEXT,                    -- the bank transaction, for back and paid from the bank
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1');
 `;
@@ -222,7 +244,7 @@ const SYNCED_TABLES = {
   assets: ["id", "name", "value", "value_date", "sort", "updated_at", "deleted"],
   loans: ["id", "name", "kind", "balance", "balance_ym", "rate", "end_ym", "fee", "original", "item_id", "person_id", "sort", "updated_at", "deleted"],
   purchases: ["id", "receipt_id", "date", "ym", "store", "item_id", "amount", "lines", "source",
-    "image_path", "account_id", "card_id", "private_person", "sealed", "updated_at", "deleted"],
+    "image_path", "account_id", "card_id", "private_person", "advance_id", "sealed", "updated_at", "deleted"],
   people: ["id", "name", "sort", "updated_at", "deleted"],
   price_changes: ["id", "item_id", "from_ym", "amount", "updated_at", "deleted"],
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
@@ -231,6 +253,8 @@ const SYNCED_TABLES = {
   invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "doc", "part", "autopay", "sealed", "updated_at", "deleted"],
   transactions: ["id", "date", "ym", "item_id", "amount", "account_id", "counterparty", "kid", "text", "manual", "sealed", "updated_at", "deleted"],
   allocations: ["id", "tx_id", "tx_date", "invoice_id", "amount", "updated_at", "deleted"],
+  advances: ["id", "date", "name", "amount", "account_id", "person_id", "counterparty", "tx_id", "sealed", "updated_at", "deleted"],
+  advance_moves: ["id", "advance_id", "date", "kind", "amount", "tx_id", "updated_at", "deleted"],
 };
 
 function ensureSchema(db) {
@@ -243,8 +267,9 @@ function ensureSchema(db) {
   if (!purchaseCols.includes("private_person")) db.exec("ALTER TABLE purchases ADD COLUMN private_person TEXT");
   // Encrypted with the owner's password (seal.js); the readable columns hold neutral values
   if (!purchaseCols.includes("sealed")) db.exec("ALTER TABLE purchases ADD COLUMN sealed TEXT");
+  if (!purchaseCols.includes("advance_id")) db.exec("ALTER TABLE purchases ADD COLUMN advance_id TEXT");
   // Locked private rows (seal.js)
-  for (const table of ["items", "settings", "import_rules", "invoices", "transactions"]) {
+  for (const table of ["items", "settings", "import_rules", "invoices", "transactions", "advances"]) {
     if (!queryAll(db, `PRAGMA table_info(${table})`).some((c) => c.name === "sealed")) db.exec(`ALTER TABLE ${table} ADD COLUMN sealed TEXT`);
   }
   // A rule's bank text when its id is opaque (seal.js)
@@ -837,6 +862,51 @@ const Store = {
     this.changed();
   },
 
+  // Money given to someone who shops for you (advance.js)
+  advances() {
+    return queryAll(this.db, "SELECT * FROM advances WHERE deleted = 0 ORDER BY date, id");
+  },
+
+  saveAdvance(row) {
+    const id = row.id || crypto.randomUUID();
+    this.remember(row.id ? `Forskudd til ${row.name}` : `Nytt forskudd til ${row.name} (${row.amount} kr)`, [["advances", id]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO advances(id, date, name, amount, account_id, person_id, counterparty, tx_id, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      [id, row.date, (row.name || "").trim(), Math.round(row.amount), row.account_id || null, row.person_id || null,
+        row.counterparty || null, row.tx_id || null, this.stamp()],
+    );
+    this.changed();
+    return id;
+  },
+
+  // The advance and what was done with it; its purchases stay, without it
+  deleteAdvance(id) {
+    const moves = queryAll(this.db, "SELECT id FROM advance_moves WHERE advance_id = ? AND deleted = 0", [id]);
+    const bought = queryAll(this.db, "SELECT id FROM purchases WHERE advance_id = ? AND deleted = 0", [id]);
+    this.remember("Slettet forskudd", [["advances", id], ...moves.map((m) => ["advance_moves", m.id]), ...bought.map((p) => ["purchases", p.id])]);
+    this.db.run("UPDATE advances SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
+    this.db.run("UPDATE advance_moves SET deleted = 1, updated_at = ? WHERE advance_id = ? AND deleted = 0", [this.stamp(), id]);
+    this.db.run("UPDATE purchases SET advance_id = NULL, updated_at = ? WHERE advance_id = ? AND deleted = 0", [this.stamp(), id]);
+    this.changed();
+  },
+
+  advanceMoves() {
+    return queryAll(this.db, "SELECT * FROM advance_moves WHERE deleted = 0 ORDER BY date, id");
+  },
+
+  saveAdvanceMove(row) {
+    const id = row.id || crypto.randomUUID();
+    this.remember({ back: "Tilbake fra forskudd", cash: "Fått kontant tilbake", paid: "Betalt tilbake" }[row.kind] || "Forskudd", [["advance_moves", id]]);
+    this.db.run(
+      `INSERT OR REPLACE INTO advance_moves(id, advance_id, date, kind, amount, tx_id, updated_at, deleted)
+       VALUES(?, ?, ?, ?, ?, ?, ?, 0)`,
+      [id, row.advance_id, row.date, row.kind, Math.round(row.amount), row.tx_id || null, this.stamp()],
+    );
+    this.changed();
+    return id;
+  },
+
   deleteAllocation(id) {
     this.remember("Fjernet betaling", [["allocations", id]]);
     this.db.run("UPDATE allocations SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), id]);
@@ -1220,6 +1290,7 @@ const Store = {
         card_id: r.card_id || null,
         // Kept when an edit doesn't say (the owner editing a private purchase)
         private_person: r.private_person !== undefined ? r.private_person || null : old.find((o) => o.id === r.id)?.private_person || null,
+        advance_id: r.advance_id !== undefined ? r.advance_id || null : old.find((o) => o.id === r.id)?.advance_id || null,
         sealed: null, updated_at: this.stamp(), deleted: 0,
       };
       this.db.run(`INSERT OR REPLACE INTO purchases(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})`,

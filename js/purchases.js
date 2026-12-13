@@ -124,6 +124,10 @@ function unusableFoodNotice(items) {
 const PAY_WITH_KEY = "draupnir-pay-with";
 
 function payWithAccount(value) {
+  // Money given to someone who shops for you: the account it went from
+  if (value?.startsWith("adv:")) {
+    return Store.advances().find((a) => `adv:${a.id}` === value)?.account_id || defaultPurchaseAccount();
+  }
   if (value?.startsWith("card:")) {
     const card = Store.cards().find((c) => c.id === value.slice(5));
     return card?.account_id ?? defaultPurchaseAccount();
@@ -154,18 +158,22 @@ function openPurchaseDialog(receiptId = null, defaults = {}) {
     if (!rows.length) return;
     purchase = {
       receiptId, date: rows[0].date, store: rows[0].store, accountId: rows[0].account_id ?? defaultPurchaseAccount(),
-      payWith: rows[0].card_id ? `card:${rows[0].card_id}` : `acc:${rows[0].account_id ?? defaultPurchaseAccount()}`,
+      payWith: rows[0].advance_id ? `adv:${rows[0].advance_id}` : rows[0].card_id ? `card:${rows[0].card_id}` : `acc:${rows[0].account_id ?? defaultPurchaseAccount()}`,
       parts: rows.map((r) => ({ id: r.id, item_id: r.item_id, amount: r.amount, lines: r.lines ? JSON.parse(r.lines) : [] })),
       source: rows[0].source, image_path: rows[0].image_path, touchedItem: true, editing: true,
     };
   } else {
     const first = defaults.itemId || purchaseItemsRanked()[0]?.id || "";
     purchase = {
-      receiptId: crypto.randomUUID(), date: isoDate(new Date()), store: "", accountId: defaultPurchaseAccount(), payWith: defaultPayWith(),
+      receiptId: crypto.randomUUID(), date: isoDate(new Date()), store: "", accountId: defaultPurchaseAccount(),
+      // From an advance's card a moment ago (the camera may have been cancelled since)
+      payWith: typeof advanceForNextPurchase !== "undefined" && advanceForNextPurchase && Date.now() - advanceForNextPurchase.at < 300000
+        ? `adv:${advanceForNextPurchase.id}` : defaultPayWith(),
       parts: [{ item_id: first, amount: null, lines: [] }], source: "manual", image_path: null,
       touchedItem: !!defaults.itemId, editing: false, ...defaults.purchase,
     };
   }
+  if (typeof advanceForNextPurchase !== "undefined") advanceForNextPurchase = null;
   renderPurchaseDialog();
   if (!purchaseDialog.open) purchaseDialog.showModal();
   // Not while a receipt is read, under the camera buttons, or with the missing-key
@@ -194,15 +202,24 @@ function renderPurchaseDialog() {
   const accounts = spendingAccounts();
   const accSel = document.getElementById("pAccount");
   const cards = Store.cards();
+  // Advances: open ones, the one already on this purchase, or a new one
+  const advances = typeof openAdvances === "function" ? openAdvances().map((x) => x.adv) : [];
+  const ownAdv = purchase.payWith?.startsWith("adv:") && Store.advances().find((a) => `adv:${a.id}` === purchase.payWith);
+  if (ownAdv && !advances.some((a) => a.id === ownAdv.id)) advances.push(ownAdv);
   accSel.replaceChildren(
     ...(cards.length ? [el("optgroup", { label: "Kort" }, ...cards.map((c) => el("option", { value: `card:${c.id}`, text: cardLabel(c) })))] : []),
-    el("optgroup", { label: "Konto" }, ...accounts.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) }))));
+    el("optgroup", { label: "Konto" }, ...accounts.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) }))),
+    ...(typeof openAdvances === "function" ? [el("optgroup", { label: "Penger gitt til noen" },
+      ...advances.map((a) => el("option", { value: `adv:${a.id}`, text: `Pengene ${advanceLabel(a)} fikk (${kr(a.amount)})` })),
+      el("option", { value: "adv:new", text: "Penger jeg ga noen til å handle …" }))] : []));
   // A card or account that's gone (deleted) still shows on an old purchase
   if (purchase.payWith && ![...accSel.options].some((o) => o.value === purchase.payWith)) {
     accSel.append(el("option", { value: purchase.payWith, text: "Slettet kort/konto" }));
   }
   accSel.value = purchase.payWith;
-  document.getElementById("pAccountField").hidden = accounts.length < 2 && !cards.length;
+  // Always there: «Penger jeg ga noen til å handle» is chosen here
+  document.getElementById("pAccountField").hidden = false;
+  renderPurchaseAdvance();
   fillOptions("storeList", [...new Set(Store.purchases({ after: addDays(isoDate(new Date()), -365) })
     .filter((p) => !purchaseHidden(p)).map((p) => p.store).filter(Boolean))].slice(0, 40));
 
@@ -227,6 +244,7 @@ function renderPurchaseDialog() {
         text: `Opprett «${s.name}»${s.category ? ` (${s.category})` : ""}`, onclick: () => createSuggestedItem(s) })))
     : null;
   const foodNotice = missingFoodNotice() || unusableFoodNotice(items);
+  const advNotice = typeof advanceSuggestion === "function" ? advanceSuggestion() : null;
 
   const amountInput = (part, cls, label) => el("input", {
     type: "text", inputmode: "decimal", class: cls, autocomplete: "off", "aria-label": label,
@@ -265,7 +283,7 @@ function renderPurchaseDialog() {
     const part = purchase.parts[0];
     const top = items.slice(0, 8);
     if (part.item_id && !top.some((it) => it.id === part.item_id) && byId.has(part.item_id)) top.push(byId.get(part.item_id));
-    box.replaceChildren(...[newItemNotice, foodNotice,
+    box.replaceChildren(...[newItemNotice, foodNotice, advNotice,
       el("div", { class: "purchase-big" },
         amountInput(part, "purchase-amount", "Beløp"),
         el("span", { class: "purchase-kr", text: "kr" })),
@@ -278,7 +296,7 @@ function renderPurchaseDialog() {
         items.length > top.length ? itemSelectAsMore(part, items, top) : null),
       linesList(part)].filter(Boolean));
   } else {
-    box.replaceChildren(...[newItemNotice, foodNotice].filter(Boolean), ...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
+    box.replaceChildren(...[newItemNotice, foodNotice, advNotice].filter(Boolean), ...purchase.parts.map((part, i) => el("div", { class: "purchase-part" },
       el("div", { class: "purchase-part-row" },
         itemSelect(part),
         amountInput(part, "amount-input", `Beløp ${i + 1}`),
@@ -366,6 +384,25 @@ function learnLine(text, itemId) {
   if (key) learnedLines.set(key, itemId);
 }
 
+// «Penger jeg ga noen til å handle»: who, and how much they got
+function renderPurchaseAdvance() {
+  const box = document.getElementById("pAdvance");
+  const isNew = purchase.payWith === "adv:new";
+  box.hidden = !isNew;
+  if (!isNew) { box.replaceChildren(); return; }
+  purchase.newAdvance ||= { name: "", amount: null };
+  const a = purchase.newAdvance;
+  box.replaceChildren(
+    el("label", { class: "field" }, el("span", { text: "Hvem handlet?" }),
+      el("input", { type: "text", id: "pAdvName", placeholder: "For eksempel Sønnen", value: a.name, autocomplete: "off",
+        oninput: (e) => { a.name = e.target.value; } })),
+    el("label", { class: "field" }, el("span", { text: "Hvor mye fikk de?" }),
+      el("input", { type: "text", id: "pAdvAmount", inputmode: "decimal", placeholder: "0", autocomplete: "off",
+        value: a.amount === null ? "" : String(a.amount),
+        oninput: (e) => { const v = parseAmount(e.target.value); a.amount = Number.isNaN(v) ? null : v; } })),
+    el("p", { class: "muted small", text: "Bare kjøpet føres på posten. Resten står som penger ute til de er tilbake, og overføringen fra banken kjennes igjen." }));
+}
+
 function updatePurchaseSum() {
   const total = purchaseTotal();
   const multi = purchase.parts.length > 1;
@@ -393,11 +430,19 @@ function savePurchase() {
   }
   if (parts.some((p) => !p.item_id)) return;
   const total = parts.reduce((s, p) => s + p.amount, 0);
+  // A new advance needs who and how much
+  if (purchase.payWith === "adv:new") {
+    const a = purchase.newAdvance || {};
+    if (!a.name?.trim()) { document.getElementById("pAdvName")?.classList.add("invalid"); document.getElementById("pAdvName")?.focus(); return; }
+    if (!(a.amount > 0)) { document.getElementById("pAdvAmount")?.classList.add("invalid"); document.getElementById("pAdvAmount")?.focus(); return; }
+  }
   const label = `Kjøp${purchase.store ? ` hos ${purchase.store}` : ""} (${kr(total)})`;
   const cardId = payWithCard(purchase.payWith);
+  const advanceId = purchase.payWith?.startsWith("adv:") ? purchase.payWith.slice(4) : null;
   // One spending account and no card: the item's own account (null), as before
   const accountId = spendingAccounts().length > 1 || cardId ? purchase.accountId : null;
-  try { localStorage.setItem(PAY_WITH_KEY, purchase.payWith); } catch { /* next time */ }
+  // An advance is for this once, not the next purchase
+  if (!advanceId) { try { localStorage.setItem(PAY_WITH_KEY, purchase.payWith); } catch { /* next time */ } }
   // Spending items get purchases; a bill (e.g. a subscription's receipt) gets
   // its amount for the month instead, like typing it in
   const isBill = (p) => itemMode(Store.item(p.item_id) || {}) === "bill";
@@ -405,16 +450,29 @@ function savePurchase() {
   const bills = parts.filter(isBill);
   let points = 0;
   // Already in from the bank: replaced, so it isn't counted twice
-  const fromBank = !purchase.editing && purchase.source !== "bank" ? matchingBankPurchase(total, purchase.date) : null;
-  // A receipt replacing a private purchase from the bank stays private
-  const privatePerson = fromBank ? Store.receipt(fromBank.id)[0]?.private_person || null : undefined;
+  // (Not when paid with an advance: the bank has only the money given)
+  const fromBank = !purchase.editing && !advanceId && purchase.source !== "bank" ? matchingBankPurchase(total, purchase.date) : null;
+  // A receipt for an advance's purchase typed in by hand replaces it
+  const typedIn = !purchase.editing && advanceId && advanceId !== "new" && purchase.source === "receipt"
+    ? advanceTypedPurchase(advanceId, total) : null;
+  const advAccount = advanceId && advanceId !== "new" ? Store.advances().find((a) => a.id === advanceId)?.account_id : purchase.accountId;
+  // A receipt replacing a private purchase from the bank stays private; an
+  // advance from a private account is private like the account's purchases
+  const privatePerson = fromBank ? Store.receipt(fromBank.id)[0]?.private_person || null
+    : advanceId && advAccount && typeof bankPrivatePerson === "function" ? bankPrivatePerson(advAccount) : undefined;
   Store.batch(label, () => {
     if (fromBank) Store.deleteReceipt(fromBank.id, label);
+    if (typedIn) Store.deleteReceipt(typedIn, label);
+    const advance = advanceId === "new"
+      ? Store.saveAdvance({ date: purchase.date, name: purchase.newAdvance.name, amount: purchase.newAdvance.amount,
+        account_id: purchase.accountId || defaultPurchaseAccount() || null, person_id: me || null })
+      : advanceId;
     if (spend.length) {
       Store.saveReceipt(purchase.receiptId, spend.map((p) => ({
         id: p.id, date: purchase.date, store: purchase.store, item_id: p.item_id, amount: p.amount,
         lines: p.lines?.length ? p.lines : null, source: purchase.source, image_path: purchase.image_path,
-        account_id: accountId, card_id: cardId, private_person: privatePerson,
+        account_id: advanceId ? advAccount || null : accountId, card_id: cardId, private_person: privatePerson,
+        advance_id: advanceId ? advance : purchase.editing ? null : undefined,
       })), label);
     } else if (purchase.editing) {
       Store.deleteReceipt(purchase.receiptId, label);
@@ -445,7 +503,7 @@ function savePurchase() {
   const nameList = (ps) => [...new Set(ps.map((p) => Store.itemName(p.item_id)))].join(", ");
   const what = [spend.length ? `på ${nameList(spend)}` : "", bills.length ? `som ${MONTH_NAMES[Number(saved.date.slice(5, 7)) - 1]}-beløpet for ${nameList(bills)}` : ""]
     .filter(Boolean).join(" og ");
-  showToast(`Lagret: ${kr(total)} ${what}${fromBank ? " · erstattet kjøpet fra banken" : ""}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
+  showToast(`Lagret: ${kr(total)} ${what}${fromBank ? " · erstattet kjøpet fra banken" : ""}${typedIn ? " · erstattet det du skrev inn" : ""}${typeof pointsText === "function" ? pointsText(points) : ""}`, () => undoSteps(1));
 }
 
 function deletePurchaseFromDialog() {
@@ -482,6 +540,7 @@ function initPurchases() {
   document.getElementById("pAccount").addEventListener("change", (e) => {
     purchase.payWith = e.target.value;
     purchase.accountId = payWithAccount(purchase.payWith);
+    renderPurchaseAdvance();
   });
   // A known store picks its usual item, unless an item was chosen by hand
   document.getElementById("pStore").addEventListener("change", (e) => {
@@ -625,12 +684,22 @@ function matchingBankPurchase(total, date) {
     .sort((a, b) => Math.abs(daysBetween(date, a.date)) - Math.abs(daysBetween(date, b.date)))[0] || null;
 }
 
+// An advance's purchase typed in by hand (no lines), about `total`: a receipt replaces it
+function advanceTypedPurchase(advanceId, total) {
+  const receipts = new Map();
+  for (const p of Store.purchases().filter((x) => x.advance_id === advanceId && x.source === "manual" && !x.lines)) {
+    receipts.set(p.receipt_id, (receipts.get(p.receipt_id) || 0) + p.amount);
+  }
+  return [...receipts].find(([, sum]) => Math.abs(sum - total) <= 1)?.[0] || null;
+}
+
 function matchingPurchase(tx, used = new Set()) {
   if (tx.amount >= 0) return null;
   const receipts = new Map();
   const hidden = hiddenItemIds();
   for (const p of Store.purchases({ after: addDays(tx.date, -4) })) {
-    if (p.date > addDays(tx.date, 3) || p.source === "bank" || purchaseHidden(p, hidden)) continue;
+    // A purchase paid with an advance isn't in the bank: the money given is
+    if (p.date > addDays(tx.date, 3) || p.source === "bank" || p.advance_id || purchaseHidden(p, hidden)) continue;
     const r = receipts.get(p.receipt_id) || { id: p.receipt_id, sum: 0, store: p.store, date: p.date };
     r.sum += p.amount;
     receipts.set(p.receipt_id, r);

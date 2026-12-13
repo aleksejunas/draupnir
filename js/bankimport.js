@@ -226,7 +226,12 @@ function applyBankImport(choices, opts = {}) {
   const sums = new Map(); // key -> { item, ym, day, sum }: payments of weekly/biweekly items
   const asPurchases = []; // transactions on items that are tracked purchase by purchase
   const asTransactions = []; // bills and income: stored, the month's amount is worked out from them (amounts.js)
-  for (const { tx, itemId } of choices) {
+  for (const { tx, itemId, advanceName } of choices) {
+    // Money given to someone who shops for you, or back from them (advance.js)
+    if (itemId?.startsWith("adv:")) {
+      linkAdvanceTx(itemId === "adv:new" ? "new" : itemId.slice(4), tx, bankTxId(tx.date, tx.amount, tx.text), opts.accountId, advanceName || "");
+      continue;
+    }
     if (!itemId) continue;
     const item = Store.item(itemId);
     if (!item) continue;
@@ -289,7 +294,7 @@ function applyBankImport(choices, opts = {}) {
     }
     for (const { tx, itemId } of choices) {
       const pattern = bankPattern(tx.text);
-      if (itemId && pattern) Store.setImportRule(pattern, itemId, opts.privatePerson || null);
+      if (itemId && !itemId.startsWith("adv:") && pattern) Store.setImportRule(pattern, itemId, opts.privatePerson || null);
     }
     // For the import reminder and the month close. csvUpto: how far a file
     // reached, where the bank feed starts on accounts linked later (bank.js);
@@ -473,9 +478,15 @@ function openImportTxs(txs, accountId = "") {
   importPriceTicks.clear();
   importRecurringAdded.clear();
   if (typeof microJustSet !== "undefined") microJustSet = false;
+  const advances = typeof openAdvances === "function" ? openAdvances() : [];
   importRows = txs.map((tx) => {
     if (typeof isMicroSaveTx === "function" && isMicroSaveTx(tx)) return { tx, micro: true, logged: null, itemId: "" };
     if (isOwnTransfer(tx, own, number)) return { tx, internal: true, logged: null, itemId: "" };
+    // An open advance it fits, or someone who has had one before
+    const advance = advances.length ? advanceForTx(tx, advances) : null;
+    if (advance) return { tx, logged: null, itemId: `adv:${advance.id}` };
+    const earlier = tx.amount < 0 && typeof advanceNameFor === "function" ? advanceNameFor(tx) : "";
+    if (earlier) return { tx, logged: null, itemId: "adv:new", advanceName: earlier };
     const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
     if (logged) used.add(logged.id);
     return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules) };
@@ -489,10 +500,18 @@ function renderBankImport() {
   const options = (kind) => [el("option", { value: "", text: "Ignorer" }),
     ...items.filter((it) => it.kind === kind).map((it) => el("option", { value: it.id, text: `${it.name} (${it.category || NO_CATEGORY})` }))];
   const row = (r) => {
+    const kind = r.tx.amount > 0 ? "income" : "expense";
     const sel = el("select", { "aria-label": `Post for ${r.tx.text}`,
-      onchange: (e) => { r.itemId = e.target.value; r.ai = false; r.dupIgnored = false; updateImportSummary(); } },
-    ...options(r.tx.amount > 0 ? "income" : "expense"));
+      onchange: (e) => {
+        const was = r.itemId;
+        r.itemId = e.target.value; r.ai = false; r.dupIgnored = false;
+        if ((was === "adv:new") !== (r.itemId === "adv:new")) renderBankImport(); else updateImportSummary();
+      } },
+    ...options(kind), ...(typeof advanceOptions === "function" ? advanceOptions(kind) : []));
     sel.value = r.itemId;
+    // Who got the money, for a new advance
+    const advName = r.itemId === "adv:new" ? el("input", { type: "text", class: "import-adv-name", placeholder: "Hvem fikk pengene? (f.eks. Sønnen)",
+      "aria-label": "Hvem fikk pengene", value: r.advanceName || "", oninput: (e) => { r.advanceName = e.target.value; } }) : null;
     // Claude's idea for a new item, made with one tap (all rows with it get it)
     const suggest = !r.itemId && r.suggest ? el("div", { class: "import-suggest muted small" },
       `Forslag: ${r.suggest.name}${r.suggest.category ? ` (${r.suggest.category})` : ""} `,
@@ -509,7 +528,7 @@ function renderBankImport() {
       el("span", { class: "import-date", text: `${Number(r.tx.date.slice(8))}.${Number(r.tx.date.slice(5, 7))}.` }),
       el("span", { class: "import-text", text: `${r.ai ? "✨ " : ""}${r.tx.text}` }),
       el("span", { class: "import-amount", text: kr(r.tx.amount) }),
-      sel, suggest);
+      sel, advName, suggest);
   };
   const matched = importRows.filter((r) => r.itemId);
   const logged = importRows.filter((r) => !r.itemId && r.logged);
