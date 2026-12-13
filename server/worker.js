@@ -41,7 +41,7 @@ function cors(req, env) {
   return allowed.includes(origin) ? {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, X-Draupnir",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, X-Draupnir, X-Turnstile",
     "Access-Control-Expose-Headers": "ETag, Retry-After",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -87,6 +87,30 @@ const EB_API = [
   ["GET", /^sessions\/[A-Za-z0-9-]{1,100}$/], ["DELETE", /^sessions\/[A-Za-z0-9-]{1,100}$/],
   ["GET", /^accounts\/[A-Za-z0-9-]{1,100}\/(balances|transactions|details)$/],
 ];
+
+// Spam protection when a household is created: a Turnstile token in
+// X-Turnstile, checked with Cloudflare (siteverify) for the action
+// "household" and one of our hostnames. Off until the secret
+// TURNSTILE_SECRET is set; TURNSTILE_HOSTNAMES lists the app's hostnames.
+async function humanCheck(req, env) {
+  if (!env.TURNSTILE_SECRET) return true;
+  const token = req.headers.get("X-Turnstile") || "";
+  const hostnames = new Set((env.TURNSTILE_HOSTNAMES || "").split(",").map((h) => h.trim()).filter(Boolean));
+  if (!token || token.length > 2048 || !hostnames.size) return false;
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(10_000),
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: req.headers.get("CF-Connecting-IP") || "" }),
+    });
+    if (!r.ok) return false;
+    const result = await r.json();
+    return result.success === true && result.action === "household" && hostnames.has(result.hostname);
+  } catch {
+    return false; // fail closed
+  }
+}
 
 // The caller must belong to a household: X-Draupnir: <id>.<access key>
 async function member(req, env) {
@@ -213,6 +237,7 @@ async function handle(req, env) {
   if (!meta) {
     // Only the first upload of the database creates a household
     if (!(kind === "db" && method === "PUT" && req.headers.get("If-None-Match") === "*")) return [404, "no household"];
+    if (!(await humanCheck(req, env))) return [403, "verify"];
   }
 
   if (!kind) {
