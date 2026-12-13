@@ -3368,6 +3368,7 @@ async function main() {
   safely("notifications", initNotify);
   safely("manual", initManual);
   safely("whats new", initWhatsNew);
+  safely("privacy", initPrivacy);
   safely("search", initSearch);
   safely("exchange rates", initFx);
   safely("bank", initBank);

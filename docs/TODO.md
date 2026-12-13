@@ -16,4 +16,3 @@ Funksjoner som er bestemt, men ikke laget ennå. Stryk dem når de er ferdige, o
 ## Før en eventuell lansering
 
 - [ ] **Beskyttelse mot spam** når noen lager en husstand (Cloudflare Turnstile i `server/worker.js`).
-- [ ] **Personvernerklæring:** hva som lagres hvor (enheten, husstandsserveren kryptert, Dropbox, Anthropic for kvitteringer).

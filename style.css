@@ -1133,3 +1133,5 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .whats-new-entry ul { margin: 4px 0 12px; padding-left: 20px; }
 .whats-new-entry li { margin-bottom: 6px; }
 .whats-new-entry .settings-sub { margin-top: 4px; }
+.privacy-body h3 { margin: 14px 0 4px; font-size: 15px; }
+.privacy-body p, .privacy-body li { font-size: 14px; line-height: 1.45; }
