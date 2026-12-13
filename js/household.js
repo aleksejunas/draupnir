@@ -549,6 +549,20 @@ function initHousehold() {
       showToast("Enheten er ikke lenger med i husstanden");
     }
   });
+  document.getElementById("householdDeleteBtn").addEventListener("click", async () => {
+    const msg = "Slette husstanden fra serveren?\n\nDatabasen og bildene på serveren slettes for alle, og ingen enheter synker med husstanden lenger. " +
+      "Dataene blir liggende på enhetene. Dette kan ikke angres.";
+    if (!confirm(msg)) return;
+    try {
+      const res = await hhFetch("", { method: "DELETE" });
+      if (!res.ok && res.status !== 404) throw await hhError("Sletting", res);
+    } catch (e) {
+      alert(`Fikk ikke slettet husstanden: ${e.message}`);
+      return;
+    }
+    leaveHousehold();
+    showToast("Husstanden er slettet fra serveren");
+  });
   document.getElementById("householdMoveBtn").addEventListener("click", async () => {
     await moveFromDropbox();
     renderHousehold();

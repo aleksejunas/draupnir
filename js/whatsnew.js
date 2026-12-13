@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 129, date: "2026-12-13", items: [
+    "Personvern (Oppsett → Hjelp): hva appen lagrer hvor, og hvem som kan se det.",
+    "Husstanden kan slettes fra serveren under Administrer husstanden.",
+  ] },
   { v: 128, date: "2026-12-13", items: [
     "Lån og gjeld (Spar): restgjeld, rente og når lånet er nedbetalt. Se hva det gir å betale litt ekstra hver måned, eller et engangsbeløp.",
     "Formue (Spar): sparekontoer og det dere eier, minus gjeld, med en kurve som fylles ut måned for måned.",

@@ -332,7 +332,9 @@
               <button type="button" class="btn-ghost" id="manualBtn">Brukermanual</button>
               <button type="button" class="btn-ghost" id="tourBtn">Vis meg rundt</button>
               <button type="button" class="btn-ghost" id="whatsNewBtn">Hva er nytt</button>
+              <button type="button" class="btn-ghost" id="privacyBtn">Personvern</button>
             </div>
+            <p class="muted small">Draupnir er åpen kildekode: <a href="https://github.com/aleksejunas/draupnir" target="_blank" rel="noopener">koden og spørsmål på GitHub</a>.</p>
           </div>
           <div class="card settings">
             <h2>Utseende</h2>
@@ -432,10 +434,11 @@
               </div>
               <details class="household-manage" id="householdManage" hidden>
                 <summary>Administrer husstanden</summary>
-                <p class="muted small">«Lag ny nøkkel» stenger alle andre ute til de får en ny invitasjon. «Forlat» kobler bare denne enheten fra.</p>
+                <p class="muted small">«Lag ny nøkkel» stenger alle andre ute til de får en ny invitasjon. «Forlat» kobler bare denne enheten fra. «Slett fra serveren» fjerner husstanden fra serveren for alle; dataene blir liggende på enhetene.</p>
                 <div class="footer-actions">
                   <button type="button" class="btn-ghost" id="householdRotateBtn">Lag ny nøkkel</button>
                   <button type="button" class="btn-danger" id="householdLeaveBtn">Forlat husstanden</button>
+                  <button type="button" class="btn-danger" id="householdDeleteBtn">Slett fra serveren</button>
                 </div>
               </details>
             </div>
@@ -666,6 +669,16 @@
           <button type="submit" class="btn-primary">Lagre</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="privacyDialog" class="manual-dialog" aria-labelledby="privacyTitle">
+      <h2 id="privacyTitle">Personvern</h2>
+      <p class="muted small" id="privacyUpdated"></p>
+      <div id="privacyBody" class="manual-body privacy-body"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-primary" id="closePrivacyBtn" autofocus>Lukk</button>
+      </div>
     </dialog>
 
     <dialog id="whatsNewDialog" class="whats-new">
@@ -918,6 +931,7 @@
     <script src="js/loans.js"></script>
     <script src="js/worth.js"></script>
     <script src="js/whatsnew.js"></script>
+    <script src="js/privacy.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/owe.js"></script>
     <script src="js/notify.js"></script>

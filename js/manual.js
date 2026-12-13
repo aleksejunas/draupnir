@@ -11,6 +11,7 @@ const MANUAL = [
         <li><b>Kom i gang</b> på velkomstkortet spør om inntekt, faste utgifter og saldo i fire korte steg. Ingenting lagres før siste steg, og ett «Angre» fjerner alt.</li>
         <li><b>Få tallene på plass</b> øverst på Oversikt viser hva som mangler: startmåned, en inntekt med dag, saldo og usikre beløp.</li>
         <li><b>Vis meg rundt</b> (her under Hjelp) er en kort omvisning som ikke endrer noe.</li>
+        <li><b>Personvern</b> (her under Hjelp) forteller hva appen lagrer hvor, og hvem som kan se det.</li>
         <li><b>Hva er nytt:</b> etter en oppdatering viser appen én gang hva som er endret. Vil du se det igjen, trykker du <i>Hva er nytt</i> under Hjelp.</li>
       </ol>
       <p><b>Installer appen</b> på hjemskjermen (Chrome: ⋮ → <i>Installer app</i>, iPhone: Del → <i>Legg til på Hjem-skjerm</i>). Da virker den uten nett, kan ta imot delte kvitteringer og sende varsler.</p>
