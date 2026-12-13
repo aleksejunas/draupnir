@@ -306,7 +306,7 @@ async function rotateHouseholdKey() {
     // The database first: it creates the new household
     progress.textContent = "Flytter dataene …";
     const human = await humanToken();
-    const db = await hhFetch("db", { method: "PUT", body: await encryptBytes(newK.data, Store.exportBytes()),
+    const db = await hhFetch("db", { method: "PUT", body: await encryptBytes(newK.data, await sealBytes(Store.exportBytes())),
       headers: { "If-None-Match": "*", ...(human ? { "X-Turnstile": human } : {}) } }, newS, newK);
     if (!db.ok) throw await hhError("opplasting", db);
     let n = 0;
@@ -504,8 +504,8 @@ async function joinHousehold(id, secret, bytes, mode) {
     if (Store.items().length) await Backup.now("manual");
     localStorage.setItem(HOUSEHOLD_KEY, JSON.stringify({ id, secret, seen: true }));
     householdKeys = null;
-    if (mode === "replace") await Store.restoreFrom(bytes);
-    else Store.mergeBytes(bytes);
+    if (mode === "replace") await Store.restoreFrom(await openBytes(bytes));
+    else Store.mergeBytes(await openBytes(bytes));
     render();
     renderHousehold();
     await sync();

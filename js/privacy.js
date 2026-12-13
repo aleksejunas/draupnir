@@ -20,6 +20,11 @@ const PRIVACY = `
   <p>Når en husstand lages, kan Cloudflare Turnstile sjekke at det ikke er en robot som gjør det. Da lastes et skript fra Cloudflare akkurat i det øyeblikket, og Cloudflare ser noe om nettleseren din for å avgjøre det. Det brukes ikke til noe annet.</p>
   <p>Under <i>Administrer husstanden</i> kan du slette husstanden fra serveren. Da er alt der borte for alle, mens dataene blir liggende på enhetene.</p>
 
+  <h3>Private poster</h3>
+  <p>En privat post vises bare for eieren. De andre i husstanden ser bare «Privat – navn» med summen, og kjøpene på posten er skjult overalt i appen. Uten passord er det diskresjon: postene ligger lesbart i den delte databasen.</p>
+  <p>Låser du dine private poster med et passord (Oppsett → Personer), krypteres navn, kategori og underkategori på postene, og butikk, kvitteringslinjer og bilde på kjøpene, før de forlater enhetene dine (AES-GCM, nøkkel fra passordet med PBKDF2). Beløpene står åpne, så summene går opp for de andre. Glemt passord betyr at navnene er borte for godt.</p>
+  <p>Ikke kryptert er dette: id-en til kjøp og betalinger fra banken og bankreglene, som inneholder bankteksten. Det gjelder også betalinger og fakturaer på private regninger. Det som ble lagret før du slo på passordet, kan dessuten ligge igjen i gamle sikkerhetskopier.</p>
+
   <h3>Dropbox (valgfritt)</h3>
   <p>Kobler du til Dropbox, lagres databasen og sikkerhetskopiene i mappen <i>Apps/draupnir</i> i din Dropbox. Der er de <b>ikke</b> kryptert av Draupnir, så de er beskyttet som resten av Dropboxen din. Appen får bare tilgang til sin egen mappe. Koble fra under Oppsett, og slett mappen i Dropbox hvis du vil ha dem bort.</p>
 

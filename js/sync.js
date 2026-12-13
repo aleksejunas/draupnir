@@ -304,12 +304,12 @@ async function sync() {
       const remote = await store.download();
       let mustUpload = true;
       if (remote.bytes) {
-        const result = Store.mergeBytes(remote.bytes);
+        const result = Store.mergeBytes(await openBytes(remote.bytes));
         if (result.changed && onRemoteChange) onRemoteChange();
         mustUpload = result.dstHasNewer;
       }
       if (!mustUpload) break;
-      if (await store.upload(Store.exportBytes(), remote.rev)) break;
+      if (await store.upload(await sealBytes(Store.exportBytes()), remote.rev)) break;
       if (attempt === 2) throw new Error("konflikt, prøver igjen senere");
     }
     const now = new Date();

@@ -78,7 +78,7 @@ function initExport({ getYm, onImported, showToast }) {
     if (!file) return;
     try {
       // Import merges (newest change wins) instead of overwriting
-      const result = Store.mergeBytes(new Uint8Array(await file.arrayBuffer()));
+      const result = Store.mergeBytes(await openBytes(new Uint8Array(await file.arrayBuffer())));
       Store.changed();
       onImported();
       showToast(`Importert: ${result.changed} endringer`);

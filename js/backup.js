@@ -117,7 +117,7 @@ const Backup = {
     try {
       const remote = await this.remoteNames();
       if (!remote.some((n) => n.startsWith(today))) {
-        await this.saveRemote(backupName("auto"), Store.exportBytes());
+        await this.saveRemote(backupName("auto"), await sealBytes(Store.exportBytes()));
       }
       await this.pruneRemote();
       localStorage.setItem("draupnir-remote-backup", today);
@@ -135,7 +135,7 @@ const Backup = {
     let remote = false;
     if (isConnected()) {
       try {
-        await this.saveRemote(name, bytes);
+        await this.saveRemote(name, await sealBytes(bytes));
         remote = true;
       } catch (e) {
         console.error("Remote backup failed:", e);
@@ -161,7 +161,7 @@ const Backup = {
       if (isConnected()) await sync(); // bring in other devices' changes so they're replaced too
       await this.now("prerestore");
       const bytes = source === "remote" ? await this.loadRemote(name) : await this.loadLocal(name);
-      await Store.restoreFrom(bytes);
+      await Store.restoreFrom(await openBytes(bytes));
       render();
       if (isConnected()) await sync();
       showToast(`Gjenopprettet fra ${when}`);

@@ -4,7 +4,8 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
-  { v: 132, date: "2026-12-13", items: [
+  { v: 133, date: "2026-12-13", items: [
+    "Lås dine private poster med passord (Oppsett → Personer): navn, kategori og hva som er kjøpt, krypteres før det forlater enhetene dine. Summene går fortsatt opp for de andre.",
     "Private poster og kjøp er nå skjult overalt for de andre i husstanden, også i butikkforslag, bankimporten og «Hvem skylder hva» (der står de som én sum per måned).",
   ] },
   { v: 130, date: "2026-12-13", items: [
