@@ -846,7 +846,8 @@ function renderInvoice(data, preview = {}) {
       return;
     }
     // What each month of the bill becomes: the sum of its invoices
-    const rows = invoiceRows(plan, itemId, edits).filter((r) => !Store.invoices().some((x) => x.id === r.id));
+    const stored = (r) => (typeof sealInvoiceIds === "function" ? sealInvoiceIds(r).id : r.id);
+    const rows = invoiceRows(plan, itemId, edits).filter((r) => !Store.invoices().some((x) => x.id === r.id || x.id === stored(r)));
     const sums = invoiceSums(Store.invoices(), rows);
     const months = [...new Set(rows.map((r) => r.ym))].sort();
     effect.replaceChildren(

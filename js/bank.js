@@ -510,7 +510,9 @@ async function bankRefresh({ force = false } = {}) {
   const last = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
   const tried = Number(localStorage.getItem("draupnir-bank-tried") || 0);
   if (!force && (Date.now() - last < BANK_FETCH_EVERY || Date.now() - tried < BANK_WAIT_DEFAULT)) return null;
-  const byProvider = Object.keys(BANK_PROVIDERS).map((p) => [p, myFeeds(p)]).filter(([, f]) => f.length);
+  // What a locked account has taken is sealed here (seal.js): it waits for the password
+  const byProvider = Object.keys(BANK_PROVIDERS).map((p) => [p, myFeeds(p).filter(({ account }) => !bankSeenLocked(account.id))])
+    .filter(([, f]) => f.length);
   if (!byProvider.length) return null;
   if (bankBusy) return bankBusy;
   bankBusy = (async () => {
@@ -576,6 +578,10 @@ async function bankRefresh({ force = false } = {}) {
 
 const BANK_SEEN_DAYS = 120;
 const BANK_NOT_ITEM = new Set(["", "?", "m", "t", "r"]);
+
+function bankSeenLocked(accountId) {
+  return queryAll(Store.db, "SELECT 1 FROM settings WHERE id = ? AND sealed IS NOT NULL", [`bankseen:${accountId}`]).length > 0;
+}
 
 function bankSeen(accountId) {
   return Store.setting(`bankseen:${accountId}`) || { since: null, tx: {} };
@@ -715,7 +721,7 @@ function bankApplyReviewed(accountId, rows, opts) {
     // The choices teach the rules, so the same shop is logged by itself next time
     for (const r of rows) {
       const pattern = bankPattern(r.tx.text);
-      if (r.itemId && pattern) Store.setImportRule(pattern, r.itemId);
+      if (r.itemId && pattern) Store.setImportRule(pattern, r.itemId, bankPrivatePerson(accountId));
     }
   });
   return n;

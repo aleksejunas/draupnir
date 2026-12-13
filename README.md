@@ -179,18 +179,28 @@ til side.
   `wrangler deploy`. Settes hemmeligheten først, kan ingen lage husstander.
   Test: `node tests/worker-turnstile.test.mjs`.
 - **Lås private poster med passord** (*Oppsett → Personer*, `js/seal.js`): navn,
-  kategori og underkategori på en persons private poster, og butikk, linjer og
-  bilde på kjøpene på dem (og kjøp med `private_person`), krypteres med en
-  nøkkel fra passordet (PBKDF2-SHA256, 600 000 runder → AES-GCM). Det forsegles
+  kategori og underkategori på en persons private poster; butikk, linjer og
+  bilde på kjøpene på dem (og kjøp med `private_person`); motpart, tekst og KID
+  på betalinger, og kreditor, fakturanr., KID og del på fakturaer; bankteksten
+  i reglene (`import_rules.pattern`); og `bankseen:<konto>` for personens
+  private kontoer. Alt krypteres med en nøkkel fra passordet
+  (PBKDF2-SHA256, 600 000 runder → AES-GCM). Det forsegles
   når databasen går ut (`sealBytes`: synk, sikkerhetskopi i Dropbox, ny
   husstandsnøkkel) og åpnes når den kommer inn (`openBytes`: synk, import,
   gjenoppretting), så resten av appen leser klartekst på eierens enheter. En
   forseglet rad har nøytrale verdier og de ekte i kolonnen `sealed`;
   `updated_at` endres ikke av forseglingen. Innstillingen `privlock:<person>`
   (salt, runder, nøkkel-id og en sjekk) synkes; nøkkelen ligger på enheten
-  (IndexedDB, ikke eksporterbar). Beløpene står åpne. Ikke kryptert: id-er som
-  inneholder bankteksten (kjøp og betalinger fra banken, bankregler), og
-  betalinger og fakturaer på private regninger. Test: Puppeteer med tre enheter.
+  (IndexedDB, ikke eksporterbar). Beløpene står åpne.
+  - **Id-er:** id-er som ellers lages av bankteksten (`bank:…`, betalinger,
+    fakturaer, regler), blir `s:` + SHA-256 av en hemmelighet og den vanlige
+    id-en (`privId`). Hemmeligheten ligger kryptert i `privlock` (`ids`).
+    Rader fra før passordet får ny id når det slås på; de gamle slettes.
+  - **Låst enhet:** kontoer med forseglet `bankseen` hentes ikke fra banken
+    før passordet er skrevet, ellers ville alt blitt ført på nytt.
+  - **Ikke skjult:** id-ene til rader fra før passordet (de andre har dem
+    allerede), og kjøp fra en felles konto.
+  - **Test:** Puppeteer med tre enheter, og SHA-256 mot WebCrypto.
 - **Personvern** (*Oppsett → Hjelp → Personvern*): personvernerklæringen, i
   `js/privacy.js`. Hold den i takt med koden: sender en ny funksjon data et nytt
   sted, skal det stå der. Husstanden kan slettes fra serveren under *Administrer

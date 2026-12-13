@@ -216,8 +216,8 @@ const SYNCED_TABLES = {
     "account_id", "pay_method", "card_id", "mode", "unsure", "currency", "sealed", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "number", "type", "hidden", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "last4", "sort", "updated_at", "deleted"],
-  settings: ["id", "value", "updated_at", "deleted"],
-  import_rules: ["id", "item_id", "updated_at", "deleted"],
+  settings: ["id", "value", "sealed", "updated_at", "deleted"],
+  import_rules: ["id", "item_id", "pattern", "sealed", "updated_at", "deleted"],
   goals: ["id", "name", "target", "saved", "monthly", "deadline", "person_id", "account_id", "sort", "updated_at", "deleted"],
   assets: ["id", "name", "value", "value_date", "sort", "updated_at", "deleted"],
   loans: ["id", "name", "kind", "balance", "balance_ym", "rate", "end_ym", "fee", "original", "item_id", "person_id", "sort", "updated_at", "deleted"],
@@ -228,8 +228,8 @@ const SYNCED_TABLES = {
   actuals: ["id", "item_id", "ym", "pay_date", "amount", "updated_at", "deleted"],
   events: ["id", "date", "kind", "ref", "amount", "points", "updated_at", "deleted"],
   rewards: ["id", "name", "points", "repeat", "claimed_at", "sort", "updated_at", "deleted"],
-  invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "doc", "part", "autopay", "updated_at", "deleted"],
-  transactions: ["id", "date", "ym", "item_id", "amount", "account_id", "counterparty", "kid", "text", "manual", "updated_at", "deleted"],
+  invoices: ["id", "item_id", "creditor", "invoice_no", "kid", "period_start", "period_end", "due", "ym", "amount", "doc", "part", "autopay", "sealed", "updated_at", "deleted"],
+  transactions: ["id", "date", "ym", "item_id", "amount", "account_id", "counterparty", "kid", "text", "manual", "sealed", "updated_at", "deleted"],
   allocations: ["id", "tx_id", "tx_date", "invoice_id", "amount", "updated_at", "deleted"],
 };
 
@@ -243,7 +243,12 @@ function ensureSchema(db) {
   if (!purchaseCols.includes("private_person")) db.exec("ALTER TABLE purchases ADD COLUMN private_person TEXT");
   // Encrypted with the owner's password (seal.js); the readable columns hold neutral values
   if (!purchaseCols.includes("sealed")) db.exec("ALTER TABLE purchases ADD COLUMN sealed TEXT");
-  if (!queryAll(db, "PRAGMA table_info(items)").some((c) => c.name === "sealed")) db.exec("ALTER TABLE items ADD COLUMN sealed TEXT");
+  // Locked private rows (seal.js)
+  for (const table of ["items", "settings", "import_rules", "invoices", "transactions"]) {
+    if (!queryAll(db, `PRAGMA table_info(${table})`).some((c) => c.name === "sealed")) db.exec(`ALTER TABLE ${table} ADD COLUMN sealed TEXT`);
+  }
+  // A rule's bank text when its id is opaque (seal.js)
+  if (!queryAll(db, "PRAGMA table_info(import_rules)").some((c) => c.name === "pattern")) db.exec("ALTER TABLE import_rules ADD COLUMN pattern TEXT");
   const invoiceCols = queryAll(db, "PRAGMA table_info(invoices)").map((c) => c.name);
   if (!invoiceCols.includes("doc")) db.exec("ALTER TABLE invoices ADD COLUMN doc TEXT");
   if (!invoiceCols.includes("part")) db.exec("ALTER TABLE invoices ADD COLUMN part TEXT");
@@ -764,6 +769,7 @@ const Store = {
   },
 
   saveInvoice(row) {
+    row = typeof sealInvoiceIds === "function" ? sealInvoiceIds(row) : row;
     this.remember(`Faktura for «${this.itemName(row.item_id)}»`, [["invoices", row.id]]);
     this.db.run(
       `INSERT OR REPLACE INTO invoices(id, item_id, creditor, invoice_no, kid, period_start, period_end, due, ym, amount, doc, part, autopay, updated_at, deleted)
@@ -789,6 +795,8 @@ const Store = {
   // The same payment from a CSV file and the bank feed can have different
   // texts: same account, date and amount is taken as the same. Returns the id used
   saveTransaction(row) {
+    const owner = typeof sealOwner === "function" ? sealOwner(null, row.item_id) : null;
+    if (owner) row = { ...row, id: privId(row.id, owner) };
     const same = row.account_id ? queryAll(this.db,
       "SELECT id FROM transactions WHERE deleted = 0 AND account_id = ? AND date = ? AND amount = ? AND id <> ?",
       [row.account_id, row.date, row.amount, row.id])[0] : null;
@@ -1144,14 +1152,22 @@ const Store = {
     this.changed();
   },
 
+  // id: the bank text (also for a locked person's rule, whose stored id is opaque)
   importRules() {
-    return queryAll(this.db, "SELECT id, item_id FROM import_rules WHERE deleted = 0");
+    return queryAll(this.db, "SELECT id, item_id, pattern FROM import_rules WHERE deleted = 0")
+      .map((r) => ({ id: r.pattern ?? r.id, item_id: r.item_id }));
   },
 
-  setImportRule(pattern, itemId) {
-    this.remember("Importregel", [["import_rules", pattern]]);
-    this.db.run("INSERT OR REPLACE INTO import_rules(id, item_id, updated_at, deleted) VALUES(?, ?, ?, 0)",
-      [pattern, itemId, this.stamp()]);
+  // `person`: whose private the rule is, if not the target item's owner
+  setImportRule(pattern, itemId, person = null) {
+    const owner = typeof sealOwner === "function" ? sealOwner(person, itemId) : null;
+    const id = owner ? privId(pattern, owner) : pattern;
+    // The rule under its other id (it changed between private and shared) goes
+    const other = queryAll(this.db, "SELECT id FROM import_rules WHERE deleted = 0 AND id <> ? AND (id = ? OR pattern = ?)", [id, pattern, pattern]);
+    this.remember("Importregel", [["import_rules", id], ...other.map((r) => ["import_rules", r.id])]);
+    for (const r of other) this.db.run("UPDATE import_rules SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), r.id]);
+    this.db.run("INSERT OR REPLACE INTO import_rules(id, item_id, pattern, updated_at, deleted) VALUES(?, ?, ?, ?, 0)",
+      [id, itemId, id === pattern ? null : pattern, this.stamp()]);
     this.changed();
   },
 
@@ -1183,6 +1199,12 @@ const Store = {
   // receipt that are no longer in the list are deleted. One undo step.
   saveReceipt(receiptId, rows, label) {
     const cols = SYNCED_TABLES.purchases;
+    // A bank purchase of someone whose private items are locked: an opaque id
+    const owner = typeof sealOwner === "function" && rows[0] ? sealOwner(rows[0].private_person, rows[0].item_id) : null;
+    if (owner) {
+      receiptId = privId(receiptId, owner);
+      rows = rows.map((r) => (r.id ? { ...r, id: privId(r.id, owner) } : r));
+    }
     const old = this.receipt(receiptId);
     const keep = new Set(rows.map((r) => r.id).filter(Boolean));
     const full = rows.map((r) => ({ ...r, id: r.id || crypto.randomUUID() }));

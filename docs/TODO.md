@@ -7,12 +7,6 @@ husk at hver funksjon også skal inn i brukermanualen (`js/manual.js`).
 
 Ingenting akkurat nå.
 
-## Valgfritt
-
-- [ ] **Kryptere resten av private poster:** id-er med bankteksten (kjøp og
-      betalinger fra banken, bankregler), og betalinger og fakturaer på private
-      regninger. Navn, kategori og kjøp er kryptert (`js/seal.js`).
-
 ## Før en eventuell lansering
 
 - [ ] **Slå på beskyttelse mot spam.** Koden er klar, men av (se README). Lag
