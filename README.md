@@ -572,8 +572,12 @@ til side.
     valgt før) fører dem av seg selv, med *Angre*. Ukjente venter i *Snart* («…
     til godkjenning») og åpner importdialogen. Hva som ble av hver transaksjon,
     huskes i `bankseen:<konto>` (synket, 120 dager), så ingenting telles to
-    ganger. Reserverte kjøp tas når de er bokført, og egne overføringer,
-    mikrosparing og kvitteringer du allerede har, hoppes over.
+    ganger. Banken kan gi samme transaksjon en ny id ved neste henting, så en
+    transaksjon kjennes også igjen på dato, beløp og tekst: av like
+    transaksjoner tas aldri flere enn hentingen har (`bankTxSig`), og ekstra
+    oppføringer fra før ryddes bort (`bankDropDoubles`). Reserverte kjøp tas
+    når de er bokført, og egne overføringer, mikrosparing og kvitteringer du
+    allerede har, hoppes over.
   - **Hva de andre ser, per konto** (`bankshare:<konto>`, synket): *Alt*,
     *Private kjøp* (kjøpene får `purchases.private_person`, og andre ser dem
     bare som én sum per post og måned i Måned, søk og «Hvem skylder hvem») eller
