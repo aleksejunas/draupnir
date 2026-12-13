@@ -1121,3 +1121,12 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .loan-total { display: flex; justify-content: space-between; padding: 8px 2px 0; border-top: 1px solid var(--border); margin-top: 6px; }
 .loan-facts .hint, .loan-extra .hint { margin: 4px 0 8px; }
 .loan-extra .settings-sub { margin-top: 8px; }
+.worth-change { margin: 2px 0 8px; }
+.worth-parts { display: grid; gap: 2px; margin-bottom: 10px; }
+.worth-parts > div { display: flex; justify-content: space-between; font-size: 14px; }
+.worth-svg .worth-line { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.worth-svg .worth-dot { fill: var(--teal); stroke: var(--surface); stroke-width: 2; }
+.worth-svg .hit { fill: transparent; cursor: pointer; }
+.worth-svg .worth-point:hover .hit { fill: color-mix(in srgb, var(--violet) 10%, transparent); }
+.asset-row .asset-value { width: 110px; text-align: right; padding: 3px 6px; }
+.asset-row > .muted { align-self: center; }
