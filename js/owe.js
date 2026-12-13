@@ -1,6 +1,7 @@
 // Who owes whom. A shared expense paid from one person's own account (or a
-// card on it) is split equally between everyone; the others owe the payer
-// their share. A personal expense paid from someone else's account is owed in
+// card on it) is split between everyone by the household's key (setting
+// owe_split: equally, by income, or fixed percentages); the others owe the
+// payer their share. A personal expense paid from someone else's account is owed in
 // full. Paid from a shared account: nobody owes anything.
 // Purchases count one by one; bills by the month's entered amount. Settling up
 // is an event (kind 'settle', ref '<from person>><to person>').
@@ -85,14 +86,57 @@ function oweEntries() {
   return sorted;
 }
 
+// How shared expenses are split: setting owe_split = { mode, pct }.
+// equal; income: each person's income items this month (person_id), as a
+// share of all of them; custom: pct { person: percent }
+const OWE_MODES = [["equal", "Likt"], ["income", "Etter inntekt"], ["custom", "Egen fordeling"]];
+function oweSplit() {
+  const v = Store.setting("owe_split");
+  return { mode: OWE_MODES.some(([m]) => m === v?.mode) ? v.mode : "equal", pct: v?.pct || {} };
+}
+
+// person -> share (0..1, summing to 1), and why when it fell back to equal
+function oweShares() {
+  const people = Store.people().map((p) => p.id);
+  const split = oweSplit();
+  const equal = new Map(people.map((id) => [id, 1 / (people.length || 1)]));
+  let weights = null;
+  let fallback = null;
+  if (split.mode === "income") {
+    const ym = todayYm();
+    weights = new Map(people.map((id) => [id, Store.items()
+      .filter((it) => it.kind === "income" && it.person_id === id)
+      .reduce((sum, it) => sum + Math.max(0, monthly(it, ym)), 0)]));
+    if (people.some((id) => !weights.get(id))) {
+      fallback = "Deles likt til alle har en inntekt med seg som eier under Poster.";
+      weights = null;
+    }
+  } else if (split.mode === "custom") {
+    weights = new Map(people.map((id) => [id, Math.max(0, Number(split.pct[id]) || 0)]));
+    if (![...weights.values()].some((w) => w > 0)) {
+      fallback = "Deles likt til prosentene er fylt inn.";
+      weights = null;
+    }
+  }
+  if (!weights) return { shares: equal, mode: split.mode, fallback };
+  const total = [...weights.values()].reduce((a, b) => a + b, 0);
+  return { shares: new Map(people.map((id) => [id, weights.get(id) / total])), mode: split.mode, fallback };
+}
+
+// "Kari 62 % · Ola 38 %"
+function oweSharesText(shares) {
+  return Store.people().map((p) => `${p.name} ${Math.round((shares.get(p.id) || 0) * 100)} %`).join(" · ");
+}
+
 // Net debts between each pair: [{ from, to, amount }], amount > 0
 function oweBalances() {
   const people = Store.people().map((p) => p.id);
+  const { shares } = oweShares();
   const owe = new Map(); // "a>b" -> kr a owes b
   const bump = (a, b, kr) => owe.set(`${a}>${b}`, (owe.get(`${a}>${b}`) || 0) + kr);
   for (const e of oweEntries()) {
     if (e.owner) bump(e.owner, e.payer, e.amount);
-    else for (const q of people) if (q !== e.payer) bump(q, e.payer, e.amount / people.length);
+    else for (const q of people) if (q !== e.payer) bump(q, e.payer, e.amount * (shares.get(q) || 0));
   }
   for (const s of Store.events({ kind: "settle" })) {
     const [a, b] = (s.ref || "").split(">");
@@ -132,6 +176,7 @@ function renderOwe() {
       text: "Sett hvem som eier kontoene under Oppsett → Kontoer. Da ser appen hvem som har betalt for hva." }));
     return;
   }
+  const split = oweShares();
   const balances = oweBalances();
   const entries = oweEntries();
   const settles = Store.events({ kind: "settle" });
@@ -143,7 +188,7 @@ function renderOwe() {
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Gjør opp", onclick: () => settleUp(b) })))
     : [el("p", { class: "owe-even", text: entries.length ? "Dere er skuls." : "Ingen felles utgifter betalt fra egne kontoer ennå." })];
   // What it comes from: the latest expenses and settlements
-  const share = (e) => (e.owner ? `${personName(e.owner)} sin` : `delt på ${people.length}`);
+  const share = (e) => (e.owner ? `${personName(e.owner)} sin` : split.mode === "equal" || split.fallback ? `delt på ${people.length}` : "delt etter nøkkel");
   // Someone else's private: one row per person, month, payer and share, the sum only
   const open = entries.filter((e) => !e.hidden);
   const merged = [...groupBy(entries.filter((e) => e.hidden), (e) => `${e.hidden}|${e.date.slice(0, 7)}|${e.payer}|${e.owner || ""}`).values()]
@@ -161,10 +206,34 @@ function renderOwe() {
         el("span", { text: `${personName(a)} betalte ${personName(b)} ${kr(s.amount)}` })) };
     }),
   ].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15).map((r) => r.node);
-  box.replaceChildren(...lines,
+  // (replaceChildren writes a null as the text «null»)
+  box.replaceChildren(...[oweSplitBox(split), ...lines,
     rows.length ? el("details", { class: "owe-details" },
       el("summary", { text: "Hva det kommer av" }),
       ...rows,
-      el("p", { class: "muted small", text: "Felles utgifter betalt fra én persons egen konto eller kort deles likt. Betalt fra en felleskonto teller ikke." })) : null,
-    entries.unknown ? el("p", { class: "muted small", text: `${entries.unknown} felles beløp uten konto er ikke med. Velg konto på posten (eller «Betalt med» på kjøpet), så telles de.` }) : null);
+      el("p", { class: "muted small", text: "Felles utgifter betalt fra én persons egen konto eller kort deles etter fordelingen øverst. Betalt fra en felleskonto teller ikke." })) : null,
+    entries.unknown ? el("p", { class: "muted small", text: `${entries.unknown} felles beløp uten konto er ikke med. Velg konto på posten (eller «Betalt med» på kjøpet), så telles de.` }) : null].filter(Boolean));
+}
+
+// «Felles deles»: equally, by income or fixed percentages. Changing it counts
+// again everything since the start month
+function oweSplitBox(split) {
+  const people = Store.people();
+  const save = (value, label) => { Store.setSetting("owe_split", value, label); render(); };
+  const current = oweSplit();
+  const pctInput = (p) => el("label", { class: "owe-pct" },
+    el("span", { text: p.name }),
+    el("input", { type: "number", inputmode: "numeric", min: "0", max: "100", step: "1", value: current.pct[p.id] ?? "",
+      "aria-label": `Andel for ${p.name} i prosent`,
+      onchange: (e) => save({ ...current, pct: { ...current.pct, [p.id]: Number(e.target.value) || 0 } }, `Fordeling: ${p.name}`) }),
+    el("span", { class: "muted", text: "%" }));
+  return el("div", { class: "owe-split" },
+    el("label", { class: "owe-split-head" },
+      el("span", { text: "Felles deles" }),
+      el("select", { onchange: (e) => save({ ...current, mode: e.target.value }, "Fordeling av felles utgifter") },
+        ...OWE_MODES.map(([m, label]) => el("option", { value: m, selected: m === current.mode || null, text: label })))),
+    current.mode === "custom" ? el("div", { class: "owe-pcts" }, ...people.map(pctInput)) : null,
+    el("p", { class: "muted small", text: split.fallback || (current.mode === "income"
+      ? `${oweSharesText(split.shares)}, etter inntektene denne måneden.`
+      : oweSharesText(split.shares)) }));
 }

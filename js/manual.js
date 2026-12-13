@@ -228,7 +228,7 @@ const MANUAL = [
     body: `
       <p>Kortet på <i>Oversikt</i> (når dere er minst to) holder regnskap med hvem som har lagt ut for hva.</p>
       <ul>
-        <li>En <b>felles</b> utgift betalt fra én persons konto eller kort deles likt.</li>
+        <li>En <b>felles</b> utgift betalt fra én persons konto eller kort deles etter <b>Felles deles</b> øverst på kortet: <i>Likt</i>, <i>Etter inntekt</i> (den som tjener mest, betaler mest, regnet fra inntektspostene til hver person denne måneden) eller <i>Egen fordeling</i> i prosent. Endrer du fordelingen, regnes alt fra startmåneden om.</li>
         <li>En <b>personlig</b> utgift betalt fra en annens konto skyldes i sin helhet.</li>
         <li>Betalt fra en <b>felleskonto</b>: ingen skylder noe.</li>
         <li><b>Gjør opp</b> registrerer en betaling, hel eller delvis, og kan angres.</li>

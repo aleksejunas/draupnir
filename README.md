@@ -443,8 +443,12 @@ til side.
 - **Hvem skylder hvem** (på *Oversikt* når dere er minst to personer): appen
   holder regnskap med hvem som har betalt for hva.
   - **Felles utgift fra egen konto:** betaler én person en felles utgift fra sin
-    egen konto eller sitt eget kort, deles beløpet likt, og de andre skylder sin
-    del.
+    egen konto eller sitt eget kort, deles beløpet etter fordelingen, og de
+    andre skylder sin del.
+  - **Fordeling** («Felles deles» øverst på kortet, setting `owe_split`):
+    *Likt*, *Etter inntekt* (hver persons inntektsposter denne måneden, som
+    andel av alle; likt til alle har en inntekt med seg som eier) eller *Egen
+    fordeling* i prosent. En endring gjelder alt fra startmåneden.
   - **Personlig utgift fra en annens konto:** skyldes i sin helhet.
   - **Felleskonto:** betalt fra en felleskonto, skylder ingen noe.
   - **Hva som teller:** kjøp teller ett og ett. Regninger teller med månedens
