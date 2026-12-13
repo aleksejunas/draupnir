@@ -51,7 +51,8 @@ function oweEntries() {
   const bought = new Set();
   const out = [];
   out.unknown = 0;
-  const add = (date, what, amount, accountId, item) => {
+  // hidden: whose private it is, when the others mustn't see what it was
+  const add = (date, what, amount, accountId, item, hidden = null) => {
     if (!accountId) {
       if (!item.person_id && amount) out.unknown++;
       return;
@@ -59,7 +60,7 @@ function oweEntries() {
     const payer = personOfAccount(accountId);
     const owner = item.person_id || null;
     if (!payer || !amount || payer === owner) return;
-    out.push({ date, what, amount, payer, owner, item });
+    out.push({ date, what, amount, payer, owner, item, hidden });
   };
   for (const p of Store.purchases({ after: `${from}-00` })) {
     const item = items.get(p.item_id);
@@ -67,7 +68,8 @@ function oweEntries() {
     bought.add(`${p.item_id}:${p.ym}`);
     // A bill's entered amount is what was paid; purchases on it don't add to it
     if (itemMode(item) === "bill" && entered.has(`${p.item_id}:${p.ym}`)) continue;
-    add(p.date, isHiddenPurchase(p) ? `Privat – ${personName(p.private_person)}` : p.store || item.name, p.amount, purchaseAccount(p, item), item);
+    const hidden = isHiddenPurchase(p) ? p.private_person : isHiddenPrivate(item) ? item.person_id : null;
+    add(p.date, hidden ? `Privat – ${personName(hidden)}` : p.store || item.name, p.amount, purchaseAccount(p, item), item, hidden);
   }
   for (const [key, amount] of entered) {
     const [itemId, ym] = key.split(":");
@@ -75,7 +77,8 @@ function oweEntries() {
     if (!item) continue;
     if (itemMode(item) !== "bill" && bought.has(key)) continue;
     const day = String(Math.min(item.due_day || 1, 28)).padStart(2, "0");
-    add(`${ym}-${day}`, item.name, amount, itemAccount(item), item);
+    const hidden = isHiddenPrivate(item) ? item.person_id : null;
+    add(`${ym}-${day}`, hidden ? `Privat – ${personName(hidden)}` : item.name, amount, itemAccount(item), item, hidden);
   }
   const sorted = out.sort((a, b) => b.date.localeCompare(a.date));
   sorted.unknown = out.unknown;
@@ -140,12 +143,15 @@ function renderOwe() {
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Gjør opp", onclick: () => settleUp(b) })))
     : [el("p", { class: "owe-even", text: entries.length ? "Dere er skuls." : "Ingen felles utgifter betalt fra egne kontoer ennå." })];
   // What it comes from: the latest expenses and settlements
-  const nameOf = (e) => (isHiddenPrivate(e.item) ? `Privat – ${personName(e.item.person_id)}` : e.what);
   const share = (e) => (e.owner ? `${personName(e.owner)} sin` : `delt på ${people.length}`);
+  // Someone else's private: one row per person, month, payer and share, the sum only
+  const open = entries.filter((e) => !e.hidden);
+  const merged = [...groupBy(entries.filter((e) => e.hidden), (e) => `${e.hidden}|${e.date.slice(0, 7)}|${e.payer}|${e.owner || ""}`).values()]
+    .map((list) => ({ ...list[0], date: list.map((e) => e.date).sort().at(-1), amount: list.reduce((s, e) => s + e.amount, 0), month: true }));
   const rows = [
-    ...entries.map((e) => ({ date: e.date, node: el("div", { class: "owe-row" },
-      el("span", { class: "muted", text: shortDate(e.date) }),
-      el("span", { class: "owe-what", text: `${nameOf(e)} · ${share(e)}` }),
+    ...[...open, ...merged].map((e) => ({ date: e.date, node: el("div", { class: "owe-row" },
+      el("span", { class: "muted", text: e.month ? monthShort(e.date.slice(0, 7)) : shortDate(e.date) }),
+      el("span", { class: "owe-what", text: `${e.what} · ${share(e)}` }),
       el("span", { text: `${personName(e.payer)} betalte ${kr(e.amount)}` })) })),
     ...settles.map((s) => {
       const [a, b] = s.ref.split(">");

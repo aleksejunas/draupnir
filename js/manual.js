@@ -205,7 +205,7 @@ const MANUAL = [
       <p>Under <i>Oppsett → Personer</i> legger du inn hvem som er i husholdningen og velger hvem enheten tilhører. Poster uten person regnes som felles.</p>
       <ul>
         <li>Filteret <b>Hvem</b> øverst viser én person om gangen.</li>
-        <li>En post kan merkes 🔒 <b>privat</b>. På andres enheter vises den bare som én samlet linje («Privat – Kari: 129 kr»).</li>
+        <li>En post kan merkes 🔒 <b>privat</b>. På andres enheter vises den bare som én samlet linje («Privat – Kari: 129 kr»). Kjøp, kvitteringer og fakturaer på posten er skjult overalt for de andre: i søk, butikkforslag, Kos og småkjøp, bankimporten og betalingslisten. I «Hvem skylder hva» står de som én sum per måned.</li>
         <li>Dette er diskresjon, ikke sikkerhet: alle data ligger i den delte databasen.</li>
       </ul>`,
   },

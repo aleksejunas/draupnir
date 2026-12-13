@@ -456,7 +456,7 @@ async function invoiceInKroner(data) {
 
 // Every KID of the stored invoices
 function invoiceKids() {
-  return new Set(Store.invoices().flatMap(kidList));
+  return new Set(visibleInvoices().flatMap(kidList));
 }
 
 // A transaction not yet linked (and not set by hand): linked to the invoices it pays exactly
@@ -465,7 +465,7 @@ function autoLinkTx(txId) {
   if (!tx || tx.manual || tx.amount >= 0) return;
   const allocations = Store.allocations();
   if (allocations.some((a) => a.tx_id === txId)) return; // done before: fetching again changes nothing
-  const parts = matchPayment(tx, Store.invoices(), allocations);
+  const parts = matchPayment(tx, visibleInvoices(), allocations);
   for (const p of parts || []) Store.saveAllocation({ tx_id: tx.id, tx_date: tx.date, invoice_id: p.id, amount: p.amount });
 }
 
@@ -476,7 +476,7 @@ function relinkTransactions() {
 
 // For the bank feed: the bill of the invoices a new transaction would pay exactly
 function invoiceItemForTx(t, kids) {
-  const parts = matchPayment({ amount: t.amount, kid: txKid(t, kids), counterparty: txCounterparty(t) }, Store.invoices(), Store.allocations());
+  const parts = matchPayment({ amount: t.amount, kid: txKid(t, kids), counterparty: txCounterparty(t) }, visibleInvoices(), Store.allocations());
   return parts ? Store.invoices().find((r) => r.id === parts[0].id)?.item_id || null : null;
 }
 
@@ -537,7 +537,7 @@ function renderItemInvoices(itemId) {
   document.getElementById("invoiceSectionSummary").textContent = unpaid.length
     ? `${unpaid.length} ikke betalt, ${kr(unpaid.reduce((s, r) => s + r.amount - r.status.paid, 0))}` : "alle betalt";
   const redo = () => { renderItemInvoices(itemId); render(); };
-  const all = Store.invoices();
+  const all = visibleInvoices();
   // A part of a split invoice: paid, unpaid and deleted together with the other parts
   const wholeOf = (r) => (r.doc ? all.filter((x) => x.doc === r.doc) : [r]);
   const rows = list.map((r) => {
@@ -607,7 +607,7 @@ function openPayment(txId, after = () => render()) {
   const mine = new Map(allocations.filter((a) => a.tx_id === txId).map((a) => [a.invoice_id, a.amount]));
   const open = invoiceOpen(Store.invoices(), allocations.filter((a) => a.tx_id !== txId));
   // Invoices it may pay: its bill's, its creditor's, and those it pays now
-  const candidates = Store.invoices().filter((r) => r.item_id === tx.item_id || (tx.counterparty && r.creditor === tx.counterparty) || mine.has(r.id))
+  const candidates = visibleInvoices().filter((r) => r.item_id === tx.item_id || (tx.counterparty && r.creditor === tx.counterparty) || mine.has(r.id))
     .filter((r) => mine.has(r.id) || open.get(r.id) > 0).sort(byAge);
   const account = Store.accounts().find((a) => a.id === tx.account_id);
   const total = el("p", { class: "hint" });
@@ -749,7 +749,7 @@ function renderInvoice(data, preview = {}) {
   const today = isoToday();
   const conf = data.confidence || {};
   const unsure = (field) => (conf[field] ?? 1) < INVOICE_UNSURE;
-  const plan = planInvoiceImport(data, Store.invoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), today);
+  const plan = planInvoiceImport(data, visibleInvoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), today);
   const reminder = data.doc_type === "reminder";
   const due = isIsoDate(data.due) ? data.due : !reminder && plan.lines.length === 1 ? plan.lines[0].due : null;
   const thumb = !preview.url ? null : preview.pdf
@@ -986,7 +986,7 @@ function partsText(d) {
 
 function renderPaymentList(docs, errors) {
   const today = isoToday();
-  const list = paymentList(docs, Store.invoices(), Store.allocations(), today);
+  const list = paymentList(docs, visibleInvoices(), Store.allocations(), today);
   const body = document.getElementById("invoiceBody");
   const kind = (d) => (d.reminder || d.data?.doc_type === "reminder" ? "Purring" : "Faktura");
   const thumb = (d) => el("a", { class: "pay-thumb", href: d.url, target: "_blank", rel: "noopener", text: d.pdf ? "PDF" : "Bilde" });
@@ -1069,7 +1069,7 @@ function storePaymentList(docs, choices) {
       let itemId = split ? g.item || "new" : value;
       const partBills = new Map();
       for (const d of [...g.docs].sort((a, b) => docDate(a).localeCompare(docDate(b)))) {
-        const plan = planInvoiceImport(d.data, Store.invoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), isoToday());
+        const plan = planInvoiceImport(d.data, visibleInvoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), isoToday());
         if (plan.status === "duplicate") continue;
         const first = plan.lines.find((l) => !l.match);
         let edits = [];

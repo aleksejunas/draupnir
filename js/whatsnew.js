@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 132, date: "2026-12-13", items: [
+    "Private poster og kjøp er nå skjult overalt for de andre i husstanden, også i butikkforslag, bankimporten og «Hvem skylder hva» (der står de som én sum per måned).",
+  ] },
   { v: 130, date: "2026-12-13", items: [
     "Personvern (Oppsett → Hjelp): hva appen lagrer hvor, og hvem som kan se det.",
     "Husstanden kan slettes fra serveren under Administrer husstanden.",
