@@ -1060,6 +1060,31 @@ function accountNumberChip(a) {
     onclick: (e) => { e.preventDefault(); e.stopPropagation(); copyAccountNumber(a); } }) : null;
 }
 
+// The name of an account or a card, changed where it stands
+function nameInput(x, what, save) {
+  return el("input", { type: "text", class: "name name-edit", value: x.name, autocomplete: "off", "aria-label": `Navn på ${what}`,
+    onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { e.target.value = x.name; e.target.blur(); } },
+    onchange: (e) => {
+      const name = e.target.value.trim();
+      if (!name || name === x.name) { e.target.value = x.name; return; }
+      save(name);
+      render();
+    } });
+}
+
+// Accounts and cards named almost the same: how they're told apart, and a nudge to rename
+function nameClashBox() {
+  const pairs = nameClashes();
+  if (!pairs.length) return null;
+  const label = (x) => (x.kind === "card" ? cardLabel(x.it) : accountLabel(x.it));
+  const what = (x) => (x.kind === "card" ? "kortet" : `${(ACCOUNT_TYPES[x.it.type] || "konto").toLowerCase()}en`);
+  return el("div", { class: "name-clash" },
+    el("p", { class: "small", text: "Noen heter nesten det samme. I valglistene står det derfor hva de er:" }),
+    el("ul", {}, ...pairs.map(([a, b]) => el("li", { class: "small" }, `${what(a)} «${a.it.name}» og ${what(b)} «${b.it.name}»: `,
+      el("b", { text: label(a) }), " og ", el("b", { text: label(b) })))),
+    el("p", { class: "muted small", text: "Vil du heller ha tydeligere navn, trykker du på et navn nedenfor og skriver et nytt." }));
+}
+
 function renderAccountSettings() {
   const people = Store.people();
   const personSel = document.getElementById("newAccountPerson");
@@ -1070,10 +1095,10 @@ function renderAccountSettings() {
   personSel.hidden = people.length === 0;
   const order = { spending: 0, bills: 1, savings: 2 };
   const accounts = Store.accounts().sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name, "nb"));
-  document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox()].filter(Boolean));
+  document.getElementById("accountSuggest").replaceChildren(...[accountTypeSuggestBox(), nameClashBox()].filter(Boolean));
   document.getElementById("accountList").replaceChildren(...accounts.map((a) =>
     el("div", { class: `account-row${a.hidden ? " is-hidden" : ""}`, "data-nav": `account:${a.id}` },
-      el("span", { class: "name", text: a.name }),
+      nameInput(a, "kontoen", (name) => Store.saveAccount({ ...a, name })),
       (() => {
         // The type can be changed: an account added as the wrong kind would
         // otherwise get its own «Igjen til neste utbetaling» card for good
@@ -1122,8 +1147,46 @@ const BANKS = ["DNB", "SpareBank 1", "Nordea", "Handelsbanken", "Danske Bank", "
   "Sparebanken Vest", "Sparebanken Sør", "Sparebanken Møre", "Eika", "Bank Norwegian", "KLP Banken",
   "Landkreditt Bank", "Santander", "re:member", "Komplett Bank", "Instabank", "Revolut"];
 
-const cardLabel = (c) => `${c.name}${c.last4 ? ` ··${c.last4}` : ""}${c.bank ? ` (${c.bank})` : ""}`;
-const accountNameOf = (id) => (id ? Store.accounts().find((a) => a.id === id)?.name : null) || "brukskontoen";
+// Names that say the same once the kind words are gone: «Revolut regninger» (account)
+// and «Revolut» (card) are both «revolut». Such names get what they are in lists.
+const NAME_KIND_WORDS = new Set(["konto", "kontoen", "kort", "kortet", "bankkort", "visa", "mastercard", "debet", "debit", "kreditt",
+  "regning", "regninger", "regningskonto", "brukskonto", "sparekonto", "bruk", "spare", "sparing", "felles", "felleskonto"]);
+function nameCore(name) {
+  return String(name || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NAME_KIND_WORDS.has(w));
+}
+function namesClash(a, b) {
+  const x = nameCore(a);
+  const y = nameCore(b);
+  if (!x.length || !y.length) return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.every((w) => long.includes(w));
+}
+// Does the name say what it is? «Revolut-kort», «Revolut regninger» do; «Revolut» doesn't
+const nameTells = (x) => (x.kind === "card" ? /kort|visa|mastercard|debet|debit|kreditt/i : /konto|regning|bruk|spar|felles/i).test(x.it.name);
+// Accounts and cards with a name like another's, where one of them doesn't
+// say what it is: [[a, b], …] ({ kind: "account" | "card", it })
+function nameClashes() {
+  const all = [...Store.accounts().map((it) => ({ kind: "account", it })), ...Store.cards().map((it) => ({ kind: "card", it }))];
+  const out = [];
+  all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+    if (namesClash(a.it.name, b.it.name) && (!nameTells(a) || !nameTells(b))) out.push([a, b]);
+  }));
+  return out;
+}
+const clashes = (kind, id) => nameClashes().some((pair) => pair.some((x) => x.kind === kind && x.it.id === id));
+
+// «Visa ··1234 (DNB)»; with a name like an account's: «Revolut (kort ··1234)»
+const cardLabel = (c) => {
+  if (!clashes("card", c.id)) return `${c.name}${c.last4 ? ` ··${c.last4}` : ""}${c.bank ? ` (${c.bank})` : ""}`;
+  const bank = c.bank && !c.name.toLowerCase().includes(c.bank.toLowerCase()) ? `, ${c.bank}` : "";
+  return `${c.name} (${/kort/i.test(c.name) ? "" : "kort"}${c.last4 ? ` ··${c.last4}` : ""}${bank})`.replace("( ", "(");
+};
+// «Bilkonto»; with a name like a card's or another account's: «Revolut regninger (regningskonto)»
+const accountLabel = (a) => (clashes("account", a.id) ? `${a.name} (${(ACCOUNT_TYPES[a.type] || "konto").toLowerCase()})` : a.name);
+const accountNameOf = (id) => {
+  const a = id ? Store.accounts().find((x) => x.id === id) : null;
+  return a ? accountLabel(a) : "brukskontoen";
+};
 
 // «Autotrekk fra Bilkonto», «eFaktura», «Kort: Visa (DNB)»
 function payLabel(it) {
@@ -1133,7 +1196,7 @@ function payLabel(it) {
     return card ? `Kort: ${cardLabel(card)}` : "Bankkort";
   }
   const account = it.account_id && Store.accounts().find((a) => a.id === it.account_id);
-  return `${PAY_METHODS[it.pay_method]}${account ? ` fra ${account.name}` : ""}`;
+  return `${PAY_METHODS[it.pay_method]}${account ? ` fra ${accountLabel(account)}` : ""}`;
 }
 
 function fillBankOptions() {
@@ -1141,7 +1204,7 @@ function fillBankOptions() {
 }
 
 const accountOptions = (accounts) => [el("option", { value: "", text: "Brukskontoen (standard)" }),
-  ...accounts.map((a) => el("option", { value: a.id, text: a.name }))];
+  ...accounts.map((a) => el("option", { value: a.id, text: accountLabel(a) }))];
 
 // A card always draws from an account: with accounts set up there is no
 // «standard» choice; a card saved without one shows (and counts as) the
@@ -1168,7 +1231,7 @@ function renderCardSettings(accounts) {
       } });
     const n = used.get(c.id) || 0;
     return el("div", { class: "account-row card-row", "data-nav": `card:${c.id}` },
-      el("span", { class: "name", text: c.name }),
+      nameInput(c, "kortet", (name) => Store.saveCard({ ...c, name })),
       el("span", { class: "tag", text: [c.bank, n ? `${n} ${n === 1 ? "post" : "poster"}` : ""].filter(Boolean).join(" · ") }),
       el("button", { type: "button", class: "icon-btn", "aria-label": `Fjern ${c.name}`, text: "×",
         onclick: () => { Store.deleteCard(c.id); render(); } }),
@@ -1194,7 +1257,7 @@ function fillPayFrom(kind, item) {
   const cards = kind === "expense" ? Store.cards() : [];
   const sel = document.getElementById("fPayFrom");
   const accountOpts = accounts.length
-    ? accounts.map((a) => el("option", { value: `acc:${a.id}`, text: a.name }))
+    ? accounts.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) }))
     : [el("option", { value: "acc:", text: "Brukskontoen" })];
   sel.replaceChildren(
     ...(kind === "expense" ? [el("optgroup", { label: "Kort" },

@@ -196,7 +196,7 @@ function renderPurchaseDialog() {
   const cards = Store.cards();
   accSel.replaceChildren(
     ...(cards.length ? [el("optgroup", { label: "Kort" }, ...cards.map((c) => el("option", { value: `card:${c.id}`, text: cardLabel(c) })))] : []),
-    el("optgroup", { label: "Konto" }, ...accounts.map((a) => el("option", { value: `acc:${a.id}`, text: a.name }))));
+    el("optgroup", { label: "Konto" }, ...accounts.map((a) => el("option", { value: `acc:${a.id}`, text: accountLabel(a) }))));
   // A card or account that's gone (deleted) still shows on an old purchase
   if (purchase.payWith && ![...accSel.options].some((o) => o.value === purchase.payWith)) {
     accSel.append(el("option", { value: purchase.payWith, text: "Slettet kort/konto" }));

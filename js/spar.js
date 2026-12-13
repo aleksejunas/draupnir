@@ -329,7 +329,7 @@ function microForm(m) {
   const field = (label, input) => el("div", { class: "field" }, el("label", { for: input.id, text: label }), input);
   const num = (id, value) => el("input", { type: "text", inputmode: "numeric", id, value: String(value ?? "") });
   const accounts = spendingAccounts();
-  const account = el("select", { id: "microAccount" }, ...accounts.map((a) => el("option", { value: a.id, text: a.name })));
+  const account = el("select", { id: "microAccount" }, ...accounts.map((a) => el("option", { value: a.id, text: accountLabel(a) })));
   account.value = v.account_id ?? defaultPurchaseAccount();
   const goal = el("select", { id: "microGoal" }, el("option", { value: "", text: "Ingen" }),
     ...Store.goals().map((g) => el("option", { value: g.id, text: g.name })));

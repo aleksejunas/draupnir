@@ -1104,3 +1104,10 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .invoice-part-amount { white-space: nowrap; }
 .invoice-part-amount input { width: 72px !important; text-align: right; }
 .invoice-part-of { margin: 2px 0; }
+.account-row > .name-edit { flex: 1; min-width: 0; width: auto; font-weight: 600; font-size: inherit; padding: 2px 4px; margin: -2px 0 -2px -4px;
+  background: transparent; border: 1px solid transparent; border-radius: 4px; color: inherit; }
+.account-row > .name-edit:hover { border-color: var(--border); }
+.account-row > .name-edit:focus { background: var(--surface); border-color: var(--accent, var(--border)); }
+.name-clash { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 10px; }
+.name-clash p { margin: 4px 0; }
+.name-clash ul { margin: 4px 0; padding-left: 18px; }
