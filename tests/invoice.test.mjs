@@ -193,4 +193,59 @@ list = ctx.paymentList(docs("giro-nov", "reminder-sep-oct", "reminder-sep-oct"),
 assert.deepEqual(plain(summary(list).pay), ["reminder-sep-oct:422", "giro-nov:211"]);
 assert.ok(summary(list).skip.includes("reminder-sep-oct:Samme dokument to ganger"));
 
+// ---- One invoice over several bills (insurances) ----
+
+const insurance = fixture("insurance");
+const plan1 = ctx.planInvoiceImport(insurance, [], () => false, TODAY);
+let ins = plain(ctx.invoiceRows(plan1, "fallback"));
+// Three rows, one per bill, sharing the invoice, its KID and month
+assert.deepEqual(ins.map((x) => [x.item_id, x.amount, x.part, x.doc, x.ym]), [
+  ["bil", 1500, "Bilforsikring", "15030512345:F88123", "2026-12"],
+  ["hus", 1200, "Husforsikring", "15030512345:F88123", "2026-12"],
+  ["innbo", 700, "Innbo", "15030512345:F88123", "2026-12"],
+]);
+assert.ok(ins.every((x) => x.kid === "1234567890128" && x.autopay === 0));
+// The month's amount per bill
+const insMonth = ctx.monthAmounts({ overrides: [], invoices: ins, transactions: [], allocated: new Map(), kinds: new Map() });
+assert.deepEqual(plain([...insMonth.amounts]), [["bil", 1500], ["hus", 1200], ["innbo", 700]]);
+// Read again: the same invoice (one, not three), nothing new
+const again = ctx.planInvoiceImport(insurance, ins, () => false, TODAY);
+assert.equal(again.status, "update");
+assert.equal(again.lines[0].match.amount, 3400);
+assert.equal(ctx.invoiceRows(again, "x").length, 3);
+// Chosen by hand: two parts on one bill make one row; a part left unchosen goes on the fallback
+ins = plain(ctx.invoiceRows(plan1, "fallback", [{ parts: [{ text: "Bil", amount: 1500, item: "bil" }, { text: "Hus", amount: 1200, item: "bil" }, { text: "Innbo", amount: 700, item: "" }] }]));
+assert.deepEqual(ins.map((x) => [x.item_id, x.amount, x.part]), [["bil", 2700, "Bil, Hus"], ["fallback", 700, "Innbo"]]);
+// Parts that don't add up: the rest on the first
+ins = plain(ctx.invoiceRows(plan1, "x", [{ parts: [{ amount: 1500, item: "bil" }, { amount: 1800, item: "hus" }] }]));
+assert.deepEqual(ins.map((x) => x.amount), [1600, 1800]);
+ins = plain(ctx.invoiceRows(plan1, "fallback"));
+// A reminder for it (same invoice number, with a fee): the same three rows get its KID
+const reminder = { ...insurance, doc_type: "reminder", issue_date: "2026-12-28", due: "", kid: "9999999999995", parts: [], amount: 3470,
+  line_items: [{ invoice_no: "F88123", period_start: "", period_end: "", due: "2026-12-20", amount: 3400 }, { invoice_no: "", period_start: "", period_end: "", due: "", amount: 70 }] };
+const rplan = ctx.planInvoiceImport(reminder, ins, () => false, TODAY);
+assert.equal(rplan.lines[0].match.id, "15030512345:F88123");
+const reminded = plain(ctx.invoiceRows(rplan, "bil")).filter((x) => x.doc);
+assert.equal(reminded.length, 3);
+assert.ok(reminded.every((x) => ctx.kidList(x).includes("9999999999995")));
+// One bank payment of the whole invoice pays all three; a payment of one part's amount pays none
+const paid = plain(ctx.matchPayment({ amount: -3400, kid: "1234567890128" }, ins, []));
+assert.deepEqual(paid.map((p) => p.amount), [1500, 1200, 700]);
+assert.equal(ctx.matchPayment({ amount: -1500, kid: "1234567890128" }, ins, []), null);
+assert.equal(ctx.matchPayment({ amount: -1500, counterparty: "15030512345" }, ins, []), null);
+const allocs = paid.map((p) => ({ invoice_id: p.id, amount: p.amount, tx_date: "2026-12-19" }));
+assert.equal(ctx.invoiceStatus(ctx.invoiceDocs(ins)[0], allocs).state, "paid");
+// The payment list: one payment of 3 400 kr …
+list = ctx.paymentList([{ name: "forsikring", data: insurance }, ...docs("giro-nov")], [], [], TODAY);
+assert.deepEqual(plain(summary(list).pay), ["giro-nov:211", "forsikring:3400"]);
+assert.deepEqual(plain(list.payments[1].lines.map((l) => l.amount)), [3400]);
+// … and by AvtaleGiro: drawn automatically, nothing to pay
+list = ctx.paymentList([{ name: "forsikring", data: { ...insurance, autopay: true } }], [], [], TODAY);
+assert.equal(list.total, 0);
+assert.deepEqual(plain(list.auto.map((p) => `${p.doc.name}:${p.amount}`)), ["forsikring:3400"]);
+assert.equal(plain(ctx.invoiceRows(ctx.planInvoiceImport({ ...insurance, autopay: true }, [], () => false, TODAY), "x"))[0].autopay, 1);
+// Stored and paid: left out
+list = ctx.paymentList([{ name: "forsikring", data: insurance }], ins, allocs, TODAY);
+assert.deepEqual(plain(summary(list).skip), ["forsikring:Er betalt"]);
+
 console.log("invoice tests: OK");

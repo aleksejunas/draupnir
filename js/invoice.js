@@ -34,8 +34,31 @@ function invoiceLines(data, today) {
       due,
       amount: Math.round(l.amount),
       ym: (period_start || due || today).slice(0, 7),
+      ...(raw.length === 1 && invoiceParts(data) ? { parts: invoiceParts(data) } : {}),
     };
   });
+}
+
+// What one invoice is made of, when it covers things on different bills
+// (insurances: car, house, contents …): [{ text, amount, item }], or null
+function invoiceParts(data) {
+  if (data.doc_type === "reminder" || !Array.isArray(data.parts)) return null;
+  const parts = data.parts.filter((p) => Number.isFinite(p.amount) && Math.round(p.amount) > 0)
+    .map((p) => ({ text: String(p.text || "").trim(), amount: Math.round(p.amount), item: p.item || "" }));
+  return parts.length >= 2 ? parts : null;
+}
+
+// Stored rows as whole invoices: the parts of a split invoice (same doc) as one,
+// with the sum, and the rows in parts
+function invoiceDocs(rows) {
+  const docs = new Map();
+  for (const r of rows) {
+    const id = r.doc || r.id;
+    const d = docs.get(id);
+    if (!d) docs.set(id, { ...r, id, parts: [r] });
+    else { d.amount += r.amount; d.parts.push(r); d.autopay = d.autopay || r.autopay; }
+  }
+  return [...docs.values()];
 }
 
 // The KIDs of an invoice: its giro's and every reminder's, separated by spaces
@@ -75,6 +98,7 @@ function invoiceFingerprint(data, creditor, lines) {
 // status: "new" (some invoices are new), "update" (all are known: a reminder
 // for invoices already stored) or "duplicate" (this very document was read before)
 function planInvoiceImport(data, existing, seen, today) {
+  existing = invoiceDocs(existing);
   const creditor = creditorKey(data);
   const lines = invoiceLines(data, today);
   // A reminder's KID covers all its invoices: only a giro's KID names one
@@ -89,21 +113,38 @@ function planInvoiceImport(data, existing, seen, today) {
   });
   const fingerprint = invoiceFingerprint(data, creditor, lines);
   const status = seen(fingerprint) ? "duplicate" : planned.length && planned.every((l) => l.match) ? "update" : "new";
-  return { creditor, lines: planned, fingerprint, status, total: Math.round(data.amount) || planned.reduce((s, l) => s + l.amount, 0) };
+  return { creditor, lines: planned, fingerprint, status, autopay: !!data.autopay,
+    total: Math.round(data.amount) || planned.reduce((s, l) => s + l.amount, 0) };
 }
 
 // The rows to store. New lines go on itemId with the month and amount chosen
-// (edits[i]); known ones keep theirs and get what they were missing
+// (edits[i]); known ones keep theirs and get what they were missing.
+// A line with parts becomes one row per bill (edits[i].parts: [{ item, amount, text }]),
+// the rows sharing doc; what the parts don't add up to goes on the first
 function invoiceRows(plan, itemId, edits = []) {
-  return plan.lines.map((l, i) => {
+  const auto = plan.autopay ? 1 : 0;
+  return plan.lines.flatMap((l, i) => {
     if (l.match) {
-      const r = l.match;
-      return { ...r, invoice_no: r.invoice_no || l.invoice_no, kid: withKid(r.kid, l.docKid), period_start: r.period_start || l.period_start,
-        period_end: r.period_end || l.period_end, due: r.due || l.due };
+      return l.match.parts.map((r) => ({ ...r, invoice_no: r.invoice_no || l.invoice_no, kid: withKid(r.kid, l.docKid),
+        period_start: r.period_start || l.period_start, period_end: r.period_end || l.period_end, due: r.due || l.due,
+        autopay: r.autopay || auto }));
     }
-    return { id: l.id, item_id: itemId, creditor: plan.creditor, invoice_no: l.invoice_no, kid: withKid(null, l.docKid),
-      period_start: l.period_start, period_end: l.period_end, due: l.due,
-      ym: edits[i]?.ym || l.ym, amount: Number.isFinite(edits[i]?.amount) ? edits[i].amount : l.amount };
+    const base = { creditor: plan.creditor, invoice_no: l.invoice_no, kid: withKid(null, l.docKid),
+      period_start: l.period_start, period_end: l.period_end, due: l.due, ym: edits[i]?.ym || l.ym, autopay: auto };
+    const amount = Number.isFinite(edits[i]?.amount) ? edits[i].amount : l.amount;
+    const parts = edits[i]?.parts || l.parts;
+    if (!parts) return [{ id: l.id, item_id: itemId, ...base, amount }];
+    const byItem = new Map();
+    for (const p of parts) {
+      const item = p.item || itemId;
+      const g = byItem.get(item) || { texts: [], amount: 0 };
+      if (p.text) g.texts.push(p.text);
+      g.amount += Number.isFinite(p.amount) ? p.amount : 0;
+      byItem.set(item, g);
+    }
+    const groups = [...byItem];
+    groups[0][1].amount += amount - groups.reduce((s, [, g]) => s + g.amount, 0);
+    return groups.map(([item, g]) => ({ id: `${l.id}#${item}`, item_id: item, doc: l.id, part: g.texts.join(", ") || null, ...base, amount: g.amount }));
   });
 }
 
@@ -141,9 +182,13 @@ function paymentList(docs, existing, allocations, today) {
     for (const r of invoiceRows(plan, "")) rows.set(r.id, { ...rows.get(r.id), ...r });
     read.push({ ...doc, plan, ids: plan.lines.map((l) => l.id), reminder: doc.data.doc_type === "reminder" });
   }
-  const line = (id) => rows.get(id);
-  const open = invoiceOpen([...rows.values()], allocations);
-  const paid = new Set([...rows.keys()].filter((id) => open.get(id) <= 0 && existing.some((r) => r.id === id)));
+  // Whole invoices: the parts of a split one count together
+  const whole = new Map(invoiceDocs([...rows.values()]).map((x) => [x.id, x]));
+  const line = (id) => whole.get(id);
+  const rowOpen = invoiceOpen([...rows.values()], allocations);
+  const open = new Map([...whole].map(([id, x]) => [id, x.parts.reduce((s, r) => s + rowOpen.get(r.id), 0)]));
+  const stored = new Set(invoiceDocs(existing).map((x) => x.id));
+  const paid = new Set([...whole.keys()].filter((id) => open.get(id) <= 0 && stored.has(id)));
   // The newest reminder per creditor: an invoice due before it, but not in it, is likely paid
   const newest = new Map();
   for (const d of read.filter((x) => x.reminder)) {
@@ -163,7 +208,7 @@ function paymentList(docs, existing, allocations, today) {
   // Newest reminders first, then the rest, newest first
   const candidates = [...read].sort((a, b) => b.reminder - a.reminder || docDate(b).localeCompare(docDate(a)) || b.ids.length - a.ids.length);
   const coveredBy = new Map();
-  const payments = [];
+  let payments = [];
   for (const d of candidates) {
     const mine = d.ids.filter(isOpen);
     if (!mine.length) {
@@ -185,9 +230,12 @@ function paymentList(docs, existing, allocations, today) {
   // Due first: a reminder without a date of its own («Snarest») before all
   const dueOf = (p) => (p.doc.reminder && !isIsoDate(p.doc.data.due) ? "" : p.doc.data.due || p.lines.map((l) => l.due).filter(Boolean).sort()[0] || "9999");
   payments.sort((a, b) => dueOf(a).localeCompare(dueOf(b)));
-  const unclear = [...rows.values()].filter((r) => read.some((d) => d.ids.includes(r.id)) && isOpen(r.id) && !coveredBy.has(r.id));
+  const unclear = [...whole.values()].filter((r) => read.some((d) => d.ids.includes(r.id)) && isOpen(r.id) && !coveredBy.has(r.id));
+  // Drawn automatically (AvtaleGiro): listed, but not to pay
+  const auto = payments.filter((p) => p.doc.data.autopay);
+  payments = payments.filter((p) => !p.doc.data.autopay);
   return {
-    payments, skipped, unclear,
+    payments, skipped, unclear, auto,
     likelyPaid: [...likelyPaid].map(([id, r]) => ({ ...line(id), missingFrom: r })),
     paid: [...paid].filter((id) => read.some((d) => d.ids.includes(id))).map(line),
     total: payments.reduce((s, p) => s + p.amount, 0),
@@ -202,7 +250,8 @@ function paymentList(docs, existing, allocations, today) {
 // and its amount is what is left on the oldest unpaid of those (one, two …).
 // Anything else waits, unlinked, to be linked by hand.
 
-const byAge = (a, b) => a.ym.localeCompare(b.ym) || String(a.due || "").localeCompare(String(b.due || "")) || a.id.localeCompare(b.id);
+const byAge = (a, b) => a.ym.localeCompare(b.ym) || String(a.due || "").localeCompare(String(b.due || ""))
+  || (a.doc || a.id).localeCompare(b.doc || b.id) || a.id.localeCompare(b.id);
 
 // invoice id -> what is still to pay
 function invoiceOpen(invoices, allocations) {
@@ -218,12 +267,15 @@ function matchPayment(tx, invoices, allocations) {
   const open = invoiceOpen(invoices, allocations);
   const unpaid = invoices.filter((r) => open.get(r.id) > 0).sort(byAge);
   // The oldest of `list` whose open amounts add up to exactly the payment
+  // (all parts of a split invoice, never some of them)
   const exact = (list) => {
     const parts = [];
     let sum = 0;
-    for (const r of list) {
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
       sum += open.get(r.id);
       parts.push({ id: r.id, amount: open.get(r.id) });
+      if (list[i + 1] && (list[i + 1].doc || list[i + 1].id) === (r.doc || r.id)) continue;
       if (sum === amount) return parts;
       if (sum > amount) return null;
     }
@@ -255,7 +307,8 @@ function txKid(tx, kids) {
 
 // "paid" | "partial" | "unpaid", with the amount paid and the last payment date
 function invoiceStatus(invoice, allocations) {
-  const mine = allocations.filter((a) => a.invoice_id === invoice.id);
+  const ids = new Set(invoice.parts ? invoice.parts.map((r) => r.id) : [invoice.id]);
+  const mine = allocations.filter((a) => ids.has(a.invoice_id));
   const paid = mine.reduce((s, a) => s + a.amount, 0);
   const date = mine.map((a) => a.tx_date).sort().at(-1) || null;
   return { paid, date, state: paid >= invoice.amount ? "paid" : paid > 0 ? "partial" : "unpaid" };
@@ -276,7 +329,7 @@ function invoiceSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_invoice", "doc_type", "sender", "issue_date", "amount", "currency", "due", "account_number", "kid", "line_items", "item", "name", "category", "confidence"],
+    required: ["is_invoice", "doc_type", "sender", "issue_date", "amount", "currency", "due", "account_number", "kid", "line_items", "parts", "autopay", "item", "name", "category", "confidence"],
     properties: {
       is_invoice: { type: "boolean" },
       doc_type: { type: "string", enum: ["invoice", "reminder"] },
@@ -298,6 +351,15 @@ function invoiceSchema(keys) {
           },
         },
       },
+      parts: {
+        type: "array",
+        items: {
+          type: "object", additionalProperties: false,
+          required: ["text", "amount", "item"],
+          properties: { text: { type: "string" }, amount: { type: "number" }, item: { type: "string", enum: [...keys, ""] } },
+        },
+      },
+      autopay: { type: "boolean" },
       item: { type: "string", enum: [...keys, ""] },
       name: { type: "string" },
       category: { type: "string" },
@@ -330,6 +392,11 @@ function invoicePrompt(items, keyOf) {
     "  hvis det ikke står), period_start og period_end (perioden fakturaen gjelder som ÅÅÅÅ-MM-DD, tom streng hvis den ikke står),",
     "  due (fakturaens forfallsdato, tom streng hvis den ikke står) og amount. Purregebyr og renter er en egen linje uten fakturanummer.",
     "  Ikke finn på fakturanumre eller perioder, og ikke les dem ut av KID-nummeret.",
+    "- parts: hva fakturaen består av, når én faktura dekker flere ting som kan høre til hver sin budsjettpost (for eksempel",
+    "  forsikringer: bil, hus, innbo, reise, ulykke). Én del per ting: text (kort, f.eks. «Bilforsikring» eller «Innbo»), amount (hva",
+    "  delen koster på denne fakturaen) og item (budsjettposten for delen, tom streng hvis ingen passer). Delene skal til sammen bli",
+    "  amount. Bruk en tom liste for en purring, og når fakturaen gjelder én ting. Ikke del opp i mva, gebyrer eller flere linjer for samme ting.",
+    "- autopay: true hvis dokumentet sier at beløpet trekkes automatisk (AvtaleGiro, autotrekk, «trekkes fra kontoen din», «belastes konto»), ellers false.",
     "- item: hvilken budsjettpost dokumentet hører til, ut fra hva det gjelder (strøm, forsikring, fagforening …).",
     "  Velg ikke en post bare fordi den ligner litt: passer ingen, bruk tom streng.",
     "- name og category: når item er tom, et forslag til ny post (f.eks. «Strøm» / «Bolig», «Fagforening» / «Medlemskap»).",
@@ -372,7 +439,7 @@ async function readInvoice(tiles, pdf = null) {
   let data;
   try { data = JSON.parse(response.content.find((b) => b.type === "text")?.text); } catch { throw new ReceiptError("Svaret fra Claude kunne ikke leses. Prøv igjen.", true); }
   if (!data.is_invoice) throw new ReceiptError("Fant ingen faktura i dokumentet. Legg regningen inn for hånd, eller prøv et annet bilde.");
-  return { ...data, item: idOf.get(data.item) || "" };
+  return { ...data, item: idOf.get(data.item) || "", parts: (data.parts || []).map((p) => ({ ...p, item: idOf.get(p.item) || "" })) };
 }
 
 // A foreign invoice in kroner, with the rate on the due date (or today)
@@ -381,7 +448,8 @@ async function invoiceInKroner(data) {
   const date = isIsoDate(data.due) && data.due <= isoToday() ? data.due : isoToday();
   const factor = ((await rateOn(data.currency, date))?.rate || fxRate(data.currency)) * (1 + fxMarkup() / 100);
   return { ...data, foreign: fxText(data.currency, data.amount), amount: data.amount * factor,
-    line_items: (data.line_items || []).map((l) => ({ ...l, amount: l.amount * factor })) };
+    line_items: (data.line_items || []).map((l) => ({ ...l, amount: l.amount * factor })),
+    parts: (data.parts || []).map((p) => ({ ...p, amount: p.amount * factor })) };
 }
 
 // ---- Payments (in the database) ----
@@ -439,7 +507,9 @@ function unpaidInvoiceReminders(today) {
     const late = itemInvoices(it.id).filter((r) => r.status.state !== "paid" && r.due && r.due < today);
     if (!late.length) continue;
     const owed = late.reduce((s, r) => s + r.amount - r.status.paid, 0);
-    out.push({ kind: "invoice", invoiceItem: it, text: `${it.name}: ${late.length === 1 ? "1 faktura" : `${late.length} fakturaer`} ikke betalt`,
+    // AvtaleGiro: nothing to pay by hand, but the draw hasn't been seen
+    const what = late.every((r) => r.autopay) ? "trekket er ikke kommet" : `${late.length === 1 ? "1 faktura" : `${late.length} fakturaer`} ikke betalt`;
+    out.push({ kind: "invoice", invoiceItem: it, text: `${it.name}: ${what}`,
       meta: `Forfalt ${longDate(late[0].due)}${late.length > 1 ? " og senere" : ""}`, amount: `−${kr(owed)}` });
   }
   const loose = unlinkedTransactions();
@@ -467,8 +537,15 @@ function renderItemInvoices(itemId) {
   document.getElementById("invoiceSectionSummary").textContent = unpaid.length
     ? `${unpaid.length} ikke betalt, ${kr(unpaid.reduce((s, r) => s + r.amount - r.status.paid, 0))}` : "alle betalt";
   const redo = () => { renderItemInvoices(itemId); render(); };
+  const all = Store.invoices();
+  // A part of a split invoice: paid, unpaid and deleted together with the other parts
+  const wholeOf = (r) => (r.doc ? all.filter((x) => x.doc === r.doc) : [r]);
   const rows = list.map((r) => {
     const st = r.status;
+    const others = wholeOf(r).filter((x) => x.id !== r.id).sort((a, b) => b.amount - a.amount);
+    const partOf = others.length ? el("div", { class: "muted small invoice-part-of" },
+      `Del av ${r.invoice_no ? `faktura ${r.invoice_no}` : "en faktura"} på ${kr(r.amount + others.reduce((s, x) => s + x.amount, 0))}${r.part ? ` (her: ${r.part})` : ""}. Også: `,
+      others.map((x) => `${Store.item(x.item_id)?.name || "en slettet post"} ${kr(x.amount)}`).join(", ")) : null;
     const state = st.state === "paid" ? el("span", { class: "invoice-paid", text: "Betalt" })
       : st.state === "partial" ? el("span", { class: "invoice-partial", text: `Delvis betalt: ${kr(st.paid)} av ${kr(r.amount)}` })
       : el("span", { class: r.due && r.due < today ? "invoice-overdue" : "invoice-unpaid", text: r.due && r.due < today ? "Forfalt, ikke betalt" : "Ubetalt" });
@@ -477,22 +554,28 @@ function renderItemInvoices(itemId) {
       ? el("button", { type: "button", class: "link-btn invoice-paid-by", text: paymentLabel(a), onclick: () => openPayment(a.tx.id, redo) })
       : el("span", { class: "muted small invoice-paid-by", text: paymentLabel(a) }));
     const markPaid = el("button", { type: "button", class: "btn-ghost", text: "Merk betalt", onclick: () => {
-      Store.saveAllocation({ tx_id: `manual:${today}`, tx_date: today, invoice_id: r.id, amount: r.amount - st.paid });
+      const allocations = Store.allocations();
+      Store.batch("Merket betalt", () => {
+        for (const x of wholeOf(r)) {
+          const left = x.amount - invoiceStatus(x, allocations).paid;
+          if (left > 0) Store.saveAllocation({ tx_id: `manual:${today}`, tx_date: today, invoice_id: x.id, amount: left });
+        }
+      });
       redo();
     } });
     const unmark = el("button", { type: "button", class: "btn-ghost", text: "Ikke betalt", onclick: () => {
-      Store.batch("Fjernet betaling", () => unlinkInvoice(r.id));
+      Store.batch("Fjernet betaling", () => { for (const x of wholeOf(r)) unlinkInvoice(x.id); });
       redo();
     } });
-    const remove = el("button", { type: "button", class: "icon-btn", "aria-label": "Slett fakturaen", text: "×", onclick: () => {
-      Store.batch("Slettet faktura", () => { unlinkInvoice(r.id); Store.deleteInvoice(r.id); });
+    const remove = el("button", { type: "button", class: "icon-btn", "aria-label": others.length ? "Slett fakturaen (alle delene)" : "Slett fakturaen", text: "×", onclick: () => {
+      Store.batch("Slettet faktura", () => { for (const x of wholeOf(r)) { unlinkInvoice(x.id); Store.deleteInvoice(x.id); } });
       redo();
       showToast("Fakturaen er slettet", () => { undoSteps(1); renderItemInvoices(itemId); });
     } });
     return el("div", { class: "invoice-item-row" },
       el("div", {}, el("b", { text: `${monthYear(r.ym)} · ${kr(r.amount)}` }),
-        el("div", { class: "muted small", text: [r.invoice_no ? `Faktura ${r.invoice_no}` : "", r.due ? `forfall ${longDate(r.due)}` : ""].filter(Boolean).join(" · ") }),
-        state, ...paidBy),
+        el("div", { class: "muted small", text: [r.invoice_no ? `Faktura ${r.invoice_no}` : "", r.due ? `forfall ${longDate(r.due)}` : "", r.autopay ? "autotrekk" : ""].filter(Boolean).join(" · ") }),
+        partOf, state, ...paidBy),
       el("div", { class: "invoice-item-actions" }, st.state === "paid" ? unmark : markPaid, remove));
   });
   const loose = unlinkedTransactions().filter((t) => t.item_id === itemId);
@@ -679,7 +762,8 @@ function renderInvoice(data, preview = {}) {
     invoiceField("Forfall", due ? dueText(due, today) : reminder ? el("span", { class: "invoice-overdue", text: "Snarest" }) : "Står ikke",
       { unsure: unsure("due") }),
     copyField("Kontonummer", data.account_number, unsure("account_number")),
-    copyField("KID", data.kid, unsure("kid")));
+    copyField("KID", data.kid, unsure("kid")),
+    data.autopay ? invoiceField("Betales", "Trekkes automatisk (AvtaleGiro)") : null);
   const save = document.getElementById("invoiceSaveBtn");
   const body = document.getElementById("invoiceBody");
   if (plan.status === "duplicate") {
@@ -704,10 +788,10 @@ function renderInvoice(data, preview = {}) {
     const head = el("div", { class: "invoice-line-head" }, el("b", { text: label }),
       l.due ? el("span", { class: "muted" }, " forfall ", dueText(l.due, today)) : null);
     if (l.match) {
-      const it = Store.item(l.match.item_id);
+      const on = l.match.parts.map((r) => `${Store.item(r.item_id)?.name || "en post"}${l.match.parts.length > 1 ? ` ${kr(r.amount)}` : ""}`).join(", ");
       return el("div", { class: "invoice-line is-known" }, head,
         el("div", { class: "invoice-line-known" }, el("span", { class: "invoice-known", text: "Finnes fra før" }),
-          ` ${kr(l.match.amount)} på ${it?.name || "en post"}, ${monthYear(l.match.ym)}`, paidText(l.match)));
+          ` ${kr(l.match.amount)} på ${on}, ${monthYear(l.match.ym)}`, paidText(l.match)));
     }
     const month = el("input", { type: "month", value: l.ym, "aria-label": "Måned" });
     const amount = el("input", { type: "text", inputmode: "numeric", value: String(l.amount), "aria-label": "Beløp" });
@@ -716,16 +800,42 @@ function renderInvoice(data, preview = {}) {
     return el("div", { class: "invoice-line" }, head, el("div", { class: "invoice-line-edit" }, month, amount, el("span", { text: "kr" })));
   });
 
+  // One invoice over several bills (insurances): a bill per part, as Claude suggested
+  const split = plan.lines.length === 1 && !plan.lines[0].match && plan.lines[0].parts;
+  let partRows = [];
+  if (split) {
+    edits[0].parts = split.map((p) => ({ text: p.text, amount: p.amount, item: p.item || "new" }));
+    partRows = edits[0].parts.map((p) => {
+      const pick = el("select", { "aria-label": `Post for ${p.text || "delen"}` },
+        ...invoiceItems().map((it) => el("option", { value: it.id, text: it.name, selected: it.id === p.item })),
+        el("option", { value: "new", text: `Ny regning: ${p.text || "Regning"}`, selected: p.item === "new" }));
+      const amount = el("input", { type: "text", inputmode: "numeric", value: String(p.amount), "aria-label": `Beløp for ${p.text || "delen"}` });
+      pick.addEventListener("change", () => { p.item = pick.value; update(); });
+      amount.addEventListener("input", () => { p.amount = parseAmount(amount.value); update(); });
+      return el("div", { class: "invoice-part" }, el("span", { class: "invoice-part-text", text: p.text || "Uten navn" }), pick,
+        el("span", { class: "invoice-part-amount" }, amount, " kr"));
+    });
+  }
+
   function update() {
     const itemId = select.value;
     const target = Store.item(itemId);
     const sum = plan.lines.reduce((s, l, i) => s + (l.match ? l.match.amount : edits[i].amount || 0), 0);
-    const bad = edits.some((e, i) => !plan.lines[i].match && !(Number.isFinite(e.amount) && e.amount > 0));
+    const bad = edits.some((e, i) => !plan.lines[i].match && !(Number.isFinite(e.amount) && e.amount > 0))
+      || (split && edits[0].parts.some((p) => !(Number.isFinite(p.amount) && p.amount >= 0)));
+    const partSum = split ? edits[0].parts.reduce((s, p) => s + (p.amount || 0), 0) : 0;
     warn.textContent = bad ? "Et beløp er ikke et tall."
-      : sum !== plan.total ? `Linjene blir ${kr(sum)}, men totalen er ${kr(plan.total)}. Sjekk beløpene mot fakturaen.` : "";
+      : sum !== plan.total ? `Linjene blir ${kr(sum)}, men totalen er ${kr(plan.total)}. Sjekk beløpene mot fakturaen.`
+      : split && partSum !== edits[0].amount ? `Delene blir ${kr(partSum)}, men fakturaen er ${kr(edits[0].amount)}. Forskjellen føres på den første.` : "";
     warn.hidden = !warn.textContent;
     save.disabled = bad;
     save.textContent = fresh ? "Lagre" : "Oppdater";
+    if (split) {
+      const ym = edits[0].ym;
+      const news = edits[0].parts.filter((p) => p.item === "new").length;
+      effect.replaceChildren(el("p", { class: "hint", text: `Hver post får sin del som beløp for ${monthYear(ym)}, og fakturaen kobles til én bankbetaling på hele summen.${news ? ` «Ny regning» lager ${news === 1 ? "en ny post" : `${news} nye poster`}.` : ""}${data.autopay ? " Postene merkes med autotrekk." : ""}` }));
+      return;
+    }
     if (!fresh) {
       effect.replaceChildren(el("p", { class: "hint", text: "Alle fakturaene finnes fra før, så ingen nye beløp føres. «Oppdater» fyller inn det som manglet på dem (fakturanummer, periode, forfall)." }));
       return;
@@ -736,7 +846,7 @@ function renderInvoice(data, preview = {}) {
       return;
     }
     // What each month of the bill becomes: the sum of its invoices
-    const rows = invoiceRows(plan, itemId, edits).filter((r, i) => !plan.lines[i].match);
+    const rows = invoiceRows(plan, itemId, edits).filter((r) => !Store.invoices().some((x) => x.id === r.id));
     const sums = invoiceSums(Store.invoices(), rows);
     const months = [...new Set(rows.map((r) => r.ym))].sort();
     effect.replaceChildren(
@@ -757,7 +867,9 @@ function renderInvoice(data, preview = {}) {
     el("div", { class: "invoice-head" }, thumb, summary),
     el("div", { class: "invoice-lines" }, ...lineRows),
     warn,
-    fresh ? el("div", { class: `field${unsure("item") ? " is-unsure" : ""}` }, el("label", { for: "invoiceItem", text: "Før på" }), select,
+    split ? el("h3", { class: "settings-sub", text: "Fordeling på postene" }) : null,
+    ...partRows,
+    fresh && !split ? el("div", { class: `field${unsure("item") ? " is-unsure" : ""}` }, el("label", { for: "invoiceItem", text: "Før på" }), select,
       unsure("item") ? el("span", { class: "invoice-unsure", text: "Claude var usikker på posten" }) : null) : null,
     effect].filter(Boolean));
   update();
@@ -765,30 +877,62 @@ function renderInvoice(data, preview = {}) {
   save.onclick = () => storeInvoice(plan, data, select.value, edits);
 }
 
+// A new bill for an invoice (or one part of it)
+function newInvoiceBill(name, category, amount, due, autopay) {
+  return Store.saveItem({ kind: "expense", name: name || "Regning", category: category || "",
+    type: "fixed", mode: "bill", frequency: 1, amount, due_day: due ? Number(due.slice(8)) : null,
+    pay_method: autopay ? "autotrekk" : "efaktura", person_id: defaultPerson(), sort: Store.items().length });
+}
+
+// The category for a new bill of one part: the invoice's, else that of a bill another part goes on
+function partCategory(category, parts) {
+  return category || parts.map((p) => Store.item(p.item)?.category).find(Boolean) || "";
+}
+
+// Bills of an invoice drawn automatically: «Autotrekk», unless they say otherwise
+function markAutopay(rows) {
+  for (const id of new Set(rows.filter((r) => r.autopay).map((r) => r.item_id))) {
+    const it = Store.item(id);
+    if (it && !it.pay_method) Store.saveItem({ ...it, pay_method: "autotrekk" });
+  }
+}
+
 function storeInvoice(plan, data, itemId, edits) {
   invoiceDialog().close();
-  let created = null;
+  const created = [];
   let rows = [];
+  const known = new Set(Store.invoices().map((r) => r.id));
   Store.batch(plan.status === "update" ? "Oppdaterte fakturaer" : "Faktura", () => {
     const fresh = plan.lines.find((l) => !l.match);
-    if (fresh && !Store.item(itemId)) {
-      created = itemId = Store.saveItem({ kind: "expense", name: data.name || data.sender || "Regning", category: data.category || "",
-        type: "fixed", mode: "bill", frequency: 1, amount: fresh.amount, due_day: fresh.due ? Number(fresh.due.slice(8)) : null,
-        pay_method: "efaktura", person_id: defaultPerson(), sort: Store.items().length });
+    if (fresh?.parts && edits[0]?.parts) {
+      // A new bill for each part set to «Ny regning», in the category of the others
+      const category = partCategory(data.category, edits[0].parts);
+      edits = [{ ...edits[0], parts: edits[0].parts.map((p) => {
+        if (p.item !== "new") return p;
+        const id = newInvoiceBill(p.text || data.sender, category, p.amount, fresh.due, data.autopay);
+        created.push(id);
+        return { ...p, item: id };
+      }) }];
+      itemId = edits[0].parts[0].item;
+    } else if (fresh && !Store.item(itemId)) {
+      itemId = newInvoiceBill(data.name || data.sender, data.category, fresh.amount, fresh.due, data.autopay);
+      created.push(itemId);
     }
     rows = invoiceRows(plan, itemId, edits);
     for (const row of rows) Store.saveInvoice(row);
+    markAutopay(rows);
     Store.setSetting(`invoicedoc:${plan.fingerprint}`, { date: isoToday() }, "Faktura lest");
     // Payments that came before the invoices may pay them now (the month's amount is worked out when read)
     relinkTransactions();
   });
   render();
-  const added = rows.filter((x, i) => !plan.lines[i].match);
+  const added = rows.filter((r) => !known.has(r.id));
   const name = Store.item(itemId)?.name || "regningen";
-  showToast(added.length
-    ? `${name}: ${added.map((r) => `${kr(r.amount)} i ${MONTH_NAMES[Number(r.ym.slice(5)) - 1]}`).join(", ")}`
-    : "Fakturaene er oppdatert", () => undoSteps(1));
-  if (created) openItemDialog(Store.item(created));
+  const month = (r) => MONTH_NAMES[Number(r.ym.slice(5)) - 1];
+  showToast(!added.length ? "Fakturaene er oppdatert"
+    : added.some((r) => r.doc) ? `Fordelt i ${month(added[0])}: ${added.map((r) => `${Store.item(r.item_id)?.name || "?"} ${kr(r.amount)}`).join(", ")}`
+    : `${name}: ${added.map((r) => `${kr(r.amount)} i ${month(r)}`).join(", ")}`, () => undoSteps(1));
+  if (created.length === 1) openItemDialog(Store.item(created[0]));
 }
 
 // ---- Many at once: the payment list ----
@@ -834,6 +978,12 @@ async function startInvoiceBatch(files) {
   renderPaymentList(docs, errors);
 }
 
+// «Gjelder Bilforsikring 1 500 kr, Innbo 700 kr» for an invoice over several bills
+function partsText(d) {
+  const parts = invoiceParts(d.data);
+  return parts ? `Gjelder ${parts.map((p) => `${p.text || "uten navn"} ${kr(p.amount)}`).join(", ")}` : "";
+}
+
 function renderPaymentList(docs, errors) {
   const today = isoToday();
   const list = paymentList(docs, Store.invoices(), Store.allocations(), today);
@@ -852,6 +1002,7 @@ function renderPaymentList(docs, errors) {
         copyField("Kontonummer", d.data.account_number, (d.data.confidence?.account_number ?? 1) < INVOICE_UNSURE),
         copyField("KID", d.data.kid, (d.data.confidence?.kid ?? 1) < INVOICE_UNSURE)),
       el("p", { class: "muted small", text: `Dekker ${p.lines.map((l) => `${monthYear(l.ym)}${l.invoice_no ? ` (faktura ${l.invoice_no})` : ""}`).join(", ")}` }),
+      partsText(d) ? el("p", { class: "muted small", text: partsText(d) }) : null,
       p.note ? el("p", { class: "invoice-warn", text: p.note }) : null,
       thumb(d));
   });
@@ -873,9 +1024,11 @@ function renderPaymentList(docs, errors) {
   }
   const items = invoiceItems();
   const choices = [...groups.values()].map((g) => {
+    const split = g.docs.some((d) => invoiceParts(d.data));
     const select = el("select", {},
-      ...items.map((it) => el("option", { value: it.id, text: it.name, selected: it.id === g.item })),
-      el("option", { value: "new", text: `Ny regning: ${g.name || "Regning"}`, selected: !g.item }),
+      split ? el("option", { value: "split", text: "Fordel som på fakturaen", selected: true }) : null,
+      ...items.map((it) => el("option", { value: it.id, text: it.name, selected: !split && it.id === g.item })),
+      el("option", { value: "new", text: `Ny regning: ${g.name || "Regning"}`, selected: !split && !g.item }),
       el("option", { value: "", text: "Ikke før på budsjettet" }));
     return { g, select, node: el("div", { class: "field" }, el("label", { text: g.sender || "Ukjent" }), select) };
   });
@@ -884,6 +1037,10 @@ function renderPaymentList(docs, errors) {
       el("b", { text: kr(list.total) })),
     overdue.length ? el("p", { class: "invoice-error", text: `${kr(overdue.reduce((s, p) => s + p.amount, 0))} er forfalt eller skal betales snarest. Betal den øverste først.` }) : null,
     ...cards,
+    list.auto.length ? el("h3", { class: "settings-sub", text: "Trekkes automatisk" }) : null,
+    list.auto.length ? el("ul", { class: "pay-drop" }, ...list.auto.map((p) => el("li", {},
+      el("b", { text: `${p.doc.data.sender || "Ukjent"}, ${kr(p.amount)}` }),
+      `: AvtaleGiro${isIsoDate(p.doc.data.due) ? `, trekkes ${longDate(p.doc.data.due)}` : ""}. Du trenger ikke gjøre noe.${partsText(p.doc) ? ` ${partsText(p.doc)}.` : ""}`))) : null,
     drop.length ? el("h3", { class: "settings-sub", text: "Trenger ikke betales" }) : null,
     drop.length ? el("ul", { class: "pay-drop" }, ...drop) : null,
     list.unclear.length ? el("p", { class: "invoice-warn", text: `Sjekk selv: ${list.unclear.map((l) => `${l.invoice_no ? `faktura ${l.invoice_no}` : "en faktura"} for ${monthYear(l.ym)} (${kr(l.amount)})`).join(", ")} er med i dokumenter som overlapper, så appen vet ikke hvilket du skal betale.` }) : null,
@@ -906,18 +1063,31 @@ function storePaymentList(docs, choices) {
   Store.batch("Fakturaer fra betalingslisten", () => {
     for (const { g, value } of choices) {
       if (!value) continue;
-      let itemId = value;
+      // «Fordel som på fakturaen»: each part on the bill Claude chose, else a new one per part;
+      // documents without parts on the creditor's bill
+      const split = value === "split";
+      let itemId = split ? g.item || "new" : value;
+      const partBills = new Map();
       for (const d of [...g.docs].sort((a, b) => docDate(a).localeCompare(docDate(b)))) {
         const plan = planInvoiceImport(d.data, Store.invoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), isoToday());
         if (plan.status === "duplicate") continue;
-        if (itemId === "new" && plan.lines.some((l) => !l.match)) {
-          const first = plan.lines.find((l) => !l.match);
-          itemId = Store.saveItem({ kind: "expense", name: g.name || "Regning", category: g.category || "", type: "fixed", mode: "bill", frequency: 1,
-            amount: first.amount, due_day: first.due ? Number(first.due.slice(8)) : null, pay_method: "efaktura", person_id: defaultPerson(), sort: Store.items().length });
+        const first = plan.lines.find((l) => !l.match);
+        let edits = [];
+        let bill = itemId;
+        if (split && first?.parts) {
+          edits = [{ parts: first.parts.map((p) => {
+            const key = (p.text || "").toLowerCase();
+            if (!p.item && !partBills.has(key)) partBills.set(key, newInvoiceBill(p.text || g.name, partCategory(g.category, first.parts), p.amount, first.due, d.data.autopay));
+            return { ...p, item: p.item || partBills.get(key) };
+          }) }];
+          bill = edits[0].parts[0].item;
+        } else if (itemId === "new" && first) {
+          bill = itemId = newInvoiceBill(g.name, g.category, first.amount, first.due, d.data.autopay);
         }
-        if (itemId === "new") continue;
-        const rows = invoiceRows(plan, itemId);
+        if (bill === "new") continue;
+        const rows = invoiceRows(plan, bill, edits);
         for (const r of rows) Store.saveInvoice(r);
+        markAutopay(rows);
         added += plan.lines.filter((l) => !l.match).length;
         Store.setSetting(`invoicedoc:${plan.fingerprint}`, { date: isoToday() }, "Faktura lest");
       }

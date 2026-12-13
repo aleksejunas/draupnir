@@ -1,0 +1,24 @@
+{
+  "is_invoice": true,
+  "doc_type": "invoice",
+  "sender": "Trygg Forsikring",
+  "issue_date": "2026-11-25",
+  "amount": 3400,
+  "currency": "NOK",
+  "due": "2026-12-20",
+  "account_number": "1503 05 12345",
+  "kid": "1234567890128",
+  "line_items": [
+    { "invoice_no": "F88123", "period_start": "2026-12-01", "period_end": "2026-12-31", "due": "2026-12-20", "amount": 3400 }
+  ],
+  "parts": [
+    { "text": "Bilforsikring", "amount": 1500, "item": "bil" },
+    { "text": "Husforsikring", "amount": 1200, "item": "hus" },
+    { "text": "Innbo", "amount": 700, "item": "innbo" }
+  ],
+  "autopay": false,
+  "item": "bil",
+  "name": "",
+  "category": "",
+  "confidence": { "amount": 0.98, "due": 0.97, "account_number": 0.97, "kid": 0.96, "item": 0.9 }
+}
