@@ -5,12 +5,7 @@ husk at hver funksjon også skal inn i brukermanualen (`js/manual.js`).
 
 ## Funksjoner
 
-- [ ] **Navn og konto på nye poster fra en faktura.** Når fakturavinduet lager
-      en ny post («Ny regning»), skal navnet kunne rettes der og da, med et
-      kort forslag (for eksempel «Bilforsikring» i stedet for hele linjen fra
-      fakturaen). Ta gjerne med et valg av konto for de nye postene, så de
-      ikke havner på hovedbrukskontoen (`renderInvoice` og `newInvoiceBill` i
-      `js/invoice.js`).
+Ingenting akkurat nå.
 
 ## Før en eventuell lansering
 

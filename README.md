@@ -323,7 +323,12 @@ til side.
   vises med år, «Forfalt» i rødt når forfallet er passert, og «Snarest» for en
   purring uten egen forfallsdato. Kontonummer og KID vises gruppert og kopieres
   uten mellomrom. «Ny regning …» lager posten (eFaktura, trekkdag fra
-  forfallet), fører fakturaene på den og åpner den. Alt kan angres. Bruker den
+  forfallet), fører fakturaene på den og åpner den. Navnet kan rettes i
+  dialogen, med et kort forslag (`shortBillName` fjerner polisenumre og
+  «inkl. …»), og «Nye poster betales fra» setter kontoen på alle nye poster
+  (`invoiceAccountGuess` foreslår kontoen til en post i samme kategori, ellers
+  hovedbrukskontoen). Det gjelder også hver «Ny regning» under *Fordeling på
+  postene*. Alt kan angres. Bruker den
   samme API-nøkkelen som kvitteringene. Logikken testes med
   `node tests/invoice.test.mjs` (eksempelsvar fra Claude i
   `tests/fixtures/invoices/`).

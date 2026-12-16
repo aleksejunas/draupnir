@@ -804,18 +804,30 @@ function renderInvoice(data, preview = {}) {
   const split = plan.lines.length === 1 && !plan.lines[0].match && plan.lines[0].parts;
   let partRows = [];
   if (split) {
-    edits[0].parts = split.map((p) => ({ text: p.text, amount: p.amount, item: p.item || "new" }));
+    edits[0].parts = split.map((p) => ({ text: p.text, amount: p.amount, item: p.item || "new", name: shortBillName(p.text || data.sender) }));
     partRows = edits[0].parts.map((p) => {
       const pick = el("select", { "aria-label": `Post for ${p.text || "delen"}` },
         ...invoiceItems().map((it) => el("option", { value: it.id, text: it.name, selected: it.id === p.item })),
-        el("option", { value: "new", text: `Ny regning: ${p.text || "Regning"}`, selected: p.item === "new" }));
+        el("option", { value: "new", text: "Ny regning …", selected: p.item === "new" }));
       const amount = el("input", { type: "text", inputmode: "numeric", value: String(p.amount), "aria-label": `Beløp for ${p.text || "delen"}` });
-      pick.addEventListener("change", () => { p.item = pick.value; update(); });
+      const name = el("input", { type: "text", class: "invoice-new-name", value: p.name, placeholder: "Navn på den nye posten",
+        "aria-label": `Navn på ny post for ${p.text || "delen"}`, hidden: p.item !== "new" });
+      pick.addEventListener("change", () => { p.item = pick.value; name.hidden = p.item !== "new"; update(); });
       amount.addEventListener("input", () => { p.amount = parseAmount(amount.value); update(); });
+      name.addEventListener("input", () => { p.name = name.value; });
       return el("div", { class: "invoice-part" }, el("span", { class: "invoice-part-text", text: p.text || "Uten navn" }), pick,
-        el("span", { class: "invoice-part-amount" }, amount, " kr"));
+        el("span", { class: "invoice-part-amount" }, amount, " kr"), name);
     });
   }
+
+  // A new bill: its name (short, editable) and the account it is paid from
+  const newName = el("input", { type: "text", id: "invoiceNewName", class: "invoice-new-name", value: shortBillName(data.name || data.sender),
+    placeholder: "Navn på den nye posten" });
+  const newNameField = el("div", { class: "field" }, el("label", { for: "invoiceNewName", text: "Navn på den nye posten" }), newName);
+  const account = el("select", { id: "invoiceAccount" },
+    el("option", { value: "", text: "Hovedbrukskontoen" }),
+    ...shownAccounts().map((a) => el("option", { value: a.id, text: a.name, selected: a.id === invoiceAccountGuess(data, edits) })));
+  const accountField = el("div", { class: "field" }, el("label", { for: "invoiceAccount", text: "Nye poster betales fra" }), account);
 
   function update() {
     const itemId = select.value;
@@ -830,6 +842,9 @@ function renderInvoice(data, preview = {}) {
     warn.hidden = !warn.textContent;
     save.disabled = bad;
     save.textContent = fresh ? "Lagre" : "Oppdater";
+    const makesNew = split ? edits[0].parts.some((p) => p.item === "new") : fresh && !target;
+    newNameField.hidden = split || !makesNew;
+    accountField.hidden = !makesNew;
     if (split) {
       const ym = edits[0].ym;
       const news = edits[0].parts.filter((p) => p.item === "new").length;
@@ -872,17 +887,40 @@ function renderInvoice(data, preview = {}) {
     ...partRows,
     fresh && !split ? el("div", { class: `field${unsure("item") ? " is-unsure" : ""}` }, el("label", { for: "invoiceItem", text: "Før på" }), select,
       unsure("item") ? el("span", { class: "invoice-unsure", text: "Claude var usikker på posten" }) : null) : null,
+    fresh ? newNameField : null,
+    fresh ? accountField : null,
     effect].filter(Boolean));
   update();
   save.hidden = false;
-  save.onclick = () => storeInvoice(plan, data, select.value, edits);
+  save.onclick = () => storeInvoice(plan, data, select.value, edits, { name: newName.value.trim(), accountId: account.value || null });
 }
 
 // A new bill for an invoice (or one part of it)
-function newInvoiceBill(name, category, amount, due, autopay) {
+function newInvoiceBill(name, category, amount, due, autopay, accountId = null) {
   return Store.saveItem({ kind: "expense", name: name || "Regning", category: category || "",
     type: "fixed", mode: "bill", frequency: 1, amount, due_day: due ? Number(due.slice(8)) : null,
-    pay_method: autopay ? "autotrekk" : "efaktura", person_id: defaultPerson(), sort: Store.items().length });
+    pay_method: autopay ? "autotrekk" : "efaktura", person_id: defaultPerson(), sort: Store.items().length,
+    ...(accountId ? { account_id: accountId } : {}) });
+}
+
+// A short name for a bill from an invoice line: «Bilforsikring AB12345 inkl.
+// trafikkforsikringsavgift» → «Bilforsikring». Policy numbers and «inkl. …»
+// go; what is left is the name.
+function shortBillName(text) {
+  const full = String(text || "").replace(/\s+/g, " ").trim();
+  const cut = full.split(/\s+(?:inkl\.?|inklusive|inkludert|med|for perioden|periode)\s/i)[0];
+  const words = cut.split(" ").filter((w) => !/\d/.test(w) && !/^[-–:·,]$/.test(w));
+  const name = words.join(" ").replace(/[\s,:–-]+$/, "").trim();
+  return name ? name[0].toUpperCase() + name.slice(1) : full;
+}
+
+// The account new bills from an invoice are most likely paid from: the account
+// of a bill of the same sender's other parts, else of a bill in the same
+// category (insurance with insurance)
+function invoiceAccountGuess(data, edits) {
+  const known = (edits[0]?.parts || []).map((p) => Store.item(p.item)).filter(Boolean);
+  const same = known.concat(data.category ? invoiceItems().filter((it) => it.category === data.category) : []);
+  return same.map((it) => it.account_id).find((id) => id && Store.accounts().some((a) => a.id === id)) || "";
 }
 
 // The category for a new bill of one part: the invoice's, else that of a bill another part goes on
@@ -898,7 +936,8 @@ function markAutopay(rows) {
   }
 }
 
-function storeInvoice(plan, data, itemId, edits) {
+function storeInvoice(plan, data, itemId, edits, fresh_ = {}) {
+  const { name: newName = "", accountId = null } = fresh_;
   invoiceDialog().close();
   const created = [];
   let rows = [];
@@ -910,13 +949,13 @@ function storeInvoice(plan, data, itemId, edits) {
       const category = partCategory(data.category, edits[0].parts);
       edits = [{ ...edits[0], parts: edits[0].parts.map((p) => {
         if (p.item !== "new") return p;
-        const id = newInvoiceBill(p.text || data.sender, category, p.amount, fresh.due, data.autopay);
+        const id = newInvoiceBill((p.name || "").trim() || shortBillName(p.text || data.sender), category, p.amount, fresh.due, data.autopay, accountId);
         created.push(id);
         return { ...p, item: id };
       }) }];
       itemId = edits[0].parts[0].item;
     } else if (fresh && !Store.item(itemId)) {
-      itemId = newInvoiceBill(data.name || data.sender, data.category, fresh.amount, fresh.due, data.autopay);
+      itemId = newInvoiceBill(newName || data.name || data.sender, data.category, fresh.amount, fresh.due, data.autopay, accountId);
       created.push(itemId);
     }
     rows = invoiceRows(plan, itemId, edits);

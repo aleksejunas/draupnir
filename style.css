@@ -1110,6 +1110,7 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .invoice-part select { min-width: 0; }
 .invoice-part-amount { white-space: nowrap; }
 .invoice-part-amount input { width: 72px !important; text-align: right; }
+.invoice-part .invoice-new-name { grid-column: 1 / -1; }
 .invoice-part-of { margin: 2px 0; }
 .account-row > .name-edit { flex: 1; min-width: 0; width: auto; font-weight: 600; font-size: inherit; padding: 2px 4px; margin: -2px 0 -2px -4px;
   background: transparent; border: 1px solid transparent; border-radius: 4px; color: inherit; }
