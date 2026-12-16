@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 149, date: "2026-12-16", items: [
+    "Faktura: når «Ny regning» lager en post, kan du rette navnet før du lagrer. Appen foreslår et kort navn, for eksempel «Bilforsikring» i stedet for hele linjen med polisenummer.",
+    "Faktura: velg hvilken konto de nye postene betales fra (for eksempel forsikringskontoen), så de ikke havner på brukskontoen.",
+  ] },
   { v: 148, date: "2026-12-13", items: [
     "Leser du en faktura eller et abonnement med kamera- eller bildeknappen, får du nå «Legg inn som faktura». Da havner den på regningen sin (for eksempel eFaktura), ikke som et kjøp.",
   ] },
