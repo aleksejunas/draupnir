@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 150, date: "2026-12-17", items: [
+    "Betalinger kobles til fakturaen også når beløpet er 1–2 kroner unna, for eksempel når banken runder 2 211,52 til 2 212 kr. Da slipper du å koble AvtaleGiroen for hånd hver måned.",
+  ] },
   { v: 149, date: "2026-12-16", items: [
     "Faktura: når «Ny regning» lager en post, kan du rette navnet før du lagrer. Appen foreslår et kort navn, for eksempel «Bilforsikring» i stedet for hele linjen med polisenummer.",
     "Faktura: velg hvilken konto de nye postene betales fra (for eksempel forsikringskontoen), så de ikke havner på brukskontoen.",

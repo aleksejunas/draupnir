@@ -342,7 +342,9 @@ til side.
   samme post blir én rad, og det delene ikke går opp i, føres på den første).
   Som faktura regnes delene som én (`invoiceDocs`): samme faktura lest igjen,
   purringer og betalingslisten kjenner den igjen på summen, og en bankbetaling
-  kobles bare når den betaler alle delene. Under *Fakturaer* på posten står «Del
+  kobles bare når den betaler alle delene. Først kreves nøyaktig sum, så
+  godtas inntil `INVOICE_ROUNDING` (2 kr) avvik, siden banken runder øre og
+  delene rundes hver for seg. Under *Fakturaer* på posten står «Del
   av faktura … Også: …», og Merk betalt, Ikke betalt og sletting gjelder hele
   fakturaen. Med autotrekk lagres `autopay`, poster uten betalingsmåte får
   Autotrekk (nye poster også), betalingslisten legger fakturaen under *Trekkes

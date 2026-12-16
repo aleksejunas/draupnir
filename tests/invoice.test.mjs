@@ -233,6 +233,11 @@ const paid = plain(ctx.matchPayment({ amount: -3400, kid: "1234567890128" }, ins
 assert.deepEqual(paid.map((p) => p.amount), [1500, 1200, 700]);
 assert.equal(ctx.matchPayment({ amount: -1500, kid: "1234567890128" }, ins, []), null);
 assert.equal(ctx.matchPayment({ amount: -1500, counterparty: "15030512345" }, ins, []), null);
+// Rounding: a payment a krone or two off the sum still pays the whole invoice, by KID or payee
+assert.deepEqual(plain(ctx.matchPayment({ amount: -3401, kid: "1234567890128" }, ins, [])).map((p) => p.amount), [1500, 1200, 700]);
+assert.deepEqual(plain(ctx.matchPayment({ amount: -3398, counterparty: "15030512345" }, ins, [])).map((p) => p.amount), [1500, 1200, 700]);
+assert.equal(ctx.matchPayment({ amount: -3403, kid: "1234567890128" }, ins, []), null);
+assert.equal(ctx.matchPayment({ amount: -3401, kid: null, counterparty: "12345678903" }, ins, []), null);
 const allocs = paid.map((p) => ({ invoice_id: p.id, amount: p.amount, tx_date: "2026-12-19" }));
 assert.equal(ctx.invoiceStatus(ctx.invoiceDocs(ins)[0], allocs).state, "paid");
 // The payment list: one payment of 3 400 kr …

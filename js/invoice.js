@@ -261,14 +261,17 @@ function invoiceOpen(invoices, allocations) {
 }
 
 // tx: { amount (negative: paid out), kid, counterparty } -> [{ id, amount }] or null
+// How far a payment may be from an invoice's sum and still pay it, in kroner
+const INVOICE_ROUNDING = 2;
+
 function matchPayment(tx, invoices, allocations) {
   if (!(tx.amount < 0)) return null;
   const amount = -tx.amount;
   const open = invoiceOpen(invoices, allocations);
   const unpaid = invoices.filter((r) => open.get(r.id) > 0).sort(byAge);
-  // The oldest of `list` whose open amounts add up to exactly the payment
-  // (all parts of a split invoice, never some of them)
-  const exact = (list) => {
+  // The oldest of `list` whose open amounts add up to the payment, within
+  // `slack` kroner (all parts of a split invoice, never some of them)
+  const exact = (list, slack = 0) => {
     const parts = [];
     let sum = 0;
     for (let i = 0; i < list.length; i++) {
@@ -276,16 +279,19 @@ function matchPayment(tx, invoices, allocations) {
       sum += open.get(r.id);
       parts.push({ id: r.id, amount: open.get(r.id) });
       if (list[i + 1] && (list[i + 1].doc || list[i + 1].id) === (r.doc || r.id)) continue;
-      if (sum === amount) return parts;
-      if (sum > amount) return null;
+      if (Math.abs(sum - amount) <= slack) return parts;
+      if (sum > amount + slack) return null;
     }
     return null;
   };
+  // The exact sum first; then within a few kroner, since the bank rounds the
+  // payment (2 211,52 → 2 212) and the parts are rounded one by one
+  const either = (list) => exact(list) || exact(list, INVOICE_ROUNDING);
   if (tx.kid) {
-    const parts = exact(unpaid.filter((r) => kidList(r).includes(tx.kid)));
+    const parts = either(unpaid.filter((r) => kidList(r).includes(tx.kid)));
     if (parts) return parts;
   }
-  if (tx.counterparty) return exact(unpaid.filter((r) => r.creditor === tx.counterparty));
+  if (tx.counterparty) return either(unpaid.filter((r) => r.creditor === tx.counterparty));
   return null;
 }
 
