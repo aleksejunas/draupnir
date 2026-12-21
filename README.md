@@ -875,6 +875,29 @@ python3 -m http.server 8765
 # åpne http://localhost:8765
 ```
 
+### Tester
+
+Logikken uten nettleser testes med Node:
+
+```sh
+for f in tests/*.test.mjs; do node "$f"; done
+```
+
+Nettlesertestene i `tests/browser/` kjører appen i Chromium med Puppeteer, med
+en ny profil per test. `run.mjs` starter en lokal server på en ledig port og
+kjører alle, eller bare de som er nevnt:
+
+```sh
+cd tests/browser
+npm install
+node run.mjs             # alle
+node run.mjs note refund # bare disse
+```
+
+Nettleseren er `/usr/bin/chromium`, eller den `CHROME_PATH` peker på. Feiler en
+test, står profilen igjen i en midlertidig mappe, så du kan se på den. Testdata
+er oppdiktet (Kari og Ola), aldri ekte tall.
+
 ### Husstand (kryptert synk uten Dropbox)
 
 Under *Oppsett → Data og synk* kan du lage en **husstand**. Den lar flere dele
