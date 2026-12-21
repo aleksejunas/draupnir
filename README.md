@@ -599,6 +599,9 @@ til side.
   navnet ved neste henting (`renameOwnerNamedAccounts`); egne navn røres ikke.
   Revolut (Enable Banking) bruker eierens navn på alle kontoene; de heter
   «Revolut NOK» osv. (`ebAccountName`). Listene i Bankkobling er alfabetiske.
+  En ny tilkobling finner kontoene fra sist via bankens id eller nummeret i
+  koblingen (`linkedAccountFor`), så kort og utenlandske kontoer uten norsk
+  kontonummer ikke lages på nytt.
   - **Oppsett:** hver person lager en gratis *Personlig klient* på
     developer.sparebank1.no med serverens `…/bank/sb1/callback` som redirect
     URI, limer inn client id og secret og logger inn med BankID. Godtar ikke

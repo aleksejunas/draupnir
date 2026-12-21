@@ -549,6 +549,16 @@ function renameOwnerNamedAccounts(feeds, list) {
   return changes.length;
 }
 
+// The app account already linked to this bank account: by the bank's id, else
+// by the number it had (Revolut gives new ids on every connection, and cards
+// and foreign accounts have no Norwegian number to match on)
+function linkedAccountFor(provider, b) {
+  const feeds = Store.accounts().map((a) => ({ a, f: bankFeed(a.id) })).filter(({ f }) => f && (f.provider || provider) === provider);
+  return feeds.find(({ f }) => f.ext === b.ext)?.a
+    || (b.number ? feeds.find(({ f }) => f.number && f.number === b.number)?.a : null)
+    || null;
+}
+
 // Link the bank's accounts to the app's: by account number, else a new account
 // (type from its name). Returns how many were linked.
 function linkBankAccounts(provider, list, choices = null) {
@@ -557,8 +567,10 @@ function linkBankAccounts(provider, list, choices = null) {
     for (const b of list) {
       const choice = choices ? choices.get(b.ext) : undefined;
       if (choice === "") continue; // «Ikke hent»
+      // The same account as before: by number, else (cards and foreign
+      // accounts have no Norwegian number) by the bank's id for it
       let account = choice ? Store.accounts().find((a) => a.id === choice)
-        : Store.accounts().find((a) => a.number && a.number === b.number);
+        : Store.accounts().find((a) => a.number && a.number === b.number) || linkedAccountFor(provider, b);
       if (!account && (choice === "new" || !choices)) {
         const id = Store.saveAccount({ name: b.name || b.number, number: validAccountNumber(b.number) ? b.number : null,
           type: bankAccountType(b), sort: Store.accounts().length, person_id: me || null });
@@ -1111,7 +1123,7 @@ async function startBankLinking(provider = "sb1") {
     const list = await BANK_PROVIDERS[provider].accounts();
     const choices = new Map();
     for (const b of list) {
-      const feedOwner = Store.accounts().find((a) => bankFeed(a.id)?.ext === b.ext);
+      const feedOwner = linkedAccountFor(provider, b);
       const byNumber = Store.accounts().find((a) => a.number && a.number === b.number);
       choices.set(b.ext, (feedOwner || byNumber)?.id || "");
     }

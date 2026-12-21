@@ -7,6 +7,7 @@ const WHATS_NEW = [
   { v: 156, date: "2026-12-21", items: [
     "Revolut-kontoer som bare het navnet ditt, heter nå «Revolut NOK», «Revolut EUR» og så videre. Det skjer neste gang appen henter fra banken.",
     "Kontoene i Bankkobling står i alfabetisk rekkefølge.",
+    "Kobler du til banken på nytt, finner appen igjen kontoene fra forrige gang, også kort og Revolut-kontoer uten norsk kontonummer. Før ble de laget på nytt hver gang, og de gamle ble liggende igjen på 0 kr. Slike gamle kopier kan du slette med ✕ i Oppsett → Kontoer.",
   ] },
   { v: 155, date: "2026-12-21", items: [
     "Kontoer som bare het det fullstendige navnet ditt (fordi de ikke har eget navn i nettbanken), får nå navnet på kontotypen og de siste sifrene, for eksempel «BSU ··4521» eller «Sparekonto ··7712». Det skjer neste gang appen henter fra banken.",
