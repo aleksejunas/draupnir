@@ -18,14 +18,20 @@ const OUT = process.argv[2];
     const b = Store.saveItem({ name: "Del B", kind: "expense", type: "fixed", amount: 200, frequency: 1, due_day: other, category: "Forsikring" });
     Store.saveInvoice({ id: "i1", creditor: "Forsikring AS", item_id: a, ym, amount: 800, due: today, doc: "d1" });
     Store.saveInvoice({ id: "i2", creditor: "Forsikring AS", item_id: b, ym, amount: 200, due: today, doc: "d1" });
+    // An AvtaleGiro overview: no due date; one item has the day, one has none
+    const c = Store.saveItem({ name: "Del C", kind: "expense", type: "fixed", amount: 300, frequency: 1, due_day: day, category: "Forsikring" });
+    const d = Store.saveItem({ name: "Del D", kind: "expense", type: "fixed", amount: 100, frequency: 1, category: "Forsikring" });
+    Store.saveInvoice({ id: "i3", creditor: "Forsikring AS", item_id: c, ym, amount: 300, doc: "d2", autopay: true });
+    Store.saveInvoice({ id: "i4", creditor: "Forsikring AS", item_id: d, ym, amount: 100, doc: "d2", autopay: true });
     const acts = Store.actualsFor(ym);
-    return { a: occurrencesInMonth(Store.item(a), ym, acts)[0]?.day, b: occurrencesInMonth(Store.item(b), ym, acts)[0]?.day, day,
+    return { d: occurrencesInMonth(Store.item(d), ym, acts)[0]?.day, a: occurrencesInMonth(Store.item(a), ym, acts)[0]?.day, b: occurrencesInMonth(Store.item(b), ym, acts)[0]?.day, day,
       line: reminders().find((x) => /trekkes i dag/.test(x.text))?.amount || "" };
   });
   await browser.close();
   assert.strictEqual(r.a, r.day);
   assert.strictEqual(r.b, r.day);
-  assert.match(r.line, /1\s000/);
+  assert.strictEqual(r.d, r.day);
+  assert.match(r.line, /1\s400/);
   assert.deepStrictEqual(errors, []);
   console.log("OK");
 })().catch((e) => { console.error(e); process.exit(1); });

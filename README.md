@@ -614,7 +614,7 @@ til side.
   betales fra en annen konto).
 - **Forfall fra fakturaen:** `occurrencesInMonth` bruker fakturaens forfallsdag
   når posten har en faktura med forfall i måneden (`invoiceDueDays`), ellers
-  postens dag.
+  postens dag. Delene av en faktura uten forfall får dagen en av postene har.
 - **Kredittkort** er en kontotype (`credit`): fra banken (`b.credit`), og
   foreslått for navn med Mastercard/Visa. Den er ikke med i
   `spendingAccounts()`, men regninger på kortet settes av som på en brukskonto.

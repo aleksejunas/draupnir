@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 161, date: "2026-12-21", items: [
+    "Delene av en faktura uten forfallsdato (som en AvtaleGiro-oversikt) trekkes samme dag: dagen én av postene har. Før kom bare postene med trekkdag med i «Snart», så summen ble for lav.",
+  ] },
   { v: 160, date: "2026-12-21", items: [
     "Poster med en faktura trekkes på fakturaens forfallsdato. Før brukte «Snart» og «Igjen til neste utbetaling» dagen som sto på hver post, så deler av samme faktura kunne havne på ulike dager.",
   ] },

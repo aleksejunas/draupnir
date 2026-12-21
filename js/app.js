@@ -328,15 +328,28 @@ function occurrencesInMonth(it, ym, acts) {
   return [{ day, amount: entered ?? amountAt(it, ym), estimate: it.type === "variable" && entered === null }];
 }
 
-// item|ym -> the earliest day an invoice of the item is due in that month
+// item|ym -> the day an invoice of the item is drawn in that month. The parts
+// of one invoice go together: on its due date, or when it has none (an
+// AvtaleGiro overview), on the day one of its items has
 function invoiceDueDays() {
   return Store.cached("invoiceDueDays", () => {
-    const out = new Map();
+    const groups = new Map();
     for (const r of Store.invoices()) {
-      if (!r.due) continue;
-      const key = `${r.item_id}|${r.due.slice(0, 7)}`;
-      const day = Number(r.due.slice(8));
-      if (!out.has(key) || day < out.get(key)) out.set(key, day);
+      const key = r.doc || r.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    const out = new Map();
+    for (const parts of groups.values()) {
+      const dues = parts.filter((r) => r.due).map((r) => r.due).sort();
+      const itemDays = parts.map((r) => Store.item(r.item_id)?.due_day).filter(Boolean).sort((a, b) => a - b);
+      const ym = dues[0]?.slice(0, 7) || parts[0].ym;
+      const day = dues[0] ? Number(dues[0].slice(8)) : itemDays[0];
+      if (!ym || !day) continue;
+      for (const r of parts) {
+        const key = `${r.item_id}|${ym}`;
+        if (!out.has(key) || day < out.get(key)) out.set(key, Math.min(day, daysInMonth(ym)));
+      }
     }
     return out;
   });
