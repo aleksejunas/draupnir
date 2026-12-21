@@ -1181,3 +1181,7 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 /* «↻ hentet 14:32» in the payday card's heading */
 .payday-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .payday-head .bank-fetch-now { font-weight: 500; }
+
+/* The user's own note on an item, under its details */
+.row-note { font-size: 12px; color: var(--text-dim); font-style: italic; margin-top: 2px; overflow-wrap: anywhere; }
+#fNote { width: 100%; resize: vertical; font: inherit; }

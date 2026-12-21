@@ -28,6 +28,7 @@ const MANUAL = [
         <li><b>Føres som:</b> en <b>regning</b> har ett beløp i måneden. <b>Forbruk</b> (mat, husholdning) er et budsjett som fylles av kjøp.</li>
         <li><b>Betales fra:</b> et bankkort eller en konto, og eventuelt autotrekk eller eFaktura.</li>
         <li><b>Valuta:</b> en post kan ha pris i dollar, euro og andre valutaer. Se «Valuta».</li>
+        <li><b>Notat:</b> skriv det du vil huske om posten, for eksempel «Olas telefon, her belastes også parkering». Notatet står i kursiv under posten i Poster, og <i>Søk</i> finner posten på ord i notatet. På en privat post er notatet like privat som navnet, og det krypteres når postene er låst med passord.</li>
         <li><b>Beløpet er ikke bekreftet:</b> posten vises med «≈» til du har ekte tall.</li>
         <li><b>Prisendring:</b> «fra januar: 149 kr». Budsjettet bruker gammel pris fram til da.</li>
         <li><b>Si opp</b> (⋯-menyen): velg siste trekk. Posten havner under «Tidligere» og kan gjenopptas.</li>

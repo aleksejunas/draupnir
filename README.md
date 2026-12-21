@@ -43,6 +43,9 @@ til side.
   hvert år. Kvartal og år regnes om til et beløp per måned.
 - **Personer:** registrer hvem som har inntektene og betaler utgiftene, og
   filtrer på dem. Poster uten person regnes som felles.
+- **Notat på posten** (kolonnen `note` i `items`): fritekst som vises i kursiv
+  under posten og søkes i. Den synkes med posten, og på private poster låses
+  den med navnet (`SEAL_SPEC.items`). Notatet sendes ikke til Claude.
 - **Oversikt:** «Igjen til neste utbetaling» er ett kort. Med flere brukskontoer
   står summen øverst og hver konto i bruk (med saldo, regninger eller inntekt)
   som en lukket rad med sitt beløp og neste utbetaling. Raden åpnes for saldo og

@@ -245,7 +245,7 @@ const SYNCED_TABLES = {
   items: ["id", "kind", "name", "category", "subcategory", "type",
     "frequency", "amount", "sort", "person_id", "private", "due_day", "due_month",
     "interval_days", "anchor_date", "once_date", "end_ym", "review", "reviewed_at",
-    "account_id", "pay_method", "card_id", "mode", "unsure", "currency", "sealed", "updated_at", "deleted"],
+    "account_id", "pay_method", "card_id", "mode", "unsure", "currency", "note", "sealed", "updated_at", "deleted"],
   accounts: ["id", "name", "person_id", "spending", "number", "type", "hidden", "sort", "updated_at", "deleted"],
   cards: ["id", "name", "bank", "account_id", "last4", "sort", "updated_at", "deleted"],
   settings: ["id", "value", "sealed", "updated_at", "deleted"],
@@ -315,6 +315,7 @@ function ensureSchema(db) {
     mode: "TEXT",
     unsure: "INTEGER NOT NULL DEFAULT 0", // 1 = the amount is a guess, not confirmed
     currency: "TEXT", // NULL = NOK; else 'USD', 'EUR' …: amount and price changes are in it (fx.js)
+    note: "TEXT", // the user's own note («Olas telefon, også parkering»); sealed with the name when private
   };
   for (const [col, type] of Object.entries(added)) {
     if (!itemCols.includes(col)) db.exec(`ALTER TABLE items ADD COLUMN ${col} ${type}`);
@@ -720,6 +721,7 @@ const Store = {
       mode: item.kind === "expense" ? itemMode(item) : null,
       unsure: item.unsure ? 1 : 0,
       currency: item.currency && item.currency !== "NOK" ? item.currency : null,
+      note: String(item.note || "").trim() || null,
       sealed: null,
       updated_at: this.stamp(),
       deleted: 0,

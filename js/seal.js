@@ -24,7 +24,7 @@
 
 const SEAL_ITER = 600000;
 const SEAL_SPEC = {
-  items: { cols: ["name", "category", "subcategory"], blank: { name: "Privat", category: "Privat", subcategory: "" } },
+  items: { cols: ["name", "category", "subcategory", "note"], blank: { name: "Privat", category: "Privat", subcategory: "", note: null } },
   purchases: { cols: ["store", "lines", "image_path"], blank: { store: "", lines: null, image_path: null } },
   transactions: { cols: ["counterparty", "text", "kid"], blank: { counterparty: null, text: "", kid: null } },
   invoices: { cols: ["creditor", "invoice_no", "kid", "part"], blank: { creditor: "privat", invoice_no: null, kid: null, part: null } },

@@ -2845,6 +2845,7 @@ function itemRow(it) {
     el("div", { class: "row-text" },
       el("div", { class: "row-name", text: it.name }),
       el("div", { class: "row-meta", text: meta }),
+      it.note && !it.synthetic ? el("div", { class: "row-note", text: it.note }) : null,
       // Under the text, so it never squeezes the name on a phone
       priceBadge(it)),
     privateTag(it),
@@ -2983,6 +2984,7 @@ function openItemDialog(item, defaults = {}) {
   document.getElementById("fName").value = v.name || "";
   document.getElementById("fCategory").value = v.category || "";
   document.getElementById("fSubcategory").value = v.subcategory || "";
+  document.getElementById("fNote").value = v.note || "";
   document.getElementById("fAmount").value = item ? String(item.amount).replace(".", ",") : "";
   document.getElementById("fCurrency").value = v.currency || "NOK";
   document.getElementById("currencyField").hidden = !featureOn("fx") && !v.currency;
@@ -3106,6 +3108,7 @@ function initDialog() {
       name,
       category: document.getElementById("fCategory").value,
       subcategory: document.getElementById("fSubcategory").value,
+      note: document.getElementById("fNote").value,
       type: kind === "expense" && segValue("modeSeg") === "spending" ? "variable" : segValue("typeSeg"),
       mode: kind === "expense" ? segValue("modeSeg") : null,
       frequency: freq.frequency,

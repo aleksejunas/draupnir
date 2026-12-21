@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 153, date: "2026-12-21", items: [
+    "Notat på postene: skriv for eksempel «Olas telefon, her belastes også parkering». Notatet står under posten i Poster, og Søk finner det.",
+  ] },
   { v: 152, date: "2026-12-21", items: [
     "Retting: en faktura du har slettet (for eksempel fordi den havnet på feil post), kan leses inn igjen. Før sa appen «Dette dokumentet er lest inn før».",
     "Faktura: får posten Claude foreslår fakturaer fra en annen avsender (ett mobilselskap, mens denne er fra et annet), velges «Ny regning» i stedet, og appen sier fra hvis du velger posten likevel.",

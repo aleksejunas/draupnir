@@ -41,7 +41,7 @@ function searchAll(query) {
   }
 
   const itemHits = [...items.values()].filter((it) => visible(it) && !it.deleted && terms.every((t) =>
-    termMatches(t, `${it.name} ${it.category} ${it.subcategory} ${it.currency || ""}`.toLowerCase(),
+    termMatches(t, `${it.name} ${it.category} ${it.subcategory} ${it.currency || ""} ${it.note || ""}`.toLowerCase(),
       it.currency ? [it.amount, amountAt(it, todayYm())] : [it.amount])));
 
   // What the hits cost: matched lines where the hit is on the lines only, else the whole purchase
