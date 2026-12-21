@@ -597,6 +597,8 @@ til side.
   `bankAccountName`), og typen etter det (`bankAccountType`: en ukjent konto
   uten penger blir sparekonto). Kontoer som allerede heter som eieren, får
   navnet ved neste henting (`renameOwnerNamedAccounts`); egne navn røres ikke.
+  Revolut (Enable Banking) bruker eierens navn på alle kontoene; de heter
+  «Revolut NOK» osv. (`ebAccountName`). Listene i Bankkobling er alfabetiske.
   - **Oppsett:** hver person lager en gratis *Personlig klient* på
     developer.sparebank1.no med serverens `…/bank/sb1/callback` som redirect
     URI, limer inn client id og secret og logger inn med BankID. Godtar ikke

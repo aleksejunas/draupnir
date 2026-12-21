@@ -386,6 +386,15 @@ function ebPick(balances, codes) {
   return NaN;
 }
 
+// Revolut names every account after its holder: «Revolut NOK», with the last
+// digits of the IBAN when there are more in the same currency
+function ebAccountName(a, currency, all) {
+  if (!isOwnerName(a.name)) return a.name;
+  const cur = currency || a.currency || "";
+  const same = all.filter((x) => (x.currency || "") === (a.currency || "")).length > 1;
+  return `Revolut${cur ? ` ${cur}` : ""}${same && a.iban ? ` ··${String(a.iban).slice(-4)}` : ""}`;
+}
+
 // The same shape as sb1Accounts()
 async function ebAccounts() {
   const conn = await ebConn();
@@ -396,7 +405,8 @@ async function ebAccounts() {
     const list = data.balances || [];
     const booked = ebPick(list, EB_BOOKED);
     const available = ebPick(list, EB_AVAILABLE);
-    out.push({ ext: a.uid, number: a.iban, name: a.name, currency: list[0]?.balance_amount?.currency || a.currency,
+    const currency = list[0]?.balance_amount?.currency || a.currency;
+    out.push({ ext: a.uid, number: a.iban, name: ebAccountName(a, currency, conn.accounts), currency,
       balance: Number.isFinite(booked) ? booked : available, available, owner: "", credit: false });
   }
   return out;
@@ -1019,7 +1029,7 @@ function bankStatus(p, expired, relogin, validUntil = null) {
   return el("div", { class: "bank-provider", "data-provider": p },
     el("p", { class: "small" }, el("strong", { text: name }),
       ` · koblet til${expired ? ", men innloggingen har gått ut" : ""}. `,
-      feeds.length ? `Henter ${feeds.map((f) => f.account.name).join(", ")}.` : "Ingen kontoer valgt ennå.", until),
+      feeds.length ? `Henter ${feeds.map((f) => f.account.name).sort(nbCompare).join(", ")}.` : "Ingen kontoer valgt ennå.", until),
     err ? el("p", { class: "bad-text small", text: err }) : null,
     el("div", { class: "footer-actions" },
       expired || err?.includes("Logg inn")
@@ -1117,7 +1127,7 @@ function bankLinkForm() {
   return el("div", { class: "bank-link" },
     el("p", { class: "small" }, el("strong", { text: BANK_PROVIDERS[provider].name }),
       ": hvilke kontoer skal hentes? Kontoer med samme kontonummer er valgt allerede."),
-    ...list.map((b) => {
+    ...[...list].sort((x, y) => nbCompare(x.name || x.number, y.name || y.number)).map((b) => {
       const taken = Store.accounts().find((a) => { const f = bankFeed(a.id); return f && f.ext === b.ext && (f.person !== (me || null) || f.device !== bankDeviceId()); });
       return el("div", { class: "bank-link-row" },
         el("span", { class: "row-text" }, el("span", { class: "row-name", text: b.name || b.number }),

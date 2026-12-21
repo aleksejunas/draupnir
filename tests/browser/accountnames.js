@@ -38,12 +38,15 @@ const OUT = process.argv[2];
       { ext: "12345670002", number: "12345670002", owner: "", name: "Kari & Ola Felles", balance: 10 },
     ];
     const renamed = renameOwnerNamedAccounts(feeds, list);
-    return { names, types, renamed, after: [acc("12345674521").name, acc("12345674521").type, acc("12345670002").name, acc("12345670002").type] };
+    const all = [{ name: owner, currency: "NOK", iban: "LT001" }, { name: owner, currency: "EUR", iban: "LT002" }, { name: owner, currency: "EUR", iban: "LT003" }];
+    const revolut = [ebAccountName(all[0], "NOK", all), ebAccountName(all[1], "EUR", all), ebAccountName({ name: "Regninger", currency: "NOK" }, "NOK", all)];
+    return { names, types, renamed, revolut, after: [acc("12345674521").name, acc("12345674521").type, acc("12345670002").name, acc("12345670002").type] };
   });
   await browser.close();
   assert.deepStrictEqual(r.names, { bsu: "BSU ··4521", nick: "BUFFER", felles: "Kari & Ola Felles", caps: "OLA", noOwner: "Brukskonto ··7712", unknown: "Konto ··0099" });
   assert.deepStrictEqual(r.types, { bsu: "savings", unknownEmpty: "savings", unknownMoney: "spending", tax: "savings", current: "spending" });
   assert.strictEqual(r.renamed, 1);
+  assert.deepStrictEqual(r.revolut, ["Revolut NOK", "Revolut EUR ··T002", "Regninger"]);
   assert.deepStrictEqual(r.after, ["BSU ··4521", "savings", "Kari & Ola Felles", "spending"]);
   assert.deepStrictEqual(errors, []);
   console.log("OK");
