@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 154, date: "2026-12-21", items: [
+    "Eksemplene i brukermanualen og i «Hva er nytt» er byttet ut med oppdiktede navn og tall.",
+  ] },
   { v: 153, date: "2026-12-21", items: [
     "Notat på postene: skriv for eksempel «Olas telefon, her belastes også parkering». Notatet står under posten i Poster, og Søk finner det.",
   ] },
