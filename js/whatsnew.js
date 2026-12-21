@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 158, date: "2026-12-21", items: [
+    "På en faktura som er delt på flere poster, heter knappen nå «Merk hele fakturaen betalt (8 poster)». Den har hele tiden merket alle delene på én gang; nå står det også.",
+  ] },
   { v: 157, date: "2026-12-21", items: [
     "Krysset som sletter en konto, spør først: knappen blir rød og sier «Slett kontoen?», og du må trykke en gang til.",
     "Kredittkort er en egen kontotype. Kort fra banken blir det av seg selv, og en konto med Mastercard eller Visa i navnet får forslag om det i Oppsett → Kontoer. Kredittkort teller ikke med i «Igjen til neste utbetaling».",
