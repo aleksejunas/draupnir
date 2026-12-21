@@ -196,13 +196,55 @@ async function sb1Api(path) {
   return res.json();
 }
 
+// What kind of account the bank says it is, as a name: «BSU», «Sparekonto» …
+const BANK_KIND_LABELS = [
+  ["BSU", /bsu/i],
+  ["Aksjesparekonto", /aksjespar|\bask\b|stock ?saving/i],
+  ["Skattetrekkskonto", /skatt|tax/i],
+  ["Pensjonskonto", /pensjon|pension|\bips\b/i],
+  ["Kredittkort", /credit|kredit/i],
+  ["Valutakonto", /currency|valuta/i],
+  ["Sparekonto", /sav|spar|høyrente|hoyrente|deposit|plassering/i],
+  ["Brukskonto", /current|standard|bruk|lønn|checking|everyday/i],
+];
+function bankKindLabel(kind) {
+  return BANK_KIND_LABELS.find(([, re]) => re.test(kind || ""))?.[0] || "Konto";
+}
+// The bank sends the owner's full name for an account never given a name of
+// its own («Ola Nordmann»): that is no name for an account
+function isOwnerName(name, owner = "") {
+  const n = String(name || "").trim().toLowerCase();
+  if (!n) return true;
+  if (owner && n === String(owner).trim().toLowerCase()) return true;
+  // Only names («Ola Nordmann»), starting with a household person's first
+  // name: «Kari & Ola Felles» or «OLA» is a name someone chose
+  const words = String(name).trim().split(/\s+/);
+  return words.length >= 2 && words.every((w) => /^\p{Lu}[\p{Ll}'-]+$/u.test(w))
+    && Store.people().some((p) => p.name && words[0].toLowerCase() === p.name.trim().split(/\s+/)[0].toLowerCase());
+}
+// A name for a bank account: its own, else its kind and last digits («BSU ··4521»)
+function bankAccountName(name, owner, kind, number) {
+  if (!isOwnerName(name, owner)) return String(name).trim();
+  const label = bankKindLabel(kind);
+  return number ? `${label} ··${String(number).slice(-4)}` : label;
+}
+// The type for an account from the bank: from its name, else savings for an
+// unknown kind with nothing on it (BSU, old accounts), else spending
+function bankAccountType(b) {
+  const t = guessAccountType(b.name) || (/^(Skattetrekkskonto|Pensjonskonto)\b/.test(b.name) ? "savings" : null);
+  if (t) return t;
+  return /^Konto\b/.test(b.name) && !Number(b.balance) ? "savings" : "spending";
+}
+
 // [{ ext, number, name, balance, available, currency, owner }]
 async function sb1Accounts() {
   const data = await sb1Api("accounts?includeCreditCardAccounts=true&includeBsuAccounts=true&includeCurrencyAccounts=true");
   return (data.accounts || []).map((a) => ({
     ext: a.key || a.id,
     number: String(a.accountNumber?.value ?? a.accountNumber ?? "").replace(/\D/g, ""),
-    name: a.name || a.description || "",
+    name: bankAccountName(a.name || a.description || "", a.owner?.name || "",
+      [a.type, a.productType, a.accountType, a.productName, a.description].filter(Boolean).join(" "),
+      String(a.accountNumber?.value ?? a.accountNumber ?? "").replace(/\D/g, "")),
     balance: Number(a.balance?.amount ?? a.balance),
     available: Number(a.availableBalance?.amount ?? a.availableBalance),
     currency: a.currencyCode || a.balance?.currencyCode || "NOK",
@@ -479,6 +521,24 @@ function bankDeviceId() {
   return id;
 }
 
+// Accounts that got the owner's name from the bank («Ola Nordmann») get the
+// bank's kind instead («BSU ··4521»), and a type to match. A name given by
+// hand is left alone.
+function renameOwnerNamedAccounts(feeds, list) {
+  const changes = [];
+  for (const { account, feed } of feeds) {
+    const b = list.find((x) => x.ext === feed.ext) || list.find((x) => x.number && x.number === feed.number);
+    if (!b || !isOwnerName(account.name, b.owner) || isOwnerName(b.name, b.owner) || b.name === account.name) continue;
+    const type = account.type === "spending" ? bankAccountType(b) : account.type;
+    changes.push({ ...account, name: b.name, type });
+  }
+  if (!changes.length) return 0;
+  Store.batch(`Navn på ${changes.length} ${changes.length === 1 ? "konto" : "kontoer"} fra banken`, () => {
+    for (const a of changes) Store.saveAccount(a);
+  });
+  return changes.length;
+}
+
 // Link the bank's accounts to the app's: by account number, else a new account
 // (type from its name). Returns how many were linked.
 function linkBankAccounts(provider, list, choices = null) {
@@ -491,7 +551,7 @@ function linkBankAccounts(provider, list, choices = null) {
         : Store.accounts().find((a) => a.number && a.number === b.number);
       if (!account && (choice === "new" || !choices)) {
         const id = Store.saveAccount({ name: b.name || b.number, number: validAccountNumber(b.number) ? b.number : null,
-          type: guessAccountType(b.name) || "spending", sort: Store.accounts().length, person_id: me || null });
+          type: bankAccountType(b), sort: Store.accounts().length, person_id: me || null });
         account = Store.accounts().find((a) => a.id === id);
       }
       if (!account) continue;
@@ -524,6 +584,7 @@ async function bankRefresh({ force = false } = {}) {
       try {
         const list = await BANK_PROVIDERS[p].accounts();
         const today = isoDate(new Date());
+        renameOwnerNamedAccounts(feeds, list);
         Store.batch("Saldo fra banken", () => {
           for (const { account, feed } of feeds) {
             const b = list.find((x) => x.ext === feed.ext) || list.find((x) => x.number && x.number === feed.number);

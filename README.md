@@ -591,7 +591,12 @@ til side.
 - **Bankkobling** (*Oppsett → Bankkobling*, krever husstand): saldoen hentes fra
   SpareBank 1 når appen åpnes (høyst hver tredje time) eller med *Hent nå*.
   Knappen «↻ hentet 14:32» øverst i «Igjen til neste utbetaling» på Oversikt
-  gjør det samme (`bankFetchNow`) og viser når det sist ble hentet.
+  gjør det samme (`bankFetchNow`) og viser når det sist ble hentet. En konto
+  uten eget navn i nettbanken kommer med eierens navn fra SpareBank 1; den får
+  i stedet bankens kontotype og de siste sifrene («BSU ··4521»,
+  `bankAccountName`), og typen etter det (`bankAccountType`: en ukjent konto
+  uten penger blir sparekonto). Kontoer som allerede heter som eieren, får
+  navnet ved neste henting (`renameOwnerNamedAccounts`); egne navn røres ikke.
   - **Oppsett:** hver person lager en gratis *Personlig klient* på
     developer.sparebank1.no med serverens `…/bank/sb1/callback` som redirect
     URI, limer inn client id og secret og logger inn med BankID. Godtar ikke

@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 155, date: "2026-12-21", items: [
+    "Kontoer som bare het det fullstendige navnet ditt (fordi de ikke har eget navn i nettbanken), får nå navnet på kontotypen og de siste sifrene, for eksempel «BSU ··4521» eller «Sparekonto ··7712». Det skjer neste gang appen henter fra banken.",
+    "Slike kontoer blir sparekonto og ikke brukskonto når de er BSU, sparekonto eller tomme, så de ikke teller med i «Igjen til neste utbetaling».",
+  ] },
   { v: 154, date: "2026-12-21", items: [
     "Eksemplene i brukermanualen og i «Hva er nytt» er byttet ut med oppdiktede navn og tall.",
   ] },
