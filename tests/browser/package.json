@@ -1,0 +1,11 @@
+{
+  "name": "draupnir-browser-tests",
+  "private": true,
+  "description": "Browser tests for Draupnir (Puppeteer against a local copy of the app)",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}
