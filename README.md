@@ -602,6 +602,9 @@ til side.
   En ny tilkobling finner kontoene fra sist via bankens id eller nummeret i
   koblingen (`linkedAccountFor`), så kort og utenlandske kontoer uten norsk
   kontonummer ikke lages på nytt.
+- **Tooltips:** knapper med bare et symbol får `title` fra `aria-label`
+  (`addTooltip` i `el()` og for knappene i `index.html`). ✕ på en konto i
+  Oppsett sletter den, med «Angre» i meldingen.
   - **Oppsett:** hver person lager en gratis *Personlig klient* på
     developer.sparebank1.no med serverens `…/bank/sb1/callback` som redirect
     URI, limer inn client id og secret og logger inn med BankID. Godtar ikke

@@ -392,8 +392,15 @@ function el(tag, attrs = {}, ...children) {
     if (c === null || c === undefined || c === false) continue;
     node.append(c instanceof Node ? c : document.createTextNode(c));
   }
+  addTooltip(node);
   return node;
 }
+// Buttons that show only a symbol («×», «↻») say what they do on hover: the
+// title comes from their aria-label
+function addTooltip(node) {
+  if (node.tagName === "BUTTON" && !node.title && node.getAttribute("aria-label")) node.title = node.getAttribute("aria-label");
+}
+document.querySelectorAll("button[aria-label]").forEach(addTooltip);
 
 function itemClass(item) {
   if (item.kind === "income") return item.type === "variable" ? "is-variable" : "is-income";
@@ -1210,8 +1217,8 @@ function renderAccountSettings() {
       el("span", { class: "tag", text: [balanceOf(a) !== null ? kr(balanceOf(a)) : "", a.hidden ? "skjult" : "",
         a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
       el("button", {
-        type: "button", class: "icon-btn", "aria-label": `Fjern ${a.name}`, text: "×",
-        onclick: () => { Store.deleteAccount(a.id); render(); },
+        type: "button", class: "icon-btn", "aria-label": `Slett kontoen ${a.name} (kan angres)`, text: "×",
+        onclick: () => { Store.deleteAccount(a.id); render(); showToast(`Slettet kontoen «${a.name}»`, () => undoSteps(1)); },
       }),
       el("div", { class: "account-number-row" },
         el("input", { type: "text", inputmode: "numeric", class: "account-number-input", value: formatAccountNumber(a.number),
