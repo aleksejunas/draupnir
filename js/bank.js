@@ -695,11 +695,8 @@ function itemFitsTx(item, tx) {
 }
 
 // Only a learned rule is sure enough to log a transaction without asking
-function bankRuleItem(tx, items, rules) {
-  const pattern = bankPattern(tx.text);
-  const rule = pattern && rules.find((r) => r.id === pattern);
-  const item = rule && items.find((it) => it.id === rule.item_id);
-  return item && itemFitsTx(item, tx) ? item.id : "";
+function bankRuleItem(tx, items, rules, accountId = "") {
+  return ruleItemFor(tx, items, rules, accountId)?.id || "";
 }
 
 // New transactions sorted: -> { next (bankseen), auto: [tx ids], pending }
@@ -791,7 +788,7 @@ function bankSort(account, txs, from = null) {
       // A payment that pays stored invoices exactly goes on their bill
       const billed = !logged && typeof invoiceItemForTx === "function" ? invoiceItemForTx(t, kids) : null;
       if (logged) { used.add(logged.id); s = "r"; }
-      else s = billed || bankRuleItem(t, items, rules) || "?";
+      else s = billed || bankRuleItem(t, items, rules, account.id) || "?";
     }
     // r, k: account number and KID, to link a payment to invoices when it is logged
     const r = typeof txCounterparty === "function" ? txCounterparty(t) : null;
@@ -931,10 +928,7 @@ function bankApplyReviewed(accountId, rows, opts) {
   Store.batch(`Godkjent fra banken (${rows.filter((r) => r.itemId).length})`, () => {
     n = bankApply(account, { ...seen, tx }, ids, { ...opts, label: "Godkjent fra banken" });
     // The choices teach the rules, so the same shop is logged by itself next time
-    for (const r of rows) {
-      const pattern = bankPattern(r.tx.text);
-      if (r.itemId && !r.itemId.startsWith("adv:") && pattern) Store.setImportRule(pattern, r.itemId, bankPrivatePerson(accountId));
-    }
+    for (const r of rows) learnImportRule(r.tx, r.itemId, accountId, bankPrivatePerson(accountId));
   });
   return n;
 }

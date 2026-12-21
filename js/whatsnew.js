@@ -8,6 +8,7 @@ const WHATS_NEW = [
     "Når Claude foreslår poster for betalinger fra banken, får den vite hvilken konto pengene gikk fra, og hva hver post vanligvis koster og betales fra. Samme mottaker, for eksempel en bank, kan få penger for ulike ting fra ulike kontoer.",
     "«Endre budsjettet?» er ikke lenger krysset av når én betaling er langt fra budsjettet. Det er oftere en delbetaling eller en ekstra innbetaling enn en ny pris.",
     "«Flytte postene til kontoen?» er ikke krysset av når det bare er Claude som har gjettet posten. Teksten sier nå tydeligere hva som skjer.",
+    "Appen husker valgene dine per konto. Betaler du samme mottaker fra to kontoer, for eksempel et lån fra én konto og kredittkortet fra en annen, går betalingene fra hver konto til hver sin post.",
   ] },
   { v: 158, date: "2026-12-21", items: [
     "På en faktura som er delt på flere poster, heter knappen nå «Merk hele fakturaen betalt (8 poster)». Den har hele tiden merket alle delene på én gang; nå står det også.",

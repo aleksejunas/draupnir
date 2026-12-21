@@ -203,13 +203,33 @@ function bankPattern(text) {
 }
 
 // Best item for a transaction: a learned rule, else an item name in the text
-function suggestItem(tx, items, rules) {
+// The learned rule for a transaction: the one for its account first (the same
+// payee can be paid for different things from different accounts), else the
+// general one, unless its item is paid from another account
+function ruleItemFor(tx, items, rules, accountId = "") {
+  const pattern = bankPattern(tx.text);
+  if (!pattern) return null;
+  const find = (id) => { const r = rules.find((x) => x.id === id); return r && items.find((it) => it.id === r.item_id); };
+  const own = accountId && find(accountRulePattern(pattern, accountId));
+  if (own && itemFitsTx(own, tx)) return own;
+  const general = find(pattern);
+  if (!general || !itemFitsTx(general, tx)) return null;
+  return accountId && general.account_id && general.account_id !== accountId ? null : general;
+}
+const accountRulePattern = (pattern, accountId) => `${pattern}@konto:${accountId}`;
+// Learn a choice: for the account it was made on, and in general
+function learnImportRule(tx, itemId, accountId, person) {
+  const pattern = bankPattern(tx.text);
+  if (!itemId || itemId.startsWith("adv:") || !pattern) return;
+  if (accountId) Store.setImportRule(accountRulePattern(pattern, accountId), itemId, person);
+  Store.setImportRule(pattern, itemId, person);
+}
+
+function suggestItem(tx, items, rules, accountId = "") {
   const kind = tx.amount > 0 ? "income" : "expense";
   const candidates = items.filter((it) => it.kind === kind);
-  const pattern = bankPattern(tx.text);
-  const rule = rules.find((r) => pattern && r.id === pattern);
-  const ruled = rule && items.find((it) => it.id === rule.item_id);
-  if (ruled && itemFitsTx(ruled, tx)) return ruled.id;
+  const ruled = ruleItemFor(tx, items, rules, accountId);
+  if (ruled) return ruled.id;
   const lower = tx.text.toLowerCase();
   const byName = candidates
     .filter((it) => it.name.length >= 3 && lower.includes(it.name.toLowerCase().replace(/\+$/, "")))
@@ -293,10 +313,7 @@ function applyBankImport(choices, opts = {}) {
         Store.setSetting(`balance:${account.id}`, { amount: Math.round(opts.balance), date, at: Store.stamp() }, `Saldo på ${account.name}`);
       }
     }
-    for (const { tx, itemId } of choices) {
-      const pattern = bankPattern(tx.text);
-      if (itemId && !itemId.startsWith("adv:") && pattern) Store.setImportRule(pattern, itemId, opts.privatePerson || null);
-    }
+    for (const { tx, itemId } of choices) learnImportRule(tx, itemId, opts.accountId || "", opts.privatePerson || null);
     // For the import reminder and the month close. csvUpto: how far a file
     // reached, where the bank feed starts on accounts linked later (bank.js);
     // the feed itself doesn't move it, or a later account would miss the month.
@@ -498,7 +515,7 @@ function openImportTxs(txs, accountId = "") {
     if (earlier) return { tx, logged: null, itemId: "adv:new", advanceName: earlier };
     const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
     if (logged) used.add(logged.id);
-    return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules) };
+    return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules, importAccount.id) };
   });
   renderBankImport();
   document.getElementById("importDialog").showModal();
