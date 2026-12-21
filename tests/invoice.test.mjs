@@ -63,6 +63,8 @@ for (const order of orders(names)) expectThree(importAll(order), order);
 r = importAll(["reminder-sep-oct", "reminder-sep-oct", "giro-oct", "giro-oct"]);
 assert.deepEqual(r.statuses, ["new", "duplicate", "update", "duplicate"]);
 assert.equal(r.rows.length, 2);
+// … but once its invoices are deleted (put on the wrong bill), it can be read again
+assert.equal(ctx.planInvoiceImport(fixture("giro-oct"), [], () => true, TODAY).status, "new");
 
 // The purring itself: two lines in their own months, the total 422 kr, no due date of its own
 const plan = ctx.planInvoiceImport(fixture("reminder-sep-oct"), [], () => false, TODAY);

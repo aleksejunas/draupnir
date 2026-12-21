@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 152, date: "2026-12-21", items: [
+    "Retting: en faktura du har slettet (for eksempel fordi den havnet på feil post), kan leses inn igjen. Før sa appen «Dette dokumentet er lest inn før».",
+    "Faktura: får posten Claude foreslår fakturaer fra en annen avsender (ett mobilselskap, mens denne er fra et annet), velges «Ny regning» i stedet, og appen sier fra hvis du velger posten likevel.",
+  ] },
   { v: 151, date: "2026-12-21", items: [
     "Penger tilbake på en regning: i gjennomgangen av banktransaksjoner kan du føre penger som kommer inn på en regning, for eksempel Norgespris fra nettselskapet på strømmen («Tilbake: Strøm»). Beløpet trekkes fra det regningen koster den måneden, også når fakturaen er lest inn.",
   ] },

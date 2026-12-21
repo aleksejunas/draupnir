@@ -319,7 +319,10 @@ til side.
   «allerede ført X → erstattes med Y». Samme faktura kjennes igjen på kreditor
   (kontonummeret) og fakturanummer, på giroens KID, eller på samme periode og
   beløp, og føres ikke to ganger. En purring for fakturaer du har, fyller bare
-  inn det som manglet, og det samme dokumentet lest to ganger avvises. Datoene
+  inn det som manglet, og det samme dokumentet lest to ganger avvises, men
+  bare mens fakturaene fra det finnes (en slettet faktura kan leses igjen).
+  Har posten Claude foreslår, fakturaer fra en annen kreditor, er «Ny regning»
+  valgt, og posten gir en advarsel hvis du velger den (`otherSender`). Datoene
   vises med år, «Forfalt» i rødt når forfallet er passert, og «Snarest» for en
   purring uten egen forfallsdato. Kontonummer og KID vises gruppert og kopieres
   uten mellomrom. «Ny regning …» lager posten (eFaktura, trekkdag fra

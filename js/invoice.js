@@ -112,7 +112,10 @@ function planInvoiceImport(data, existing, seen, today) {
     return { ...line, kid, docKid, id, match };
   });
   const fingerprint = invoiceFingerprint(data, creditor, lines);
-  const status = seen(fingerprint) ? "duplicate" : planned.length && planned.every((l) => l.match) ? "update" : "new";
+  // Read before counts only while its invoices are still there: one deleted
+  // (put on the wrong bill) can be read again
+  const all = planned.length && planned.every((l) => l.match);
+  const status = !all ? "new" : seen(fingerprint) ? "duplicate" : "update";
   return { creditor, lines: planned, fingerprint, status, autopay: !!data.autopay,
     total: Math.round(data.amount) || planned.reduce((s, l) => s + l.amount, 0) };
 }
@@ -780,9 +783,16 @@ function renderInvoice(data, preview = {}) {
   }
 
   const fresh = plan.lines.some((l) => !l.match);
+  // A bill whose invoices come from someone else (one operator's, not this one's)
+  // is another subscription: «Ny regning» unless chosen by hand
+  const otherSender = (itemId) => {
+    const own = visibleInvoices().filter((r) => r.item_id === itemId);
+    return own.length > 0 && !own.some((r) => r.creditor === plan.creditor);
+  };
+  const suggested = data.item && !otherSender(data.item) ? data.item : "";
   const select = el("select", { id: "invoiceItem" },
     el("option", { value: "", text: "Ny regning …" }),
-    ...invoiceItems().map((it) => el("option", { value: it.id, text: it.name, selected: it.id === data.item })));
+    ...invoiceItems().map((it) => el("option", { value: it.id, text: it.name, selected: it.id === suggested })));
   const edits = plan.lines.map((l) => ({ ym: l.ym, amount: l.amount }));
   const effect = el("div", { class: "invoice-effect" });
   const warn = el("p", { class: "invoice-warn" });
@@ -842,7 +852,9 @@ function renderInvoice(data, preview = {}) {
     const bad = edits.some((e, i) => !plan.lines[i].match && !(Number.isFinite(e.amount) && e.amount > 0))
       || (split && edits[0].parts.some((p) => !(Number.isFinite(p.amount) && p.amount >= 0)));
     const partSum = split ? edits[0].parts.reduce((s, p) => s + (p.amount || 0), 0) : 0;
+    const mixed = !split && fresh && target && otherSender(target.id);
     warn.textContent = bad ? "Et beløp er ikke et tall."
+      : mixed ? `${target.name} får fakturaer fra en annen avsender enn ${data.sender || "denne"}. Er dette et annet abonnement, velg «Ny regning …».`
       : sum !== plan.total ? `Linjene blir ${kr(sum)}, men totalen er ${kr(plan.total)}. Sjekk beløpene mot fakturaen.`
       : split && partSum !== edits[0].amount ? `Delene blir ${kr(partSum)}, men fakturaen er ${kr(edits[0].amount)}. Forskjellen føres på den første.` : "";
     warn.hidden = !warn.textContent;
