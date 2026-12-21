@@ -599,12 +599,23 @@ function bankFirstDay() {
   return upto && addDays(upto, 1) > first ? addDays(upto, 1) : first;
 }
 
+// A bill money can come back to (a refund, Norgespris): not everyday
+// spending, which is the sum of its purchases
+function refundableItem(item) {
+  return item.kind === "expense" && itemMode(item) !== "spending" && !item.interval_days;
+}
+// The item may take the transaction: money in on income or back on a bill,
+// money out on an expense
+function itemFitsTx(item, tx) {
+  return tx.amount > 0 ? item.kind === "income" || refundableItem(item) : item.kind === "expense";
+}
+
 // Only a learned rule is sure enough to log a transaction without asking
 function bankRuleItem(tx, items, rules) {
   const pattern = bankPattern(tx.text);
   const rule = pattern && rules.find((r) => r.id === pattern);
   const item = rule && items.find((it) => it.id === rule.item_id);
-  return item && item.kind === (tx.amount > 0 ? "income" : "expense") ? item.id : "";
+  return item && itemFitsTx(item, tx) ? item.id : "";
 }
 
 // New transactions sorted: -> { next (bankseen), auto: [tx ids], pending }

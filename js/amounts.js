@@ -15,12 +15,17 @@ function monthAmounts({ overrides = [], invoices = [], transactions = [], alloca
   const fromInvoices = new Map();
   for (const r of invoices) fromInvoices.set(r.item_id, (fromInvoices.get(r.item_id) || 0) + r.amount);
   const fromBank = new Map();
+  // Money back on a bill (a refund, Norgespris from the grid company): less
+  // spent that month, also when the month's invoices give the amount
+  const refunds = new Map();
   for (const t of transactions) {
-    const value = kinds.get(t.item_id) === "income" ? t.amount : -t.amount - (allocated.get(t.id) || 0);
+    const income = kinds.get(t.item_id) === "income";
+    const value = income ? t.amount : -t.amount - (allocated.get(t.id) || 0);
     if (value !== 0) fromBank.set(t.item_id, (fromBank.get(t.item_id) || 0) + value);
+    if (!income && t.amount > 0) refunds.set(t.item_id, (refunds.get(t.item_id) || 0) + t.amount);
   }
   const computed = new Map(fromBank);
-  for (const [id, sum] of fromInvoices) computed.set(id, sum);
+  for (const [id, sum] of fromInvoices) computed.set(id, sum - (refunds.get(id) || 0));
   const amounts = new Map();
   const source = new Map();
   for (const [id, sum] of computed) {

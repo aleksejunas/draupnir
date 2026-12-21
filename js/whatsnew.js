@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 151, date: "2026-12-21", items: [
+    "Penger tilbake på en regning: i gjennomgangen av banktransaksjoner kan du føre penger som kommer inn på en regning, for eksempel Norgespris fra nettselskapet på strømmen («Tilbake: Strøm»). Beløpet trekkes fra det regningen koster den måneden, også når fakturaen er lest inn.",
+  ] },
   { v: 150, date: "2026-12-17", items: [
     "Betalinger kobles til fakturaen også når beløpet er 1–2 kroner unna, for eksempel når banken runder 1 499,60 til 1 500 kr. Da slipper du å koble AvtaleGiroen for hånd hver måned.",
   ] },

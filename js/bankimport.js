@@ -208,7 +208,8 @@ function suggestItem(tx, items, rules) {
   const candidates = items.filter((it) => it.kind === kind);
   const pattern = bankPattern(tx.text);
   const rule = rules.find((r) => pattern && r.id === pattern);
-  if (rule && candidates.some((it) => it.id === rule.item_id)) return rule.item_id;
+  const ruled = rule && items.find((it) => it.id === rule.item_id);
+  if (ruled && itemFitsTx(ruled, tx)) return ruled.id;
   const lower = tx.text.toLowerCase();
   const byName = candidates
     .filter((it) => it.name.length >= 3 && lower.includes(it.name.toLowerCase().replace(/\+$/, "")))
@@ -565,7 +566,11 @@ function importNewItemBox(r) {
 
 function renderBankImport() {
   const items = choosableItems();
-  const options = (kind) => [el("option", { value: "", text: "Ignorer" }), ...itemOptgroups(items.filter((it) => it.kind === kind))];
+  const refundable = items.filter(refundableItem);
+  const options = (kind) => [el("option", { value: "", text: "Ignorer" }), ...itemOptgroups(items.filter((it) => it.kind === kind)),
+    // Money in can also be money back on a bill: it lowers that month's cost
+    ...(kind === "income" && refundable.length ? [el("optgroup", { label: "Tilbake på en regning" },
+      ...refundable.map((it) => el("option", { value: it.id, text: `Tilbake: ${it.name}` })))] : [])];
   const row = (r) => {
     const kind = r.tx.amount > 0 ? "income" : "expense";
     const sel = el("select", { "aria-label": `Post for ${r.tx.text}`,
@@ -698,6 +703,7 @@ function importPriceSuggestions() {
   for (const r of importRows) {
     const item = r.itemId && Store.item(r.itemId);
     if (!item || item.type !== "fixed" || item.interval_days || item.members) continue;
+    if (item.kind === "expense" && r.tx.amount > 0) continue; // money back is no price
     if (!byItem.has(item.id)) byItem.set(item.id, { item, months: new Map() });
     const m = byItem.get(item.id).months;
     const ym = r.tx.date.slice(0, 7);

@@ -611,7 +611,11 @@ til side.
     regningen på kontoen som beløpet dekker. I «Til godkjenning» fjerner
     «Fjern duplikater» (`bankLikelyDoubles`) ventende rader med samme beløp
     innen tre dager og et ord felles i teksten; en ekte rad som går, tas igjen
-    ved neste henting fordi banken fortsatt gir id-en. Reserverte kjøp tas når
+    ved neste henting fordi banken fortsatt gir id-en. Penger inn kan også
+    føres på en regning, under «Tilbake på en regning» (`refundableItem`,
+    `itemFitsTx`, også for lærte regler): i `monthAmounts` trekkes de fra
+    månedens beløp, også når fakturaene gir det (Norgespris fra nettselskapet på
+    strømregningen). Reserverte kjøp tas når
     de er bokført,
     og egne overføringer, mikrosparing og kvitteringer du allerede har,
     hoppes over.

@@ -206,6 +206,18 @@ assert.deepEqual(ins.map((x) => [x.item_id, x.amount, x.part, x.doc, x.ym]), [
 ]);
 assert.ok(ins.every((x) => x.kid === "1234567890128" && x.autopay === 0));
 // The month's amount per bill
+// Money back on a bill (Norgespris from the grid company) lowers the month, with or without an invoice
+{
+  const kinds = new Map([["strom", "expense"], ["lonn", "income"]]);
+  const refund = { id: "grid", item_id: "strom", amount: 1800 };
+  let m = ctx.monthAmounts({ invoices: [{ item_id: "strom", amount: 3000 }], transactions: [refund], kinds });
+  assert.equal(m.amounts.get("strom"), 1200);
+  assert.equal(m.source.get("strom"), "invoices");
+  m = ctx.monthAmounts({ transactions: [{ id: "pay", item_id: "strom", amount: -3000 }, refund], kinds });
+  assert.equal(m.amounts.get("strom"), 1200);
+  m = ctx.monthAmounts({ transactions: [{ id: "l", item_id: "lonn", amount: 9000 }], kinds });
+  assert.equal(m.amounts.get("lonn"), 9000);
+}
 const insMonth = ctx.monthAmounts({ overrides: [], invoices: ins, transactions: [], allocated: new Map(), kinds: new Map() });
 assert.deepEqual(plain([...insMonth.amounts]), [["bil", 1500], ["hus", 1200], ["innbo", 700]]);
 // Read again: the same invoice (one, not three), nothing new
