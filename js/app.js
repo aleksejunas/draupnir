@@ -316,12 +316,30 @@ function occurrencesInMonth(it, ym, acts) {
     });
   }
   let day;
+  // An invoice due this month gives the day: the parts of one invoice are
+  // drawn together, whatever day each item had before
+  const invoiced = invoiceDueDays().get(`${it.id}|${ym}`);
   if (it.once_date) day = Number(it.once_date.slice(8));
+  else if (invoiced) day = invoiced;
   else if (it.due_day && paidInMonth(it, ym)) day = dueDayIn(it, ym);
   else return [];
   // Cash flow: the full payment in its month; the entered amount if there is one
   const entered = (it.frequency || 1) === 1 && acts.has(it.id) ? acts.get(it.id) : null;
   return [{ day, amount: entered ?? amountAt(it, ym), estimate: it.type === "variable" && entered === null }];
+}
+
+// item|ym -> the earliest day an invoice of the item is due in that month
+function invoiceDueDays() {
+  return Store.cached("invoiceDueDays", () => {
+    const out = new Map();
+    for (const r of Store.invoices()) {
+      if (!r.due) continue;
+      const key = `${r.item_id}|${r.due.slice(0, 7)}`;
+      const day = Number(r.due.slice(8));
+      if (!out.has(key) || day < out.get(key)) out.set(key, day);
+    }
+    return out;
+  });
 }
 
 // "3 utbetalinger: 2., 16. og 30."

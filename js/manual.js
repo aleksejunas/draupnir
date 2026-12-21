@@ -102,7 +102,7 @@ const MANUAL = [
   {
     title: "Regning fra faktura",
     body: `
-      <p>Trykk <b>Faktura</b> øverst under <i>Poster</i> og velg et skjermbilde eller en PDF av en faktura eller en purring. Claude leser avsender, totalbeløp, forfall, kontonummer og KID, og hver faktura dokumentet gjelder (fakturanummer, periode, forfall og beløp). En faktura delt på flere poster merkes betalt fra hvilken som helst av postene: «Merk hele fakturaen betalt» tar alle delene. Når banken henter betalingen, skjer det av seg selv.</p>
+      <p>Trykk <b>Faktura</b> øverst under <i>Poster</i> og velg et skjermbilde eller en PDF av en faktura eller en purring. Claude leser avsender, totalbeløp, forfall, kontonummer og KID, og hver faktura dokumentet gjelder (fakturanummer, periode, forfall og beløp). En faktura delt på flere poster merkes betalt fra hvilken som helst av postene: «Merk hele fakturaen betalt» tar alle delene. Når banken henter betalingen, skjer det av seg selv. Har posten en faktura med forfall denne måneden, er det fakturaens forfallsdato som gjelder i «Snart» og «Igjen til neste utbetaling», så alle delene av en faktura trekkes samme dag.</p>
       <ul>
         <li><b>En purring</b> for flere fakturaer blir én rad per faktura, hver i sin måned. Du kan endre måned og beløp. Stemmer ikke summen med totalen, får du en advarsel.</li>
         <li><b>Før på</b> en regning du har: beløpet for posten i en måned blir summen av fakturaene for den måneden. Det <i>erstatter</i> det som var ført der fra før, og dialogen viser hva det blir («allerede ført 150 kr → erstattes med 211 kr»). Budsjettet endres ikke, og «Angre» tar det bort.</li>

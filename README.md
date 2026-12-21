@@ -612,6 +612,9 @@ til side.
   posten er valgt for hånd. Reglene læres per konto (`learnImportRule`,
   `ruleItemFor`: kontoens regel først, så den generelle hvis posten ikke
   betales fra en annen konto).
+- **Forfall fra fakturaen:** `occurrencesInMonth` bruker fakturaens forfallsdag
+  når posten har en faktura med forfall i måneden (`invoiceDueDays`), ellers
+  postens dag.
 - **Kredittkort** er en kontotype (`credit`): fra banken (`b.credit`), og
   foreslått for navn med Mastercard/Visa. Den er ikke med i
   `spendingAccounts()`, men regninger på kortet settes av som på en brukskonto.

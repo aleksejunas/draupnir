@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 160, date: "2026-12-21", items: [
+    "Poster med en faktura trekkes på fakturaens forfallsdato. Før brukte «Snart» og «Igjen til neste utbetaling» dagen som sto på hver post, så deler av samme faktura kunne havne på ulike dager.",
+  ] },
   { v: 159, date: "2026-12-21", items: [
     "Når Claude foreslår poster for betalinger fra banken, får den vite hvilken konto pengene gikk fra, og hva hver post vanligvis koster og betales fra. Samme mottaker, for eksempel en bank, kan få penger for ulike ting fra ulike kontoer.",
     "«Endre budsjettet?» er ikke lenger krysset av når én betaling er langt fra budsjettet. Det er oftere en delbetaling eller en ekstra innbetaling enn en ny pris.",
