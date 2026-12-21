@@ -155,7 +155,7 @@ const MANUAL = [
         <li><b>Sparekonto:</b> buffer, sparemål og mikrosparing.</li>
       </ul>
       <p>Kontonummeret sjekkes for skrivefeil og kan kopieres med ⧉. Kontoer kan <b>skjules</b>. Under <b>Bankkort</b> legger du inn kortene med de fire siste sifrene, så appen kjenner dem igjen på kvitteringer.</p>
-      <p><b>✕</b> på en konto sletter den. Du får en melding med «Angre» hvis det var feil. Holder du musepekeren over en knapp som bare viser et symbol, står det hva den gjør.</p>
+      <p><b>✕</b> på en konto spør først: knappen blir rød og sier «Slett kontoen?», og et nytt trykk innen fire sekunder sletter. Etterpå får du en melding med «Angre» hvis det var feil. <b>Kredittkort</b> er en egen kontotype: kort fra banken blir det av seg selv, og en konto som heter noe med Mastercard eller Visa får forslag om å bli det. Kredittkort teller ikke med i «Igjen til neste utbetaling», siden saldoen er gjeld og ikke penger du har. Holder du musepekeren over en knapp som bare viser et symbol, står det hva den gjør.</p>
       <p><b>Navn</b> på kontoer og kort endrer du ved å trykke på navnet. Heter et kort og en konto nesten det samme (for eksempel kortet «Revolut» og kontoen «Revolut regninger»), står det i valglistene hva de er: «Revolut (kort ··1234)» og «Revolut regninger (regningskonto)». Øverst under Kontoer står hvilke det gjelder. Sier navnet selv hva det er («Revolut-kort»), trengs det ikke.</p>
       <p>Har kontoen en <b>eier</b>, brukes det i «Hvem skylder hvem».</p>`,
   },

@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 157, date: "2026-12-21", items: [
+    "Krysset som sletter en konto, spør først: knappen blir rød og sier «Slett kontoen?», og du må trykke en gang til.",
+    "Kredittkort er en egen kontotype. Kort fra banken blir det av seg selv, og en konto med Mastercard eller Visa i navnet får forslag om det i Oppsett → Kontoer. Kredittkort teller ikke med i «Igjen til neste utbetaling».",
+  ] },
   { v: 156, date: "2026-12-21", items: [
     "Revolut-kontoer som bare het navnet ditt, heter nå «Revolut NOK», «Revolut EUR» og så videre. Det skjer neste gang appen henter fra banken.",
     "Kontoene i Bankkobling står i alfabetisk rekkefølge.",

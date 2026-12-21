@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS accounts(
   person_id TEXT,                -- NULL = shared
   spending INTEGER NOT NULL DEFAULT 0,   -- 1 = everyday account (food etc.), 0 = for bills
   number TEXT,                   -- account number, 11 digits, optional
-  type TEXT,                     -- 'spending' | 'bills' | 'savings' (NULL in old rows: from the spending flag)
+  type TEXT,                     -- 'spending' | 'bills' | 'savings' | 'credit' (NULL in old rows: from the spending flag)
   sort INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0
@@ -1015,7 +1015,7 @@ const Store = {
   // Accounts with their type: spending (everyday), bills, or savings. Older
   // rows only have the `spending` flag, which is still written for old app copies.
   accounts() {
-    const order = { spending: 0, bills: 1, savings: 2 };
+    const order = { spending: 0, bills: 1, savings: 2, credit: 3 };
     return this.cached("accounts", () => queryAll(this.db, "SELECT * FROM accounts WHERE deleted = 0")
       .map((a) => ({ ...a, type: a.type || (a.spending ? "spending" : "bills") }))
       .sort((a, b) => order[a.type] - order[b.type] || byName(a, b))).map((a) => ({ ...a }));

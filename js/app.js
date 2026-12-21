@@ -395,6 +395,19 @@ function el(tag, attrs = {}, ...children) {
   addTooltip(node);
   return node;
 }
+// A button that deletes asks first: the first tap turns it into a red
+// «Slett …?», a second tap within a few seconds does it
+function confirmTap(btn, question, action) {
+  if (btn.dataset.armed) { clearTimeout(Number(btn.dataset.armed)); action(); return; }
+  const before = { text: btn.textContent, cls: btn.className };
+  btn.textContent = question;
+  btn.classList.add("confirm-armed");
+  btn.dataset.armed = String(setTimeout(() => {
+    delete btn.dataset.armed;
+    btn.textContent = before.text;
+    btn.className = before.cls;
+  }, 4000));
+}
 // Buttons that show only a symbol («×», «↻») say what they do on hover: the
 // title comes from their aria-label
 function addTooltip(node) {
@@ -791,11 +804,13 @@ function spendingAccounts() {
 function spendingByAge() {
   return [...spendingAccounts()].sort((a, b) => (a.sort || 0) - (b.sort || 0) || byName(a, b));
 }
-const ACCOUNT_TYPES = { spending: "Brukskonto", bills: "Regningskonto", savings: "Sparekonto" };
+const ACCOUNT_TYPES = { spending: "Brukskonto", bills: "Regningskonto", savings: "Sparekonto", credit: "Kredittkort" };
+const ACCOUNT_TYPES_PLURAL = { spending: "Brukskontoer", bills: "Regningskontoer", savings: "Sparekontoer", credit: "Kredittkort" };
 
 // Banks let you name accounts after what they are for: «SMÅSPARING»,
 // «FORSIKRING». The name tells the type often enough to suggest it.
 const ACCOUNT_TYPE_WORDS = [
+  ["credit", /mastercard|\bvisa\b|kredittkort|credit ?card|amex|american express/i],
   ["savings", /spar|buffer|aksje|fond|bsu|ferie|reserve|invest|pensjon|krypto/i],
   ["bills", /regning|forsikring|telefon|mobil|strøm|bolig|husleie|lån|faste|abonnement|bil|forbruk ?fast/i],
 ];
@@ -1178,7 +1193,7 @@ function nameClashBox() {
   const pairs = nameClashes();
   if (!pairs.length) return null;
   const label = (x) => (x.kind === "card" ? cardLabel(x.it) : accountLabel(x.it));
-  const what = (x) => (x.kind === "card" ? "kortet" : `${(ACCOUNT_TYPES[x.it.type] || "konto").toLowerCase()}en`);
+  const what = (x) => (x.kind === "card" || x.it.type === "credit" ? "kortet" : `${(ACCOUNT_TYPES[x.it.type] || "konto").toLowerCase()}en`);
   return el("div", { class: "name-clash" },
     el("p", { class: "small", text: "Noen heter nesten det samme. I valglistene står det derfor hva de er:" }),
     el("ul", {}, ...pairs.map(([a, b]) => el("li", { class: "small" }, `${what(a)} «${a.it.name}» og ${what(b)} «${b.it.name}»: `,
@@ -1195,7 +1210,7 @@ function renderAccountSettings() {
   personSel.value = keep;
   personSel.hidden = people.length === 0;
   // By type, then by name or by the balance last known (none last)
-  const order = { spending: 0, bills: 1, savings: 2 };
+  const order = { spending: 0, bills: 1, savings: 2, credit: 3 };
   const balanceOf = (a) => Store.setting(`balance:${a.id}`)?.amount ?? null;
   const sorters = [["name", "Navn", byName], ["balance", "Saldo", byAmountDesc(balanceOf)]];
   const within = sortChoice("accounts", sorters)[2];
@@ -1218,7 +1233,9 @@ function renderAccountSettings() {
         a.person_id ? personName(a.person_id) : people.length ? "felles" : ""].filter(Boolean).join(" · ") }),
       el("button", {
         type: "button", class: "icon-btn", "aria-label": `Slett kontoen ${a.name} (kan angres)`, text: "×",
-        onclick: () => { Store.deleteAccount(a.id); render(); showToast(`Slettet kontoen «${a.name}»`, () => undoSteps(1)); },
+        onclick: (e) => confirmTap(e.currentTarget, "Slett kontoen?", () => {
+          Store.deleteAccount(a.id); render(); showToast(`Slettet kontoen «${a.name}»`, () => undoSteps(1));
+        }),
       }),
       el("div", { class: "account-number-row" },
         el("input", { type: "text", inputmode: "numeric", class: "account-number-input", value: formatAccountNumber(a.number),
@@ -1242,7 +1259,7 @@ function renderAccountSettings() {
   // A heading before the first account of each type
   document.querySelectorAll("#accountList .account-row").forEach((row, i) => {
     const type = accounts[i].type;
-    if (type !== accounts[i - 1]?.type) row.before(el("h3", { class: "settings-sub", text: ACCOUNT_TYPES[type] + "er" }));
+    if (type !== accounts[i - 1]?.type) row.before(el("h3", { class: "settings-sub", text: ACCOUNT_TYPES_PLURAL[type] || ACCOUNT_TYPES[type] }));
   });
   renderCardSettings(accounts);
 }
@@ -1522,9 +1539,11 @@ function setAsideGroups() {
   const items = Store.items().filter((it) => !isHiddenPrivate(it) && it.kind === "expense" && activeIn(it, todayYm())
     || (it.once_date && it.once_date.slice(0, 7) > todayYm() && it.kind === "expense" && !isHiddenPrivate(it)));
   const accounts = Store.accounts();
-  const spendingIds = new Set(spendingAccounts().map((a) => a.id));
+  // Bills on a credit card are put aside like those on a spending account
+  const credit = accounts.filter((a) => a.type === "credit");
+  const spendingIds = new Set([...spendingAccounts(), ...credit].map((a) => a.id));
   const groups = [];
-  for (const a of [...accounts.filter((a) => a.type === "bills"), ...spendingAccounts()]) {
+  for (const a of [...accounts.filter((a) => a.type === "bills"), ...spendingAccounts(), ...credit]) {
     if (!accountVisible(a)) continue;
     const own = items.filter((it) => accountOf(it) === a.id);
     // Bill accounts get everything; on a spending account only the big bills

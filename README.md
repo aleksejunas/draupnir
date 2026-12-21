@@ -604,7 +604,11 @@ til side.
   kontonummer ikke lages på nytt.
 - **Tooltips:** knapper med bare et symbol får `title` fra `aria-label`
   (`addTooltip` i `el()` og for knappene i `index.html`). ✕ på en konto i
-  Oppsett sletter den, med «Angre» i meldingen.
+  Oppsett spør først (`confirmTap`: rød «Slett kontoen?», trykk igjen innen
+  fire sekunder) og sletter så, med «Angre» i meldingen.
+- **Kredittkort** er en kontotype (`credit`): fra banken (`b.credit`), og
+  foreslått for navn med Mastercard/Visa. Den er ikke med i
+  `spendingAccounts()`, men regninger på kortet settes av som på en brukskonto.
   - **Oppsett:** hver person lager en gratis *Personlig klient* på
     developer.sparebank1.no med serverens `…/bank/sb1/callback` som redirect
     URI, limer inn client id og secret og logger inn med BankID. Godtar ikke

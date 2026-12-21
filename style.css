@@ -1185,3 +1185,6 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 /* The user's own note on an item, under its details */
 .row-note { font-size: 12px; color: var(--text-dim); font-style: italic; margin-top: 2px; overflow-wrap: anywhere; }
 #fNote { width: 100%; resize: vertical; font: inherit; }
+
+/* A delete button asking «Slett …?» before the second tap */
+.icon-btn.confirm-armed { color: #fff; background: var(--bad); border-radius: 6px; font-size: 13px; padding: 4px 8px; }

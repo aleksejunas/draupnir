@@ -231,6 +231,7 @@ function bankAccountName(name, owner, kind, number) {
 // The type for an account from the bank: from its name, else savings for an
 // unknown kind with nothing on it (BSU, old accounts), else spending
 function bankAccountType(b) {
+  if (b.credit) return "credit";
   const t = guessAccountType(b.name) || (/^(Skattetrekkskonto|Pensjonskonto)\b/.test(b.name) ? "savings" : null);
   if (t) return t;
   return /^Konto\b/.test(b.name) && !Number(b.balance) ? "savings" : "spending";
