@@ -606,6 +606,10 @@ til side.
   (`addTooltip` i `el()` og for knappene i `index.html`). ✕ på en konto i
   Oppsett spør først (`confirmTap`: rød «Slett kontoen?», trykk igjen innen
   fire sekunder) og sletter så, med «Angre» i meldingen.
+- **Til godkjenning:** Claude får kontoen utskriften er fra, og hver posts
+  beløp og konto (`suggestImportItemsAi`). Prisendring er bare krysset av når
+  den er sikker (`sure`: flere måneder, eller innen 25 %), og flytting bare når
+  posten er valgt for hånd.
 - **Kredittkort** er en kontotype (`credit`): fra banken (`b.credit`), og
   foreslått for navn med Mastercard/Visa. Den er ikke med i
   `spendingAccounts()`, men regninger på kortet settes av som på en brukskonto.

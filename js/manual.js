@@ -183,6 +183,7 @@ const MANUAL = [
         <li><b>Revolut</b>: trykk <b>Koble til Revolut</b> og logg inn i Revolut-appen. Det går gjennom Enable Banking og varer i opptil 180 dager. En uke før det går ut, sier <i>Snart</i> fra. Kontoer i euro regnes om til kroner med dagens kurs.</li>
         <li><b>Koble fra</b> sletter innloggingen på enheten. Saldoene blir liggende.</li>
         <li>Krever en husstand (<i>Oppsett → Data og synk</i>), og kan slås av under <i>Funksjoner</i>.</li>
+        <li><b>Til godkjenning:</b> «Foreslått» betyr at Claude har gjettet posten. Claude vet hvilken konto pengene gikk fra, og hva postene koster og betales fra. Under står to spørsmål: <i>Flytte postene til kontoen?</i> (posten betales fra en annen konto i appen) og <i>Endre budsjettet?</i> (beløpet er et annet enn budsjettet). De er bare krysset av når appen er ganske sikker; en enkelt betaling langt fra budsjettet er oftere en delbetaling enn en ny pris.</li>
       </ul>`,
   },
   {

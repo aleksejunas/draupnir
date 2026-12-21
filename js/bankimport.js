@@ -323,12 +323,18 @@ async function suggestImportItemsAi(rows) {
   const items = Store.items().filter((it) => !it.members && !isHiddenPrivate(it));
   const keyOf = new Map(items.map((it, i) => [it.id, `p${i + 1}`]));
   const idOf = new Map(items.map((it, i) => [`p${i + 1}`, it.id]));
-  const list = items.map((it) => `${keyOf.get(it.id)}: ${it.name}${it.category ? ` (${it.category})` : ""} – ${it.kind === "income" ? "inntekt" : itemMode(it) === "bill" ? "regning/abonnement" : "forbruk"}`);
+  const from = Store.accounts().find((a) => a.id === importAccount.id);
+  const list = items.map((it) => {
+    const acc = accountOf(it) && Store.accounts().find((a) => a.id === accountOf(it));
+    const amount = it.type === "fixed" ? Math.round(averageMonthly(it)) : 0;
+    return `${keyOf.get(it.id)}: ${it.name}${it.category ? ` (${it.category})` : ""} – ${it.kind === "income" ? "inntekt" : itemMode(it) === "bill" ? "regning/abonnement" : "forbruk"}${amount ? `, ca. ${amount} kr/mnd` : ""}${acc ? `, betales fra «${acc.name}»` : ""}`;
+  });
   const system = [
     "Du får transaksjoner fra en norsk kontoutskrift, nummerert, og budsjettpostene til en husholdning.",
     "Velg posten hver transaksjon hører til ut fra hva den er: butikk, firma eller tjeneste. Negative beløp er utgifter og kan bare få utgiftsposter (forbruk eller regning/abonnement). Positive beløp er inntekter og kan bare få inntektsposter.",
     "Matbutikker (Rema, Kiwi, Coop, Meny, Bunnpris, Joker, Spar, Oda) er mat. Bensinstasjoner er drivstoff/bil hvis en slik post finnes. Strømmetjenester og apper er abonnement.",
     "Velg bare en post når du er rimelig sikker. Ellers: item er tom streng, og foreslå en ny post i new_item (kort norsk navn og kategori), eller la new_item.name være tom hvis det er en overføring, Vipps til en person eller noe uklart.",
+    ...(from ? [`Utskriften er fra kontoen «${from.name}». Navnene på kontoene sier ofte hva de brukes til. En post som betales fra en annen konto, passer sjelden, særlig når beløpet er langt fra postens vanlige beløp: samme mottaker (for eksempel en bank) kan få betalinger for ulike ting fra ulike kontoer. Velg da heller ingen post.`] : []),
     "", "Poster:", ...list,
   ].join("\n");
   const schema = { type: "object", additionalProperties: false, required: ["rows"], properties: { rows: { type: "array", items: {
@@ -732,7 +738,9 @@ function importPriceSuggestions() {
     if (!old || Math.abs(amount - old) < 1) continue;
     let from = last;
     for (let i = yms.length - 2; i >= 0 && months.get(yms[i]) === amount && yms[i] === shiftYm(from, -1); i--) from = yms[i];
-    out.push({ item, old, amount, fromYm: from });
+    // One month far from the old price is more often a part payment or an
+    // extra one than a new price: shown, but not ticked
+    out.push({ item, old, amount, fromYm: from, sure: from !== last || Math.abs(amount - old) / old <= 0.25 });
   }
   return out;
 }
@@ -743,9 +751,9 @@ function renderImportPrices() {
   const list = importPriceSuggestions();
   if (!list.length) { box.replaceChildren(); return; }
   box.replaceChildren(el("div", { class: "type-suggest" },
-    el("p", { class: "small", text: "Prisen er endret. Oppdatere postene, så stemmer budsjettet framover?" }),
-    ...list.map(({ item, old, amount, fromYm }) => {
-      if (!importPriceTicks.has(item.id)) importPriceTicks.set(item.id, true);
+    el("p", { class: "small", text: "Beløpet er et annet enn budsjettet. Endre budsjettet på posten fra nå av? Kryss bare av hvis prisen faktisk er endret, ikke for en delbetaling eller en ekstra innbetaling." }),
+    ...list.map(({ item, old, amount, fromYm, sure }) => {
+      if (!importPriceTicks.has(item.id)) importPriceTicks.set(item.id, sure !== false);
       return el("label", { class: "type-suggest-row" },
         el("input", { type: "checkbox", checked: importPriceTicks.get(item.id) || null, onchange: (e) => importPriceTicks.set(item.id, e.target.checked) }),
         el("span", { class: "name", text: item.name }),
@@ -865,9 +873,9 @@ function renderImportMoves() {
   const target = Store.accounts().find((a) => a.id === importAccount.id);
   if (!list.length || !target) { box.replaceChildren(); return; }
   box.replaceChildren(el("div", { class: "type-suggest" },
-    el("p", { class: "small", text: `Disse trekkes fra ${target.name} i utskriften, men står på en annen konto i appen. Flytte dem?` }),
+    el("p", { class: "small", text: `Pengene gikk fra ${target.name}, men disse postene betales fra en annen konto i appen. Flytte postene til ${target.name}?` }),
     ...list.map((it) => {
-      if (!importMoves.has(it.id)) importMoves.set(it.id, true);
+      if (!importMoves.has(it.id)) importMoves.set(it.id, importRows.some((r) => r.itemId === it.id && !r.ai));
       return el("label", { class: "type-suggest-row" },
         el("input", { type: "checkbox", checked: importMoves.get(it.id) || null, onchange: (e) => importMoves.set(it.id, e.target.checked) }),
         el("span", { class: "name", text: it.name }),
