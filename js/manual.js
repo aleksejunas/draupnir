@@ -90,7 +90,7 @@ const MANUAL = [
   {
     title: "Penger til noen som handler for deg",
     body: `
-      <p>Gir du noen penger til å handle for deg, for eksempel 350 kr til sønnen som handler mat for 170 kr, er det bare de 170 kronene som er brukt. Resten er <b>penger ute</b> til den er tilbake. Oversikt viser et kort, «Penger ute hos Sønnen», med det som er gitt, brukt og igjen. Navnet på kortet kommer fra teksten på bankoverføringen. Trykk på navnet i overskriften for å endre det.</p>
+      <p>Gir du noen penger til å handle for deg, for eksempel 350 kr til sønnen som handler mat for 170 kr, er det bare de 170 kronene som er brukt. Resten er <b>penger ute</b> til den er tilbake. Oversikt viser et kort, «Penger ute hos Sønnen», med det som er gitt, brukt og igjen. Navnet på kortet kommer fra teksten på bankoverføringen. Trykk på navnet i overskriften for å endre det. Sender du mer til samme person mens kortet er åpent (innen to uker), foreslår «Til godkjenning» «Mer til …» på det samme kortet.</p>
       <ul>
         <li><b>Pengene ut:</b> når banken henter overføringen, velger du «Penger til noen som handler for meg» i «Til godkjenning» og skriver hvem. Du kan også velge det under <b>Betalt med</b> når du fører kjøpet og skrive hvor mye de fikk. Overføringen kjennes da igjen når den kommer fra banken.</li>
         <li><b>Kjøpet:</b> «Legg til kjøp» på kortet, eller velg pengene under <b>Betalt med</b>. Uten kvittering skriver du beløpet. Med kvittering trykker du «Kvittering» på kortet. Kommer kvitteringen etter at du skrev inn beløpet, erstatter den det du skrev, så det ikke telles to ganger.</li>

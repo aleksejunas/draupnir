@@ -512,7 +512,14 @@ function openImportTxs(txs, accountId = "") {
     const advance = advances.length ? advanceForTx(tx, advances) : null;
     if (advance) return { tx, logged: null, itemId: `adv:${advance.id}` };
     const earlier = tx.amount < 0 && typeof advanceNameFor === "function" ? advanceNameFor(tx) : "";
-    if (earlier) return { tx, logged: null, itemId: "adv:new", advanceName: earlier };
+    if (earlier) {
+      // More money to someone whose card is still open (two transfers for one
+      // round of shopping) goes on that card, not a new one
+      const key = advanceKey(tx);
+      const same = advances.find(({ adv }) => adv.counterparty && adv.counterparty === key && Math.abs(daysBetween(adv.date, tx.date)) <= 14);
+      if (same) return { tx, logged: null, itemId: `adv:${same.adv.id}` };
+      return { tx, logged: null, itemId: "adv:new", advanceName: earlier };
+    }
     const logged = typeof matchingPurchase === "function" ? matchingPurchase(tx, used) : null;
     if (logged) used.add(logged.id);
     return { tx, logged, itemId: logged ? "" : suggestItem(tx, items, rules, importAccount.id) };

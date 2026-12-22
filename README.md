@@ -272,6 +272,8 @@ til side.
     handler for meg …», og i kjøpsarket under **Betalt med**.
   - Navnet kommer fra teksten på overføringen; det endres ved å trykke på det
     i kortets overskrift (`nameInput`, `Store.saveAdvance`).
+  - En ny overføring til en motpart med et åpent forskudd (innen 14 dager)
+    foreslås som «Mer til …» på det, ikke som et nytt.
   - En kvittering erstatter et kjøp på forskuddet som er skrevet inn for hånd,
     med samme sum. Kortet på Oversikt har «Fått kontant», «Får beholde» (et
     kjøp på en post du velger) og «Betalt kontant».
