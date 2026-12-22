@@ -139,6 +139,17 @@ assert.deepEqual(status(allocations), ["09:paid", "10:paid", "11:paid"]);
 assert.deepEqual(month("2026-11", [t422, t211], allocations), { amount: 211, source: "invoices" });
 assert.deepEqual(month("2026-12", [t422, t211], allocations), { amount: null, source: null });
 
+// «Merk betalt» before the bank drew it: the bank's payment still finds the
+// invoices it pays (and takes the place of the mark), but a payment that pays
+// an open invoice goes there first
+{
+  const marked = invoices.filter((r) => r.ym <= "2026-10").map((r) => ({ id: `manual:2026-12-01|${r.id}`, tx_id: "manual:2026-12-01", tx_date: "2026-12-01", invoice_id: r.id, amount: r.amount }));
+  assert.deepEqual(plain(ctx.matchBankPayment({ amount: -422, kid: null, counterparty: HK }, invoices, marked)).map((p) => p.amount), [211, 211]);
+  const all = invoices.map((r) => ({ id: `manual:2026-12-01|${r.id}`, tx_id: "manual:2026-12-01", tx_date: "2026-12-01", invoice_id: r.id, amount: r.amount }));
+  assert.equal(ctx.matchPayment({ amount: -422, kid: null, counterparty: HK }, invoices, all), null);
+  assert.deepEqual(plain(ctx.matchBankPayment({ amount: -422, kid: null, counterparty: HK }, invoices, all)).map((p) => p.amount), [211, 211]);
+}
+
 // Without a KID, the account number links when the amount is the oldest unpaid
 assert.deepEqual(plain(ctx.matchPayment({ amount: -422, kid: null, counterparty: HK }, invoices, [])).map((p) => p.amount), [211, 211]);
 assert.equal(ctx.matchPayment({ amount: -211, kid: null, counterparty: "12345678903" }, invoices, []), null);

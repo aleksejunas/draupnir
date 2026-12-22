@@ -474,8 +474,19 @@ function autoLinkTx(txId) {
   if (!tx || tx.manual || tx.amount >= 0) return;
   const allocations = Store.allocations();
   if (allocations.some((a) => a.tx_id === txId)) return; // done before: fetching again changes nothing
-  const parts = matchPayment(tx, visibleInvoices(), allocations);
-  for (const p of parts || []) Store.saveAllocation({ tx_id: tx.id, tx_date: tx.date, invoice_id: p.id, amount: p.amount });
+  const parts = matchBankPayment(tx, visibleInvoices(), allocations);
+  for (const p of parts || []) {
+    // The bank's payment takes the place of a «Merk betalt» on the invoice
+    for (const m of allocations) if (m.invoice_id === p.id && m.tx_id.startsWith("manual:")) Store.deleteAllocation(m.id);
+    Store.saveAllocation({ tx_id: tx.id, tx_date: tx.date, invoice_id: p.id, amount: p.amount });
+  }
+}
+
+// The open invoices a payment pays; else those only marked paid by hand
+// («Merk betalt» before the bank drew it), which the payment then pays
+function matchBankPayment(tx, invoices, allocations) {
+  return matchPayment(tx, invoices, allocations)
+    || matchPayment(tx, invoices, allocations.filter((a) => !a.tx_id.startsWith("manual:")));
 }
 
 // After new invoices: payments that came before them may pay them now
@@ -485,7 +496,7 @@ function relinkTransactions() {
 
 // For the bank feed: the bill of the invoices a new transaction would pay exactly
 function invoiceItemForTx(t, kids) {
-  const parts = matchPayment({ amount: t.amount, kid: txKid(t, kids), counterparty: txCounterparty(t) }, visibleInvoices(), Store.allocations());
+  const parts = matchBankPayment({ amount: t.amount, kid: txKid(t, kids), counterparty: txCounterparty(t) }, visibleInvoices(), Store.allocations());
   return parts ? Store.invoices().find((r) => r.id === parts[0].id)?.item_id || null : null;
 }
 

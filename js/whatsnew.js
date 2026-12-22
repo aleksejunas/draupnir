@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 162, date: "2026-12-21", items: [
+    "Har du merket en faktura betalt før banken trakk den, blir trekket koblet til fakturaen når appen henter det, og erstatter merket ditt. Før havnet det under «betaling uten faktura».",
+  ] },
   { v: 161, date: "2026-12-21", items: [
     "Delene av en faktura uten forfallsdato (som en AvtaleGiro-oversikt) trekkes samme dag: dagen én av postene har. Før kom bare postene med trekkdag med i «Snart», så summen ble for lav.",
   ] },
