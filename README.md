@@ -292,7 +292,7 @@ til side.
   kortene dine. Varene ligger under hver post, og flytter du en vare til en
   annen post, husker appen det til neste kvittering. Hver vare merkes også med
   hva slags vare det er, hvis den er godteri, snacks, brus og energidrikk,
-  alkohol, snus og tobakk eller ferdigmat og takeaway. Merket endrer ikke
+  alkohol, snus og tobakk eller ferdigmat. Merket endrer ikke
   budsjettet, men gir oversikten «Kos og småkjøp». Et feil merke retter du i
   listen over varer, og appen husker det. Lesingen krever en egen API-nøkkel fra
   Anthropic (*Oppsett → Lese kvitteringer*). Nøkkelen lagres bare på enheten, og
