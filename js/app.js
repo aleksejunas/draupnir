@@ -199,9 +199,12 @@ function purchaseHidden(p, hidden = hiddenItemIds()) {
   return isHiddenPurchase(p) || hidden.has(p.item_id) || !!p.sealed;
 }
 // Invoices on someone else's private items are left out everywhere
+// Invoices on items that are there: not someone else's private ones, and not
+// on a deleted item (that one's invoices can be read in again on another)
 function visibleInvoices() {
   const hidden = hiddenItemIds();
-  return Store.invoices().filter((r) => !hidden.has(r.item_id));
+  const live = new Set(Store.items().map((it) => it.id));
+  return Store.invoices().filter((r) => live.has(r.item_id) && !hidden.has(r.item_id));
 }
 // The items someone may choose or be offered (bank import, rules): not someone else's private ones
 // ---- Sorting a list: «Sorter: Navn | Beløp» ----

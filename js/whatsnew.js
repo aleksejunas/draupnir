@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 168, date: "2026-12-23", items: [
+    "En faktura som lå på en slettet post, hindret at dokumentet kunne leses inn igjen («Dette dokumentet er lest inn før»). Nå teller bare fakturaer på poster som finnes.",
+    "Er et dokument virkelig lest inn før, står det nå hvilken post det ligger på, og hvordan du flytter det.",
+  ] },
   { v: 167, date: "2026-12-23", items: [
     "Sender du mer penger til noen som har et åpent «Penger ute hos …»-kort (for eksempel 300 kr og så 50 kr til), foreslår «Til godkjenning» å legge dem på samme kort, ikke lage et nytt.",
   ] },

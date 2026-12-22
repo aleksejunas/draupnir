@@ -788,7 +788,12 @@ function renderInvoice(data, preview = {}) {
   const body = document.getElementById("invoiceBody");
   if (plan.status === "duplicate") {
     body.replaceChildren(el("div", { class: "invoice-head" }, thumb, summary),
-      el("p", { class: "invoice-error", text: "Dette dokumentet er lest inn før. Ingenting ble endret." }));
+      // Say where it is, so it can be found (and deleted there to read it again)
+      (() => {
+        const names = [...new Set(plan.lines.flatMap((l) => l.match?.parts || []).map((r) => Store.item(r.item_id)?.name).filter(Boolean))];
+        const where = names.length ? ` Det ligger på ${names.length === 1 ? "posten" : "postene"} «${names.join("», «")}».` : "";
+        return el("p", { class: "invoice-error", text: `Dette dokumentet er lest inn før.${where} Ingenting ble endret. Skal det på en annen post, slett fakturaen der (× under Fakturaer på posten) og les det inn igjen.` });
+      })());
     save.hidden = true;
     return;
   }
