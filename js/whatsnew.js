@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 163, date: "2026-12-22", items: [
+    "Forslagene om nye poster på en kvittering står hver for seg med luft imellom, og under hver knapp står varene den gjelder, for eksempel «for BOKSÅPNER, LYSRØR».",
+  ] },
   { v: 162, date: "2026-12-22", items: [
     "Har du merket en faktura betalt før banken trakk den, blir trekket koblet til fakturaen når appen henter det, og erstatter merket ditt. Før havnet det under «betaling uten faktura».",
   ] },

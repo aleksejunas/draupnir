@@ -270,8 +270,16 @@ function renderPurchaseDialog() {
   const newItemNotice = open.length
     ? el("div", { class: "purchase-notice" },
       el("p", { text: `${open.flatMap((p) => p.lines?.length ? p.lines.map((l) => l.text) : [purchase.store || "Kjøpet"]).slice(0, 3).join(", ")}${open.reduce((n, p) => n + (p.lines?.length || 1), 0) > 3 ? " …" : ""}: ingen post passer${purchase.receiptKind === "abonnement" ? " for dette abonnementet" : ""}. ${suggestions.length ? "Lag en ny, eller velg en post." : "Velg en post."}` }),
-      ...suggestions.map((s) => el("button", { type: "button", class: "btn-primary small-btn",
-        text: `Opprett «${s.name}»${s.category ? ` (${s.category})` : ""}`, onclick: () => createSuggestedItem(s) })))
+      // One block per suggestion, saying which goods it is for, apart enough
+      // not to look like one button
+      el("div", { class: "suggest-list" }, ...suggestions.map((s) => {
+        const goods = open.filter((p) => p.suggest?.name.toLowerCase() === s.name.toLowerCase())
+          .flatMap((p) => p.lines?.length ? p.lines.map((l) => l.text) : []);
+        return el("div", { class: "suggest-choice" },
+          el("button", { type: "button", class: "btn-primary small-btn",
+            text: `Opprett «${s.name}»${s.category ? ` (${s.category})` : ""}`, onclick: () => createSuggestedItem(s) }),
+          goods.length ? el("div", { class: "muted small", text: `for ${goods.slice(0, 4).join(", ")}${goods.length > 4 ? ` og ${goods.length - 4} til` : ""}` }) : null);
+      })))
     : null;
   const foodNotice = missingFoodNotice() || unusableFoodNotice(items);
   const advNotice = typeof advanceSuggestion === "function" ? advanceSuggestion() : null;
