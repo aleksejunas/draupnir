@@ -84,6 +84,7 @@ const MANUAL = [
         <li>Lesingen krever en API-nøkkel fra Anthropic (<i>Oppsett → Lese kvitteringer</i>). En kvittering koster rundt 1 øre.</li>
         <li>Kvitteringer fra 1 000 kr lagres som bilde, og kjøpet får «Vis kvittering» (nyttig for garanti).</li>
         <li>Fører du kvitteringen etter en bankimport, erstatter den kjøpet fra banken, så det ikke telles to ganger.</li>
+        <li><b>Ingen post passer:</b> appen foreslår en ny post for varene, og under hver knapp står varene den gjelder. Forslagene er brede områder («Husholdning», «Hjem og interiør», «Gaver og jul»), ikke en post per vare. Mat og drikke, også godteri, brus, øl og cider, går alltid på matposten og skilles med merkene.</li>
       </ul>`,
   },
   {
