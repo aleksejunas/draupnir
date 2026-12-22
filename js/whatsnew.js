@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 166, date: "2026-12-23", items: [
+    "Navnet på kortet «Penger ute hos …» kan endres: trykk på navnet i overskriften. Det kom fra teksten på bankoverføringen og kunne bli «Privat».",
+  ] },
   { v: 165, date: "2026-12-22", items: [
     "Merket «Ferdigmat og takeaway» heter nå bare «Ferdigmat». Det gjelder ferdigretter, posesuppe, frossenpizza og kioskmat, og takeaway når det er det.",
     "Spørsmålet om penger du har gitt noen til å handle for, sier nå hvem, hvor mye og når, og at du ikke trenger å gjøre noe hvis du handlet selv.",

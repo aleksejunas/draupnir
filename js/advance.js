@@ -175,7 +175,17 @@ function renderAdvances() {
     };
     actions.replaceChildren(...buttons());
     return el("div", { class: "card advance-card" },
-      el("h2", { text: `Penger ute hos ${advanceLabel(adv)}` }),
+      // The name came from the bank's text («Privat»): tap it to change it
+      el("h2", { class: "advance-title" }, "Penger ute hos ",
+        (() => {
+          const input = nameInput({ name: advanceLabel(adv) }, "den som fikk pengene", (name) => {
+            Store.saveAdvance({ ...adv, name });
+            showToast(`Heter nå ${name}`, () => undoSteps(1));
+          });
+          input.classList.add("advance-name");
+          input.title = "Trykk for å endre navnet";
+          return input;
+        })()),
       el("p", { class: "advance-figures" },
         `${kr(adv.amount)} gitt ${Number(adv.date.slice(8))}.${Number(adv.date.slice(5, 7))}. · brukt ${kr(spent)} · `,
         el("b", { text: owe ? `du skylder ${advanceLabel(adv)} ${kr(-rest)}` : `igjen ${kr(rest)}` })),

@@ -270,6 +270,8 @@ til side.
     forskuddets id i `f`.
   - I «Til godkjenning» og bankimporten heter valget «Penger til noen som
     handler for meg …», og i kjøpsarket under **Betalt med**.
+  - Navnet kommer fra teksten på overføringen; det endres ved å trykke på det
+    i kortets overskrift (`nameInput`, `Store.saveAdvance`).
   - En kvittering erstatter et kjøp på forskuddet som er skrevet inn for hånd,
     med samme sum. Kortet på Oversikt har «Fått kontant», «Får beholde» (et
     kjøp på en post du velger) og «Betalt kontant».
