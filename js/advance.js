@@ -202,8 +202,9 @@ function advanceSuggestion() {
   const x = openAdvances().find(({ adv, rest }) => rest > 0 && adv.date >= week);
   if (!x) return null;
   return el("div", { class: "purchase-notice advance-notice" },
-    el("p", { text: `Handlet ${advanceLabel(x.adv)} for pengene du ga (${kr(x.rest)} igjen)?` }),
-    el("button", { type: "button", class: "btn-ghost small-btn", text: "Ja, betalt med dem",
+    el("p", { text: `Du ga ${advanceLabel(x.adv)} ${kr(x.adv.amount)} ${shortDate(x.adv.date)} til å handle for, og ${kr(x.rest)} er ikke ført på kjøp ennå. Er dette kjøpt for de pengene?` }),
+    el("p", { class: "muted small", text: "Handlet du selv, med eget kort, gjør du ingenting her." }),
+    el("button", { type: "button", class: "btn-ghost small-btn", text: `Ja, ${advanceLabel(x.adv)} handlet for dem`,
       onclick: () => { purchase.payWith = `adv:${x.adv.id}`; purchase.accountId = payWithAccount(purchase.payWith); renderPurchaseDialog(); } }));
 }
 

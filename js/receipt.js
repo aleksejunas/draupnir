@@ -86,7 +86,7 @@ const LINE_TAGS = {
   brus: "Brus og energidrikk",
   alkohol: "Alkohol",
   tobakk: "Snus og tobakk",
-  ferdigmat: "Ferdigmat og takeaway",
+  ferdigmat: "Ferdigmat",
 };
 
 const LINE_TAG_PROMPT = [
@@ -94,7 +94,7 @@ const LINE_TAG_PROMPT = [
   "  godteri (sjokolade, smågodt, lakris, tyggegummi, kjeks og kaker til kos),",
   "  snacks (chips, nøtter, popcorn, dip), brus (brus, energidrikk, iste, saft på boks),",
   "  alkohol (øl, cider, vin, rusbrus), tobakk (snus, sigaretter, tobakk),",
-  "  ferdigmat (ferdigretter, frossenpizza, pølse/kioskmat, takeaway). Vanlige matvarer og husholdningsvarer får tom streng.",
+  "  ferdigmat (ferdigretter, posesuppe, frossenpizza, pølse/kioskmat, takeaway). Vanlige matvarer og husholdningsvarer får tom streng.",
 ];
 
 // Items are named p1, p2 … in the request: short, and no ids leave the device

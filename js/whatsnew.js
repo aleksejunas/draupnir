@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 165, date: "2026-12-22", items: [
+    "Merket «Ferdigmat og takeaway» heter nå bare «Ferdigmat». Det gjelder ferdigretter, posesuppe, frossenpizza og kioskmat, og takeaway når det er det.",
+    "Spørsmålet om penger du har gitt noen til å handle for, sier nå hvem, hvor mye og når, og at du ikke trenger å gjøre noe hvis du handlet selv.",
+  ] },
   { v: 164, date: "2026-12-22", items: [
     "Kvitteringsleseren foreslår bredere poster, som «Husholdning», «Hjem og interiør» eller «Gaver og jul», og ikke en egen post per vare (som «Cider»).",
     "Drikke fra butikken, også øl og cider, går på matposten. Den merkes «Alkohol», «Brus» og så videre, så du kan se hvor mye det er, uten egne poster.",
