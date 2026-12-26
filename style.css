@@ -1084,8 +1084,16 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .invoice-item-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }
 .invoice-item-row > div:first-child { min-width: 0; }
 .invoice-item-actions { display: flex; gap: 6px; align-items: center; flex: none; }
-.invoice-paid { color: var(--good); font-size: 0.9em; }
-.invoice-partial, .invoice-unpaid { color: var(--orange); font-size: 0.9em; }
+/* Status as a coloured pill and a stripe on the row: green paid, orange
+   partly paid or not yet due, red overdue */
+.invoice-paid, .invoice-partial, .invoice-unpaid { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 0.8em; font-weight: 600; }
+.invoice-paid { color: var(--good); background: color-mix(in srgb, var(--good) var(--tint), transparent); }
+.invoice-partial, .invoice-unpaid { color: var(--orange); background: color-mix(in srgb, var(--orange) var(--tint), transparent); }
+.invoice-item-row { border-left: 4px solid transparent; padding-left: 10px; }
+.invoice-item-row.is-paid { border-left-color: var(--good); }
+.invoice-item-row.is-paid > div:first-child > b { color: var(--text-dim); }
+.invoice-item-row.is-partial, .invoice-item-row.is-unpaid { border-left-color: var(--orange); }
+.invoice-item-row.is-overdue { border-left-color: var(--bad); }
 .invoice-item-row .invoice-overdue { margin-left: 0; }
 .link-btn { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
 .link-btn.small { font-size: 0.85em; }

@@ -391,8 +391,11 @@ til side.
   post når den hentes. Alt annet står under «Betalinger uten faktura» (Snart og
   fakturalisten på posten), der du velger fordelingen selv; den blir da stående,
   også når banken hentes på nytt. Under *Fakturaer* i redigeringsdialogen står
-  hver faktura som Ubetalt, Delvis betalt eller Betalt, med betalingene som
-  dekker den, og «Merk betalt», «Ikke betalt» og sletting. Forfalte, ubetalte
+  hver faktura som Ubetalt, Delvis betalt, Forfalt eller Betalt, med
+  betalingene som dekker den, og «Merk betalt», «Ikke betalt» og sletting.
+  Status vises også som farge, både på merket og som en stripe til venstre:
+  grønn er betalt, oransje er ubetalt eller delvis betalt, og rød er forfalt.
+  Forfalte, ubetalte
   fakturaer vises i Snart. Ved oppdateringen ble bankens transaksjoner for
   regninger og inntekter som fortsatt lå i `bankseen`, flyttet inn i
   `transactions`, og et lagret månedsbeløp ble fjernet bare der det var det

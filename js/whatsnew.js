@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 169, date: "2026-12-26", items: [
+    "Under «Fakturaer» på en post ser du med en gang hva som er betalt: grønn stripe og «✓ Betalt» for betalte fakturaer, oransje for ubetalte og rød for forfalte.",
+  ] },
   { v: 168, date: "2026-12-23", items: [
     "En faktura som lå på en slettet post, hindret at dokumentet kunne leses inn igjen («Dette dokumentet er lest inn før»). Nå teller bare fakturaer på poster som finnes.",
     "Er et dokument virkelig lest inn før, står det nå hvilken post det ligger på, og hvordan du flytter det.",

@@ -566,7 +566,7 @@ function renderItemInvoices(itemId) {
     const partOf = others.length ? el("div", { class: "muted small invoice-part-of" },
       `Del av ${r.invoice_no ? `faktura ${r.invoice_no}` : "en faktura"} på ${kr(r.amount + others.reduce((s, x) => s + x.amount, 0))}${r.part ? ` (her: ${r.part})` : ""}. Også: `,
       others.map((x) => `${Store.item(x.item_id)?.name || "en slettet post"} ${kr(x.amount)}`).join(", ")) : null;
-    const state = st.state === "paid" ? el("span", { class: "invoice-paid", text: "Betalt" })
+    const state = st.state === "paid" ? el("span", { class: "invoice-paid", text: "✓ Betalt" })
       : st.state === "partial" ? el("span", { class: "invoice-partial", text: `Delvis betalt: ${kr(st.paid)} av ${kr(r.amount)}` })
       : el("span", { class: r.due && r.due < today ? "invoice-overdue" : "invoice-unpaid", text: r.due && r.due < today ? "Forfalt, ikke betalt" : "Ubetalt" });
     // Each payment on it: tap to see or change what the payment pays
@@ -592,7 +592,8 @@ function renderItemInvoices(itemId) {
       redo();
       showToast("Fakturaen er slettet", () => { undoSteps(1); renderItemInvoices(itemId); });
     } });
-    return el("div", { class: "invoice-item-row" },
+    const look = st.state === "paid" ? "is-paid" : st.state === "partial" ? "is-partial" : r.due && r.due < today ? "is-overdue" : "is-unpaid";
+    return el("div", { class: `invoice-item-row ${look}` },
       el("div", {}, el("b", { text: `${monthYear(r.ym)} · ${kr(r.amount)}` }),
         el("div", { class: "muted small", text: [r.invoice_no ? `Faktura ${r.invoice_no}` : "", r.due ? `forfall ${longDate(r.due)}` : "", r.autopay ? "autotrekk" : ""].filter(Boolean).join(" · ") }),
         partOf, state, ...paidBy),
