@@ -395,6 +395,8 @@ til side.
   betalingene som dekker den, og «Merk betalt», «Ikke betalt» og sletting.
   Status vises også som farge, både på merket og som en stripe til venstre:
   grønn er betalt, oransje er ubetalt eller delvis betalt, og rød er forfalt.
+  «Merk betalt» er en grønn knapp på det som gjenstår, og «Ikke betalt» er
+  dempet og stiplet på det som er betalt.
   Forfalte, ubetalte
   fakturaer vises i Snart. Ved oppdateringen ble bankens transaksjoner for
   regninger og inntekter som fortsatt lå i `bankseen`, flyttet inn i

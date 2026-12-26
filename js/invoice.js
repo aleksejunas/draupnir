@@ -573,7 +573,7 @@ function renderItemInvoices(itemId) {
     const paidBy = r.payments.map((a) => a.tx
       ? el("button", { type: "button", class: "link-btn invoice-paid-by", text: paymentLabel(a), onclick: () => openPayment(a.tx.id, redo) })
       : el("span", { class: "muted small invoice-paid-by", text: paymentLabel(a) }));
-    const markPaid = el("button", { type: "button", class: "btn-ghost", text: others.length ? `Merk hele fakturaen betalt (${others.length + 1} poster)` : "Merk betalt", onclick: () => {
+    const markPaid = el("button", { type: "button", class: "btn-ghost invoice-mark-paid", text: others.length ? `Merk hele fakturaen betalt (${others.length + 1} poster)` : "Merk betalt", onclick: () => {
       const allocations = Store.allocations();
       Store.batch("Merket betalt", () => {
         for (const x of wholeOf(r)) {
@@ -583,7 +583,7 @@ function renderItemInvoices(itemId) {
       });
       redo();
     } });
-    const unmark = el("button", { type: "button", class: "btn-ghost", text: others.length ? `Ikke betalt (alle ${others.length + 1} poster)` : "Ikke betalt", onclick: () => {
+    const unmark = el("button", { type: "button", class: "btn-ghost invoice-unmark", text: others.length ? `Ikke betalt (alle ${others.length + 1} poster)` : "Ikke betalt", onclick: () => {
       Store.batch("Fjernet betaling", () => { for (const x of wholeOf(r)) unlinkInvoice(x.id); });
       redo();
     } });

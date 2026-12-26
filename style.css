@@ -1094,6 +1094,10 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .invoice-item-row.is-paid > div:first-child > b { color: var(--text-dim); }
 .invoice-item-row.is-partial, .invoice-item-row.is-unpaid { border-left-color: var(--orange); }
 .invoice-item-row.is-overdue { border-left-color: var(--bad); }
+/* The buttons follow the row: «Merk betalt» green on what is still to pay,
+   «Ikke betalt» quiet on what is paid */
+.invoice-item-actions .invoice-mark-paid { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) var(--tint), transparent); font-weight: 600; }
+.invoice-item-actions .invoice-unmark { color: var(--text-dim); border-style: dashed; }
 .invoice-item-row .invoice-overdue { margin-left: 0; }
 .link-btn { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
 .link-btn.small { font-size: 0.85em; }

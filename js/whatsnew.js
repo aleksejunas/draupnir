@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 170, date: "2026-12-26", items: [
+    "Knappene under «Fakturaer» følger fargene: «Merk betalt» er grønn på det som gjenstår, og «Ikke betalt» er dempet på det som er betalt.",
+  ] },
   { v: 169, date: "2026-12-26", items: [
     "Under «Fakturaer» på en post ser du med en gang hva som er betalt: grønn stripe og «✓ Betalt» for betalte fakturaer, oransje for ubetalte og rød for forfalte.",
   ] },

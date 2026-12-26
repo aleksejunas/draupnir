@@ -1,5 +1,5 @@
 // Each invoice row in the item dialog carries its status as a class, so paid,
-// unpaid and overdue rows look different
+// unpaid and overdue rows look different, and so do their buttons
 const puppeteer = require("puppeteer-core");
 const assert = require("assert");
 const OUT = process.argv[2];
@@ -24,6 +24,7 @@ const OUT = process.argv[2];
     return [...document.querySelectorAll("#invoiceSectionList .invoice-item-row")].map((row) => ({
       look: [...row.classList].find((c) => c.startsWith("is-")),
       stripe: getComputedStyle(row).borderLeftColor,
+      button: getComputedStyle(row.querySelector(".invoice-item-actions .btn-ghost")).color,
       text: row.querySelector("[class^=invoice-paid], .invoice-unpaid, .invoice-overdue, .invoice-partial")?.textContent,
     }));
   });
@@ -32,6 +33,9 @@ const OUT = process.argv[2];
   assert.deepStrictEqual(looks, ["is-overdue", "is-paid", "is-unpaid"]);
   assert.strictEqual(new Set(r.map((x) => x.stripe)).size, 3, JSON.stringify(r));
   assert.ok(r.find((x) => x.look === "is-paid").text.includes("Betalt"));
+  // «Ikke betalt» on the paid one looks different from «Merk betalt» on the others
+  const paidBtn = r.find((x) => x.look === "is-paid").button;
+  assert.ok(r.filter((x) => x.look !== "is-paid").every((x) => x.button !== paidBtn), JSON.stringify(r));
   assert.deepStrictEqual(errors, []);
   console.log("OK");
 })().catch((e) => { console.error(e); process.exit(1); });
