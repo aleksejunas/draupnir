@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 173, date: "2026-12-27", items: [
+    "En faktura som gjelder flere måneder (som en mobilregning med forrige måneds parkering og denne måneds abonnement), føres i måneden den forfaller, ikke i den første måneden i perioden.",
+  ] },
   { v: 172, date: "2026-12-27", items: [
     "En mobilregning med Strex-kjøp, som EasyPark (hos Chili: «Kjøp av varer og innholdstjenester»), deles i abonnementet og parkeringen. Parkeringen kan da føres på sin egen post, mens mobilposten bare viser abonnementet.",
   ] },

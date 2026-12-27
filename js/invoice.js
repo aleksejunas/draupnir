@@ -20,20 +20,24 @@ function creditorKey(data) {
 }
 
 // One line per invoice. A giro read without lines is one line.
-// ym: the month it counts for, from the period, else the due date
+// ym: the month it counts for: the period's month, else the due date. A period
+// over several months (a mobile bill: last month's purchases and this month's
+// subscription) counts in the month it is due, so each bill gets its own month
 function invoiceLines(data, today) {
   const raw = Array.isArray(data.line_items) && data.line_items.length ? data.line_items
     : [{ invoice_no: "", period_start: "", period_end: "", due: data.due, amount: data.amount }];
   return raw.filter((l) => Number.isFinite(l.amount) && Math.round(l.amount) > 0).map((l) => {
     const period_start = isIsoDate(l.period_start) ? l.period_start : null;
     const due = isIsoDate(l.due) ? l.due : null;
+    const period_end = isIsoDate(l.period_end) ? l.period_end : null;
+    const spans = period_start && period_end && period_start.slice(0, 7) !== period_end.slice(0, 7);
     return {
       invoice_no: String(l.invoice_no || "").replace(/\s+/g, "").toUpperCase() || null,
       period_start,
-      period_end: isIsoDate(l.period_end) ? l.period_end : null,
+      period_end,
       due,
       amount: Math.round(l.amount),
-      ym: (period_start || due || today).slice(0, 7),
+      ym: ((spans && due) || period_start || due || today).slice(0, 7),
       ...(raw.length === 1 && invoiceParts(data) ? { parts: invoiceParts(data) } : {}),
     };
   });

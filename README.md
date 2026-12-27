@@ -321,7 +321,9 @@ til side.
   gjelder (fakturanummer, periode, forfall, beløp), og hvor sikker den er på
   hvert felt (usikre felt merkes ⚠). Hver faktura lagres (tabellen `invoices`)
   og føres i sin egen måned, så en purring for september og oktober på 422 kr
-  blir 211 kr i hver måned. Beløpet for regningen i en måned blir summen av
+  blir 211 kr i hver måned. En periode over flere måneder (en mobilregning med
+  forrige måneds kjøp og denne måneds abonnement) føres i forfallsmåneden.
+  Beløpet for regningen i en måned blir summen av
   fakturaene, og erstatter det som var ført der fra før; dialogen viser
   «allerede ført X → erstattes med Y». Samme faktura kjennes igjen på kreditor
   (kontonummeret) og fakturanummer, på giroens KID, eller på samme periode og

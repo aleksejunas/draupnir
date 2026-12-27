@@ -79,6 +79,14 @@ const giro = ctx.planInvoiceImport({ doc_type: "invoice", sender: "Fjordkraft", 
 assert.deepEqual(plain(giro.lines).map((l) => [l.ym, l.amount]), [["2026-12", 1483]]);
 assert.equal(giro.creditor, "fjordkraft");
 
+// A mobile bill over two months (October's purchases, November's subscription)
+// counts in the month it is due; a one-month period keeps its own month
+const mobile = (start, end, due) => plain(ctx.planInvoiceImport({ doc_type: "invoice", sender: "Mobil A", amount: 465, due, kid: "", account_number: "",
+  line_items: [{ invoice_no: `M-${due}`, period_start: start, period_end: end, due, amount: 465 }] }, [], () => false, TODAY).lines).map((l) => l.ym);
+assert.deepEqual(mobile("2026-10-01", "2026-11-30", "2026-11-15"), ["2026-11"]);
+assert.deepEqual(mobile("2026-11-01", "2026-12-31", "2026-12-15"), ["2026-12"]);
+assert.deepEqual(mobile("2026-09-01", "2026-09-30", "2026-10-20"), ["2026-09"]);
+
 // Grouped for reading, copied without spaces
 assert.equal(ctx.groupedDigits("90010601494", true), "9001 06 01494");
 assert.equal(ctx.groupedDigits("30000018381600000002", false), "30000 01838 16000 00002");
