@@ -4,8 +4,8 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
-  { v: 171, date: "2026-12-27", items: [
-    "En mobilregning med Strex-kjøp, som EasyPark, deles i abonnementet og parkeringen. Parkeringen kan da føres på sin egen post, mens mobilposten bare viser abonnementet.",
+  { v: 172, date: "2026-12-27", items: [
+    "En mobilregning med Strex-kjøp, som EasyPark (hos Chili: «Kjøp av varer og innholdstjenester»), deles i abonnementet og parkeringen. Parkeringen kan da føres på sin egen post, mens mobilposten bare viser abonnementet.",
   ] },
   { v: 170, date: "2026-12-26", items: [
     "Knappene under «Fakturaer» følger fargene: «Merk betalt» er grønn på det som gjenstår, og «Ikke betalt» er dempet på det som er betalt.",
