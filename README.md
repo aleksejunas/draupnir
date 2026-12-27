@@ -344,7 +344,8 @@ til side.
   `tests/fixtures/invoices/`).
 - **Én faktura på flere poster, og autotrekk:** Claude leser også hva en faktura
   består av (`parts`: tekst, beløp og post per del, for eksempel forsikringer
-  per type) og om den trekkes automatisk (`autopay`: AvtaleGiro, autotrekk). En
+  per type, eller abonnementet og Strex-kjøp som EasyPark på en mobilregning)
+  og om den trekkes automatisk (`autopay`: AvtaleGiro, autotrekk). En
   faktura med minst to deler fordeles: dialogen viser *Fordeling på postene* med
   posten Claude foreslo (kan endres, eller «Ny regning», som får kategorien til
   de andre delene), og hver del lagres som en egen rad i `invoices` med sin
