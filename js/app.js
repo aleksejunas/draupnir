@@ -2305,9 +2305,33 @@ function unsurePicker(items) {
   ];
 }
 
+// What a monthly item has actually cost lately (invoices, the bank, purchases;
+// not amounts typed in), over the last six months: the month's amount for one
+// month, else the average. Null if nothing is seen.
+const OBSERVED_FROM = { invoices: "fra fakturaen", bank: "fra banken", purchases: "fra kjøpene" };
+function observedAmount(it, now = todayYm()) {
+  if (it.currency || it.interval_days || it.once_date || (it.frequency || 1) !== 1) return null;
+  const months = [];
+  for (let i = 0; i < 6; i++) {
+    const ym = shiftYm(now, -i);
+    const acts = Store.actualsFor(ym);
+    const src = acts.source.get(it.id);
+    const auto = src && src !== "manual";
+    const v = auto ? acts.computed.get(it.id) : acts.purchases.get(it.id)?.sum;
+    if (v > 0) months.push({ ym, v, src: auto ? src : "purchases" });
+  }
+  if (!months.length) return null;
+  const amount = Math.round(months.reduce((s, m) => s + m.v, 0) / months.length);
+  const from = months.length === 1 ? `${OBSERVED_FROM[months[0].src]} for ${monthYear(months[0].ym)}` : `snitt av ${months.length} måneder`;
+  return { amount, from };
+}
+
 function unsureRow(it) {
+  // An item with no amount yet: start from what it has actually cost
+  const current = it.currency ? amountAtFx(it, todayYm()) : amountAt(it, todayYm());
+  const seen = observedAmount(it);
   const input = el("input", { type: "text", inputmode: it.currency ? "decimal" : "numeric", class: "amount-input",
-    value: String(it.currency ? amountAtFx(it, todayYm()) : amountAt(it, todayYm())).replace(".", ","),
+    value: String(!current && seen ? seen.amount : current).replace(".", ","),
     "data-focus-key": `confirm:${it.id}`, "aria-label": `Beløp for ${it.name}` });
   return el("div", { class: "get-right-amount", "data-nav": `confirm:${it.id}`, "data-item": it.id },
     el("span", { class: "row-text" }, el("span", { class: "row-name", text: it.name }),
@@ -2315,7 +2339,8 @@ function unsureRow(it) {
         // An item in a foreign currency: the amount is in it, so say which, and what it is in kroner
         it.currency ? `i ${FX_CURRENCIES[it.currency]?.name || it.currency} (${it.currency})` : "",
         it.interval_days ? "per utbetaling" : it.once_date ? "én gang" : freqLabel(it),
-        it.currency ? `≈ ${kr(amountAt(it, todayYm()))}` : ""].filter(Boolean).join(" · ") })),
+        it.currency ? `≈ ${kr(amountAt(it, todayYm()))}` : "",
+        seen ? `${kr(seen.amount)} ${seen.from}` : ""].filter(Boolean).join(" · ") })),
     it.currency ? el("span", { class: "fx-prefix", text: FX_CURRENCIES[it.currency]?.symbol.trim() || it.currency }) : null,
     input,
     el("button", { type: "button", class: "btn-ghost small-btn", text: "Stemmer",

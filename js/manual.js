@@ -9,7 +9,7 @@ const MANUAL = [
       <p>Draupnir er et budsjett for husholdningen. Du legger inn <b>poster</b> (inntekter og utgifter), fører det som faktisk skjer, og appen viser hva som blir igjen.</p>
       <ol>
         <li><b>Kom i gang</b> på velkomstkortet spør om inntekt, faste utgifter og saldo i fire korte steg. Ingenting lagres før siste steg, og ett «Angre» fjerner alt.</li>
-        <li><b>Få tallene på plass</b> øverst på Oversikt viser hva som mangler: startmåned, en inntekt med dag, saldo og usikre beløp.</li>
+        <li><b>Få tallene på plass</b> øverst på Oversikt viser hva som mangler: startmåned, en inntekt med dag, saldo og usikre beløp. Står en post på 0 kr og appen har sett hva den koster (på en faktura, i banken eller på kjøp de siste seks månedene), er beløpet fylt ut for deg, med hvor det kommer fra. Sjekk det og trykk «Stemmer».</li>
         <li><b>Vis meg rundt</b> (her under Hjelp) er en kort omvisning som ikke endrer noe.</li>
         <li><b>Personvern</b> (her under Hjelp) forteller hva appen lagrer hvor, og hvem som kan se det.</li>
         <li><b>Hva er nytt:</b> etter en oppdatering viser appen én gang hva som er endret. Vil du se det igjen, trykker du <i>Hva er nytt</i> under Hjelp.</li>

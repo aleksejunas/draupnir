@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 174, date: "2026-12-28", items: [
+    "«Få tallene på plass» fyller ut beløpet for en post som står på 0 kr, når appen har sett hva den koster: fra en faktura, fra banken eller fra kjøp. Det står hvor tallet kommer fra, for eksempel «166 kr fra fakturaen for november 2026».",
+  ] },
   { v: 173, date: "2026-12-27", items: [
     "En faktura som gjelder flere måneder (som en mobilregning med forrige måneds parkering og denne måneds abonnement), føres i måneden den forfaller, ikke i den første måneden i perioden.",
   ] },

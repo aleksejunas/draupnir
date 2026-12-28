@@ -218,7 +218,11 @@ til side.
   hva som er hvor. Den endrer ingen data. Piltaster og Esc virker.
 - **Få tallene på plass:** en liste øverst på Oversikt til startmåned, en
   inntekt med dag, saldo og usikre beløp er på plass. Usikre beløp står med de
-  største først; rett tallet og trykk «Stemmer». Kan skjules, og slås av under
+  største først; rett tallet og trykk «Stemmer». Står en månedlig post på 0 kr,
+  er feltet fylt ut med det den faktisk har kostet de siste seks månedene
+  (fakturaer, banken og kjøp, ikke det du har skrevet inn), med hvor tallet
+  kommer fra («166 kr fra fakturaen for november 2026», eller «snitt av 3
+  måneder»). Kan skjules, og slås av under
   *Oppsett → Funksjoner*.
 - **Saldo på sparekontoer:** under *Spar* skriver du inn hva som står på hver
   sparekonto (bankimporten fyller det også). Beløp du fører på kontoens sparemål
