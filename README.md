@@ -636,6 +636,9 @@ til side.
   enheten eller med `draupnir-bank-connected:<bank>` satt her), så telefonen
   og PC-en ikke tar kontoene fra hverandre. Hver transaksjon tas bare én gang.
   «Koble fra» tar bare bort kontoene valgt på denne enheten.
+- **Utelatte deler:** `replaceChildren`, `append` og `prepend` hopper over
+  `null`, `undefined` og `false` (øverst i `js/app.js`), så `cond ? el(…) :
+  null` aldri skrives ut som «null». Testen `nonull` går gjennom alle fanene.
 - **Tooltips:** knapper med bare et symbol får `title` fra `aria-label`
   (`addTooltip` i `el()` og for knappene i `index.html`). ✕ på en konto i
   Oppsett spør først (`confirmTap`: rød «Slett kontoen?», trykk igjen innen

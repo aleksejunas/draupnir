@@ -1005,9 +1005,9 @@ async function renderBank() {
     el("div", { class: "bank-provider", id: "bankRevolut" },
       eb?.sessionId ? bankStatus("eb", eb.needsLogin || (eb.validUntil && Date.parse(eb.validUntil) < Date.now()), bankRun(ebStartLogin), eb.validUntil)
         : ebSetup()),
-    at ? el("p", { class: "muted small", text: `Sist hentet ${new Date(at).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" })}.` }) : null,
+    at ? el("p", { class: "muted small", text: `Sist hentet ${new Date(at).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" })}.` }) : "",
     bankCanFetch() ? el("button", { type: "button", class: "btn-ghost", id: "bankFetchBtn", text: "Hent nå",
-      onclick: (e) => bankFetchNow(e.currentTarget) }) : null);
+      onclick: (e) => bankFetchNow(e.currentTarget) }) : "");
 }
 
 // This device fetches from a bank
@@ -1055,7 +1055,7 @@ function bankStatus(p, expired, relogin, validUntil = null) {
   const name = BANK_PROVIDERS[p].name;
   const feeds = myFeeds(p);
   const err = localStorage.getItem(bankErrorKey(p));
-  const until = validUntil && !expired ? ` Innloggingen varer til ${shortDate(validUntil.slice(0, 10))}.` : "";
+  const until = validUntil && !expired ? ` Innloggingen varer til ${shortDate(validUntil.slice(0, 10)).replace(/\.$/, "")}.` : "";
   return el("div", { class: "bank-provider", "data-provider": p },
     el("p", { class: "small" }, el("strong", { text: name }),
       ` · koblet til${expired ? ", men innloggingen har gått ut" : ""}. `,

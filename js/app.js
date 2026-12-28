@@ -1,5 +1,14 @@
 // Budget PWA: rendering and event handling.
 
+// A part left out with `cond ? el(...) : null` is skipped, not written as the
+// word «null»: replaceChildren, append and prepend take null as text
+for (const name of ["replaceChildren", "append", "prepend"]) {
+  const orig = Element.prototype[name];
+  Element.prototype[name] = function (...nodes) {
+    return orig.apply(this, nodes.filter((n) => n !== null && n !== undefined && n !== false));
+  };
+}
+
 const MONTH_NAMES = ["januar", "februar", "mars", "april", "mai", "juni", "juli",
   "august", "september", "oktober", "november", "desember"];
 const FREQ_LABEL = { 1: "hver måned", 3: "hvert kvartal", 12: "hvert år" };

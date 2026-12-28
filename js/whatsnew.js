@@ -7,6 +7,7 @@ const WHATS_NEW = [
   { v: 176, date: "2026-12-28", items: [
     "Bankkontoene mistet tilknytningen når du valgte kontoer på en annen enhet (telefonen tok dem fra PC-en og omvendt). Nå henter alle enhetene dine som er logget inn i banken, og du slipper å velge kontoene på nytt.",
     "Søket i bankreglene under «Rydd opp» mistet fokus etter første bokstav, så vim-tastene tok resten. Nå kan du skrive vanlig.",
+    "Under Bankkobling (og i Valuta) sto det «null» når noe ikke skulle vises, og datoen for Revolut-innloggingen fikk to punktum. Begge er rettet.",
   ] },
   { v: 175, date: "2026-12-28", items: [
     "Ny side under Oppsett: «Rydd opp». Den viser bankreglene (hvilken tekst fra banken som går til hvilken post), så du kan flytte eller slette dem. Den viser også beløp du har skrevet inn som overstyrer banken, poster uten aktivitet og poster med nesten samme navn.",
