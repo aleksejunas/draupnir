@@ -325,6 +325,7 @@ const MANUAL = [
       <ul>
         <li><b>Funksjoner:</b> slå av det du ikke bruker. Det som er lagret, blir liggende. Gjelder alle enhetene.</li>
         <li><b>Startmåned:</b> måneder før den telles ikke.</li>
+        <li><b>Rydd opp:</b> finner det som kan henge igjen fra tidligere. <i>Bankregler</i> viser hvilken tekst fra banken som føres på hvilken post: velg en annen post, eller slett regelen (×), så kommer neste trekk i «Til godkjenning». Regler som peker på en slettet eller oppsagt post, står først; søk for å finne en bestemt, for eksempel «onepark». <i>Beløp du har skrevet inn</i> er måneder der et tall du skrev, vinner over fakturaene eller banken («Bruk 800 kr» tar det bort). <i>Poster uten aktivitet</i> er månedlige poster appen ikke har sett på en faktura, i banken eller på et kjøp de siste tre månedene (vises når banken har hentet så lenge): «Si opp» eller «Behold». <i>Mulige duplikater</i> er poster med nesten samme navn, som «Lading» og «El-lading». Alt kan angres.</li>
         <li><b>Utseende:</b> lys eller mørk, eller følg telefonen.</li>
         <li><b>Tastatur:</b> vim-taster på PC. Trykk <kbd>?</kbd> for alle hurtigtastene.</li>
       </ul>`,

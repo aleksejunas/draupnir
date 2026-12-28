@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 175, date: "2026-12-28", items: [
+    "Ny side under Oppsett: «Rydd opp». Den viser bankreglene (hvilken tekst fra banken som går til hvilken post), så du kan flytte eller slette dem. Den viser også beløp du har skrevet inn som overstyrer banken, poster uten aktivitet og poster med nesten samme navn.",
+  ] },
   { v: 174, date: "2026-12-28", items: [
     "«Få tallene på plass» fyller ut beløpet for en post som står på 0 kr, når appen har sett hva den koster: fra en faktura, fra banken eller fra kjøp. Det står hvor tallet kommer fra, for eksempel «166 kr fra fakturaen for november 2026».",
   ] },

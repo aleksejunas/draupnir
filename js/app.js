@@ -2795,6 +2795,7 @@ function renderSettings() {
   renderFxSettings();
   renderBank();
   renderStartSetting();
+  if (typeof renderCleanup === "function") renderCleanup();
   renderHistory();
 }
 

@@ -1252,6 +1252,20 @@ const Store = {
     this.changed();
   },
 
+  // A bank rule taken away (also under its private id)
+  deleteImportRule(pattern) {
+    const rows = queryAll(this.db, "SELECT id FROM import_rules WHERE deleted = 0 AND (id = ? OR pattern = ?)", [pattern, pattern]);
+    if (!rows.length) return;
+    this.remember("Slettet importregel", rows.map((r) => ["import_rules", r.id]));
+    for (const r of rows) this.db.run("UPDATE import_rules SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), r.id]);
+    this.changed();
+  },
+
+  // The earliest month a bank transaction is stored for
+  firstTransactionYm() {
+    return queryAll(this.db, "SELECT MIN(ym) AS ym FROM transactions WHERE deleted = 0")[0]?.ym || null;
+  },
+
   // Purchases, newest first. ym optional; filter by item optional
   purchases({ ym = null, itemId = null, after = null } = {}) {
     const where = ["deleted = 0"];

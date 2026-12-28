@@ -156,6 +156,19 @@ til side.
   utgiftene koster i måneden og i året, og hvor mye som er faste og hvor mye som
   varierer. Hver rad viser snittet per måned, en stolpe og hvor stor andel det
   er. Valget huskes på enheten.
+- **Rydd opp** (*Oppsett*, `js/cleanup.js`): fire lister over det som kan
+  henge igjen fra tidligere versjoner. *Bankregler* (`import_rules` uten
+  prefiks, gruppert per banktekst med reglene per konto) med ny post eller
+  sletting (`Store.deleteImportRule`); regler til en slettet eller oppsagt
+  post står først, og listen kan søkes i. *Beløp du har skrevet inn* er
+  måneder fra startmåneden der et beløp i `actuals` overstyrer et annet beløp
+  fra fakturaer eller banken. *Poster uten aktivitet* er månedlige poster uten
+  faktura, banktransaksjon eller kjøp de siste tre månedene, når banken har
+  transaksjoner så langt tilbake; nye og nettopp endrede poster og poster du
+  har valgt å beholde (`cleanup_keep`) er ikke med. *Mulige duplikater* er
+  poster av samme slag med nesten samme navn (bare bokstaver, én bokstav fra
+  hverandre eller det ene inni det andre); «Ikke duplikater» lagres i
+  `cleanup_notdup`.
 - **Startmåned** (*Oppsett → Startmåned*, eller «Få tallene på plass» på
   Oversikt): måneder før du begynte telles ikke i året og får ingen
   månedsavslutning. Ingenting slettes.
