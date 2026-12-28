@@ -168,7 +168,8 @@ til side.
   har valgt å beholde (`cleanup_keep`) er ikke med. *Mulige duplikater* er
   poster av samme slag med nesten samme navn (bare bokstaver, én bokstav fra
   hverandre eller det ene inni det andre); «Ikke duplikater» lagres i
-  `cleanup_notdup`.
+  `cleanup_notdup`. Søket i bankreglene tegner bare listen på nytt, ikke
+  feltet, så det beholder fokus (og vim-tastene tar ikke bokstavene).
 - **Startmåned** (*Oppsett → Startmåned*, eller «Få tallene på plass» på
   Oversikt): måneder før du begynte telles ikke i året og får ingen
   månedsavslutning. Ingenting slettes.
@@ -630,7 +631,11 @@ til side.
   «Revolut NOK» osv. (`ebAccountName`). Listene i Bankkobling er alfabetiske.
   En ny tilkobling finner kontoene fra sist via bankens id eller nummeret i
   koblingen (`linkedAccountFor`), så kort og utenlandske kontoer uten norsk
-  kontonummer ikke lages på nytt.
+  kontonummer ikke lages på nytt. Kontoene du velger, hentes av alle enhetene
+  dine som er logget inn i banken (`myFeeds`: din `bankfeed`, valgt på denne
+  enheten eller med `draupnir-bank-connected:<bank>` satt her), så telefonen
+  og PC-en ikke tar kontoene fra hverandre. Hver transaksjon tas bare én gang.
+  «Koble fra» tar bare bort kontoene valgt på denne enheten.
 - **Tooltips:** knapper med bare et symbol får `title` fra `aria-label`
   (`addTooltip` i `el()` og for knappene i `index.html`). ✕ på en konto i
   Oppsett spør først (`confirmTap`: rød «Slett kontoen?», trykk igjen innen

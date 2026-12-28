@@ -222,29 +222,37 @@ function cleanupSection(title, hint, rows, empty, extra = null) {
   ].filter(Boolean);
 }
 
+// The rule list on its own, so typing in the search field doesn't rebuild the
+// field (it would lose focus, and vim keys would take the next letters)
+function cleanupRuleList(rules) {
+  const q = cleanupFilter.trim().toLowerCase();
+  const matching = rules.filter((r) => !q || r.text.includes(q) || (r.item?.name || "").toLowerCase().includes(q));
+  const shown = cleanupAllRules || q ? matching : matching.filter((r) => r.problem);
+  const toggle = !q && rules.length > shown.length
+    ? el("button", { type: "button", class: "link-btn small", text: `Vis alle ${rules.length} bankreglene`, onclick: () => { cleanupAllRules = true; renderCleanup(); } })
+    : null;
+  const empty = shown.length ? null : el("p", { class: "muted small",
+    text: !rules.length ? "Ingen bankregler ennå." : q ? "Ingen bankregler passer." : "Ingen bankregler peker på slettede eller oppsagte poster. Søk eller vis alle for å se dem." });
+  return [toggle, empty, ...shown.map(ruleRow)].filter(Boolean);
+}
+
 function renderCleanup() {
   const box = document.getElementById("cleanupBox");
   if (!box) return;
   noteBankCoverage();
   const rules = cleanupRules();
-  const q = cleanupFilter.trim().toLowerCase();
-  const matching = rules.filter((r) => !q || r.text.includes(q) || (r.item?.name || "").toLowerCase().includes(q));
-  const shownRules = cleanupAllRules || q ? matching : matching.filter((r) => r.problem);
+  const list = el("div", { class: "cleanup-rule-list" }, ...cleanupRuleList(rules));
   const filter = el("input", { type: "search", class: "cleanup-filter", placeholder: "Søk i bankreglene, f.eks. onepark",
     value: cleanupFilter, "aria-label": "Søk i bankreglene", "data-focus-key": "cleanup-filter" });
-  filter.addEventListener("input", () => { cleanupFilter = filter.value; renderCleanup(); });
-  const toggle = !q && rules.length > shownRules.length
-    ? el("button", { type: "button", class: "link-btn small", text: `Vis alle ${rules.length} bankreglene`, onclick: () => { cleanupAllRules = true; renderCleanup(); } })
-    : null;
+  filter.addEventListener("input", () => { cleanupFilter = filter.value; list.replaceChildren(...cleanupRuleList(rules)); });
   const overrides = cleanupOverrides();
   const dead = cleanupDead();
   const dups = cleanupDuplicates();
   box.replaceChildren(
-    ...cleanupSection("Bankregler",
-      "Hvilken tekst fra banken som føres på hvilken post. Velg en annen post, eller slett regelen med ×, så kommer neste trekk i «Til godkjenning».",
-      shownRules.map(ruleRow),
-      rules.length ? (q ? "Ingen bankregler passer." : "Ingen bankregler peker på slettede eller oppsagte poster. Søk eller vis alle for å se dem.") : "Ingen bankregler ennå.",
-      el("div", { class: "cleanup-rule-tools" }, filter, toggle)),
+    el("h3", { class: "settings-sub", text: `Bankregler${rules.length ? ` (${rules.length})` : ""}` }),
+    el("p", { class: "muted small", text: "Hvilken tekst fra banken som føres på hvilken post. Velg en annen post, eller slett regelen med ×, så kommer neste trekk i «Til godkjenning»." }),
+    el("div", { class: "cleanup-rule-tools" }, filter),
+    list,
     ...cleanupSection("Beløp du har skrevet inn",
       "Måneder der et beløp du skrev inn, vinner over det fakturaene eller banken gir.",
       overrides.map(overrideRow), "Ingen beløp du har skrevet inn, er forskjellige fra fakturaene eller banken."),

@@ -521,9 +521,32 @@ function setBankShare(account, share) {
     Store.setBankPurchasesPrivate(account.id, share === "all" ? null : bankShareOwner(account.id), label);
   });
 }
+// The accounts this device fetches from a bank: the person's own, on the
+// device that chose them or on any other device of theirs that is logged in to
+// the bank (phone and PC both fetch; a transaction is only taken once). Before
+// this, choosing accounts on one device made the other lose them.
 function myFeeds(provider) {
+  const here = bankConnectedHere(provider);
   return Store.accounts().map((a) => ({ account: a, feed: bankFeed(a.id) }))
-    .filter(({ feed }) => feed && feed.provider === provider && feed.person === (me || null) && feed.device === bankDeviceId());
+    .filter(({ feed }) => feed && feed.provider === provider && feed.person === (me || null)
+      && (feed.device === bankDeviceId() || here));
+}
+// Whether this device is logged in to a bank, kept from the last look in the
+// vault (the vault itself can only be read asynchronously)
+const bankConnectedKey = (p) => `draupnir-bank-connected:${p}`;
+function bankConnectedHere(provider) {
+  return localStorage.getItem(bankConnectedKey(provider)) === "1";
+}
+function noteBankConnected(provider, on) {
+  if (on) localStorage.setItem(bankConnectedKey(provider), "1");
+  else localStorage.removeItem(bankConnectedKey(provider));
+}
+async function readBankConnections() {
+  const sb1 = await BankVault.get("sb1").catch(() => null);
+  const eb = await BankVault.get("eb").catch(() => null);
+  noteBankConnected("sb1", !!sb1?.refreshToken);
+  noteBankConnected("eb", !!eb?.sessionId);
+  return { sb1, eb };
 }
 // One device per person fetches; the id tells this phone from the same person's PC
 function bankDeviceId() {
@@ -593,6 +616,7 @@ async function bankRefresh({ force = false } = {}) {
   const last = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
   const tried = Number(localStorage.getItem("draupnir-bank-tried") || 0);
   if (!force && (Date.now() - last < BANK_FETCH_EVERY || Date.now() - tried < BANK_WAIT_DEFAULT)) return null;
+  await readBankConnections();
   // What a locked account has taken is sealed here (seal.js): it waits for the password
   const byProvider = Object.keys(BANK_PROVIDERS).map((p) => [p, myFeeds(p).filter(({ account }) => !bankSeenLocked(account.id))])
     .filter(([, f]) => f.length);
@@ -974,8 +998,7 @@ async function renderBank() {
     return;
   }
   if (bankLinking) { box.replaceChildren(bankLinkForm()); return; }
-  const sb1 = await BankVault.get("sb1").catch(() => null);
-  const eb = await BankVault.get("eb").catch(() => null);
+  const { sb1, eb } = await readBankConnections();
   const at = Number(localStorage.getItem("draupnir-bank-fetched") || 0);
   box.replaceChildren(
     sb1?.refreshToken ? bankStatus("sb1", sb1.needsLogin, () => sb1StartLogin(sb1)) : sb1SetupForm(sb1),
@@ -1048,10 +1071,13 @@ function bankStatus(p, expired, relogin, validUntil = null) {
           const conn = await BankVault.get("eb");
           if (conn?.sessionId) await bankFetch(`eb/sessions/${conn.sessionId}`, { method: "DELETE" }).catch(() => {});
         }
+        // Only what this device chose: another device of yours keeps fetching
+        const chosenHere = myFeeds(p).filter(({ feed }) => feed.device === bankDeviceId());
         await BankVault.remove(p);
+        noteBankConnected(p, false);
         localStorage.removeItem(bankErrorKey(p));
         Store.batch("Koblet fra banken", () => {
-          for (const { account } of myFeeds(p)) Store.setSetting(`bankfeed:${account.id}`, null);
+          for (const { account } of chosenHere) Store.setSetting(`bankfeed:${account.id}`, null);
         });
         render();
       } })));
@@ -1135,7 +1161,7 @@ function bankLinkForm() {
     el("p", { class: "small" }, el("strong", { text: BANK_PROVIDERS[provider].name }),
       ": hvilke kontoer skal hentes? Kontoer med samme kontonummer er valgt allerede."),
     ...[...list].sort((x, y) => nbCompare(x.name || x.number, y.name || y.number)).map((b) => {
-      const taken = Store.accounts().find((a) => { const f = bankFeed(a.id); return f && f.ext === b.ext && (f.person !== (me || null) || f.device !== bankDeviceId()); });
+      const taken = Store.accounts().find((a) => { const f = bankFeed(a.id); return f && f.ext === b.ext && f.person !== (me || null); });
       return el("div", { class: "bank-link-row" },
         el("span", { class: "row-text" }, el("span", { class: "row-name", text: b.name || b.number }),
           el("span", { class: "row-meta", text: [validAccountNumber(b.number) ? formatAccountNumber(b.number) : b.number || "",
