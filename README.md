@@ -170,6 +170,20 @@ til side.
   hverandre eller det ene inni det andre); «Ikke duplikater» lagres i
   `cleanup_notdup`. Søket i bankreglene tegner bare listen på nytt, ikke
   feltet, så det beholder fokus (og vim-tastene tar ikke bokstavene).
+  *Kjøp fra kortlinjen* vises bare når det finnes noen: bankkjøp der
+  SpareBank 1 bare ga kortlinjen («3270 10.12 NOK 181.40 REMA 1000 GRORUD
+  1.0000»). Før v177 ble regelen for alle disse «. nok .», så de havnet på
+  samme post. Hvert kjøp kan flyttes (`Store.setPurchaseItem`, bare til
+  forbruksposter) eller slettes, og «Resten ser riktig ut» lagrer resten i
+  `cleanup_card_ok`.
+- **Kortlinjen fra SpareBank 1** (`cardText` i `js/bankimport.js`): kortnummer,
+  dato, valuta, beløp og kurs tas bort før regelen lages, så hver butikk får
+  sin egen («rema grorud», «entur app»), og kjøpet får butikknavnet. Lagrede
+  id-er (`bankTxId` og kjøp fra banken) bruker fortsatt den gamle lesingen
+  (`bankIdPattern`), så ingenting tas inn to ganger. Regler laget av
+  kortlinjen alene («. nok .») slettes når appen åpnes. Et kortkjøp hos
+  Revolut regnes som overføring til egen konto når en Revolut-konto er i
+  appen (`isRevolutTopUp`), fordi det du bruker, hentes fra Revolut.
 - **Startmåned** (*Oppsett → Startmåned*, eller «Få tallene på plass» på
   Oversikt): måneder før du begynte telles ikke i året og får ingen
   månedsavslutning. Ingenting slettes.

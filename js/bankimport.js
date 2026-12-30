@@ -127,7 +127,18 @@ function statementAccountNumber(txs) {
 // A transfer to or from another of our own accounts: not income, not a bill
 function isOwnTransfer(tx, ownNumbers, statementNumber) {
   const other = tx.amount > 0 ? tx.from : tx.to;
-  return !!other && other !== statementNumber && ownNumbers.has(other);
+  if (other && other !== statementNumber && ownNumbers.has(other)) return true;
+  return isRevolutTopUp(tx, statementNumber);
+}
+
+// Money put on our own Revolut with the card ("*3270 17.12 NOK 900.00
+// Revolut**4789*"), when a Revolut account is in the app: what is bought
+// with it comes from Revolut, so it would count twice
+function isRevolutTopUp(tx, statementNumber = "") {
+  if (!(tx.amount < 0) || !/^revolut\b/i.test(cardText(tx.text))) return false;
+  if (typeof Store === "undefined") return false;
+  return Store.accounts().some((a) => (!statementNumber || (a.number || "") !== statementNumber)
+    && (/revolut/i.test(a.name || "") || Store.setting(`bankfeed:${a.id}`)?.provider === "eb"));
 }
 
 // Money that comes back every month from the same sender, on about the same
@@ -186,20 +197,46 @@ function guessBillCategory(name) {
 // "Varekjøp NETFLIX.COM 866-579 dato 03.11" -> "netflix.com"
 // The id of a bank transaction of a bill or income: the same from the bank
 // feed and a CSV file of the same account
+// Stored ids keep the first way of reading the text (bankIdPattern), so a
+// transaction already stored is not taken again under a new id
 function bankTxId(date, amount, text) {
-  return `${date}:${amount}:${bankPattern(text)}`;
+  return `${date}:${amount}:${bankIdPattern(text)}`;
 }
 
-function bankPattern(text) {
-  return text.toLowerCase()
+function textWords(text) {
+  return String(text || "").toLowerCase()
     .replace(/\b(varekjøp|visa|vipps\*?|nettgiro|avtalegiro|efaktura|e-faktura|overføring|betaling|kortkjøp|reservert|til|fra)\b/g, " ")
     .replace(/\bdato\s*[\d.]+/g, " ")
     .replace(/[\d*#:/,-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .split(" ")
-    .slice(0, 3)
-    .join(" ");
+    .split(" ");
+}
+function bankIdPattern(text) {
+  return textWords(text).slice(0, 3).join(" ");
+}
+
+// SpareBank 1 sometimes gives the raw card line instead of the merchant:
+// "*3270 10.12 NOK 181.40 REMA 1000 GRORUD Kurs: 1.0000" -> "REMA 1000 GRORUD"
+const CARD_LINE = /^\*?\d{4}\s+\d{2}\.\d{2}\s+[A-Z]{3}\s+[\d.,]+\s+/;
+function cardText(text) {
+  const t = String(text || "").trim();
+  if (!CARD_LINE.test(t)) return t;
+  return t.replace(CARD_LINE, "").replace(/\s+(Kurs:\s*)?\d+[.,]\d{4}\s*$/i, "").trim() || t;
+}
+const isCardLine = (text) => CARD_LINE.test(String(text || "").trim());
+
+// The rule for a text: words only, without the card line around the merchant
+function bankPattern(text) {
+  return textWords(cardText(text)).filter((w) => /\p{L}/u.test(w)).slice(0, 3).join(" ");
+}
+
+// A rule made from the card line alone (". nok ." before v177): it sent every
+// such purchase to the same item
+function isEmptyBankRule(pattern) {
+  if (/^(butikk|vare|merke):/.test(pattern)) return false;
+  const words = pattern.replace(/@konto:.*$/, "").split(" ").filter((w) => /\p{L}/u.test(w));
+  return words.every((w) => w === "nok" || w === "kurs");
 }
 
 // Best item for a transaction: a learned rule, else an item name in the text
@@ -300,8 +337,8 @@ function applyBankImport(choices, opts = {}) {
     }
     for (const { tx, item } of asPurchases) {
       // Same id on a second import of the same file, so nothing is counted twice
-      const id = `bank:${tx.date}:${tx.amount}:${bankPattern(tx.text)}`;
-      Store.saveReceipt(id, [{ id, date: tx.date, store: tx.text.slice(0, 60), item_id: item.id,
+      const id = `bank:${tx.date}:${tx.amount}:${bankIdPattern(tx.text)}`;
+      Store.saveReceipt(id, [{ id, date: tx.date, store: cardText(tx.text).slice(0, 60), item_id: item.id,
         amount: -tx.amount, source: "bank", account_id: opts.accountId || null, private_person: opts.privatePerson || null }], "Kjøp fra banken");
     }
     if (account && Number.isFinite(opts.balance)) {
@@ -1022,6 +1059,6 @@ function initBankImport() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { parseBankCsv, parseCsvRows, parseBankAmount, parseBankDate, bankPattern, suggestItem, decodeBankFile,
+  module.exports = { parseBankCsv, parseCsvRows, parseBankAmount, parseBankDate, bankPattern, bankIdPattern, cardText, isEmptyBankRule, suggestItem, decodeBankFile,
     statementAccountNumber, isOwnTransfer, recurringIncome, recurringTransactions, guessBillCategory };
 }

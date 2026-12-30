@@ -3600,6 +3600,8 @@ async function main() {
   initAppLock();
   await Store.init();
   Store.onChange = scheduleSync;
+  // Rules made from SpareBank 1's card line alone sent every such purchase to one item
+  if (typeof isEmptyBankRule === "function") Store.dropImportRules(Store.importRules().map((r) => r.id).filter(isEmptyBankRule));
 
   for (const b of document.querySelectorAll(".tab[data-tab]")) {
     b.addEventListener("click", () => setTab(b.dataset.tab));

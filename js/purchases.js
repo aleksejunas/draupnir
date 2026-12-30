@@ -622,7 +622,7 @@ function purchaseRowExtras(it, acts) {
   ...list.map((p) => el("button", { type: "button", class: "purchase-row", "data-nav": `purchase:${p.id}`,
     onclick: () => openPurchaseDialog(p.receipt_id) },
   el("span", { class: "due-day", text: `${Number(p.date.slice(8))}.` }),
-  el("span", { class: "name", text: p.store || (p.source === "bank" ? "Fra banken" : "Kjøp") }),
+  el("span", { class: "name", text: cardText(p.store) || (p.source === "bank" ? "Fra banken" : "Kjøp") }),
   p.image_path ? el("span", { class: "receipt-flag", title: "Kvittering lagret", text: "kvittering" }) : null,
   el("span", { class: "amt", text: kr(p.amount) }))),
   ...hidden,

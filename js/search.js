@@ -104,7 +104,7 @@ function renderSearch() {
       },
       el("span", { class: "search-date", text: searchDate(h.p.date) }),
       el("span", { class: "search-main" },
-        el("span", { class: "search-title", text: h.p.store || h.item.name }),
+        el("span", { class: "search-title", text: cardText(h.p.store) || h.item.name }),
         el("span", { class: "muted small", text: [h.p.store ? h.item.name : "", sub, h.p.source === "bank" ? "fra banken" : ""].filter(Boolean).join(" · ") })),
       el("span", { class: "search-amount", text: kr(h.p.amount) })));
     }

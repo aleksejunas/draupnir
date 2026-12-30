@@ -1261,6 +1261,16 @@ const Store = {
     this.changed();
   },
 
+  // Rules taken away without an undo step (a repair when the app opens)
+  dropImportRules(patterns) {
+    const set = new Set(patterns);
+    const rows = queryAll(this.db, "SELECT id, pattern FROM import_rules WHERE deleted = 0").filter((r) => set.has(r.pattern ?? r.id));
+    if (!rows.length) return 0;
+    for (const r of rows) this.db.run("UPDATE import_rules SET deleted = 1, updated_at = ? WHERE id = ?", [this.stamp(), r.id]);
+    this.changed();
+    return rows.length;
+  },
+
   // The earliest month a bank transaction is stored for
   firstTransactionYm() {
     return queryAll(this.db, "SELECT MIN(ym) AS ym FROM transactions WHERE deleted = 0")[0]?.ym || null;
@@ -1283,6 +1293,13 @@ const Store = {
     for (const c of changes) {
       this.db.run("UPDATE purchases SET lines = ?, updated_at = ? WHERE id = ?", [JSON.stringify(c.lines), this.stamp(), c.id]);
     }
+    this.changed();
+  },
+
+  // A purchase moved to another item; one undo step with `label`
+  setPurchaseItem(id, itemId, label) {
+    this.remember(label, [["purchases", id]]);
+    this.db.run("UPDATE purchases SET item_id = ?, updated_at = ? WHERE id = ?", [itemId, this.stamp(), id]);
     this.changed();
   },
 

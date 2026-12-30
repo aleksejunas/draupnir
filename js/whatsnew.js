@@ -4,6 +4,11 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 177, date: "2026-12-30", items: [
+    "Når SpareBank 1 bare sender kortlinjen («3270 10.12 NOK 181.40 REMA 1000 GRORUD»), leser appen nå butikken ut av den. Før fikk alle slike kjøp samme bankregel, så de havnet på samme post (for eksempel Mat), også Entur og overføringer til Revolut. Nå får hver butikk sin egen regel, og kjøpet heter «REMA 1000 GRORUD».",
+    "Penger du setter inn på din egen Revolut med kortet, regnes som overføring mellom egne kontoer og føres ikke som et kjøp. Det du bruker, hentes jo fra Revolut.",
+    "Under Oppsett → Rydd opp står de kjøpene som ble ført med den gamle regelen, i «Kjøp fra kortlinjen». Flytt det som står på feil post, slett det som ikke er et kjøp, og trykk «Resten ser riktig ut».",
+  ] },
   { v: 176, date: "2026-12-28", items: [
     "Bankkontoene mistet tilknytningen når du valgte kontoer på en annen enhet (telefonen tok dem fra PC-en og omvendt). Nå henter alle enhetene dine som er logget inn i banken, og du slipper å velge kontoene på nytt.",
     "Søket i bankreglene under «Rydd opp» mistet fokus etter første bokstav, så vim-tastene tok resten. Nå kan du skrive vanlig.",

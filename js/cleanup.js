@@ -135,8 +135,8 @@ const pairKey = (a, b) => [a, b].sort().join("|");
 let cleanupAllRules = false;
 let cleanupFilter = "";
 
-function itemPicker(current, label, onpick) {
-  const items = choosableItems().slice().sort((a, b) => a.name.localeCompare(b.name, "nb"));
+function itemPicker(current, label, onpick, fits = () => true) {
+  const items = choosableItems().filter(fits).sort((a, b) => a.name.localeCompare(b.name, "nb"));
   const sel = el("select", { "aria-label": label },
     current ? null : el("option", { value: "", text: "Velg post …", selected: true }),
     ...items.map((it) => el("option", { value: it.id, selected: it.id === current?.id || null,
@@ -213,6 +213,54 @@ function duplicateRow([a, b]) {
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke duplikater", onclick: not })));
 }
 
+// ---- Purchases from the card line ----
+// Before v177 every purchase SpareBank 1 gave as a bare card line
+// ("*3270 10.12 NOK 181.40 REMA 1000 GRORUD") had the same rule, so they all
+// went to the item chosen for the first one. Listed until looked over.
+function cleanupCardPurchases() {
+  const ok = new Set(Store.setting("cleanup_card_ok") || []);
+  const start = startYm();
+  return Store.purchases().filter((p) => p.source === "bank" && isCardLine(p.store) && !ok.has(p.id)
+    && !isHiddenPurchase(p) && (!start || p.ym >= start));
+}
+
+function cardPurchaseRow(p) {
+  const item = Store.item(p.item_id);
+  const label = `«${cardText(p.store)}» ${Number(p.date.slice(8))}.${Number(p.date.slice(5, 7))}.`;
+  const spending = (it) => it.kind === "expense" && itemMode(it) === "spending";
+  const move = (itemId) => {
+    const text = `Kjøp ${label} → ${Store.item(itemId)?.name || ""}`;
+    Store.batch(text, () => {
+      Store.setPurchaseItem(p.id, itemId, text);
+      Store.setSetting("cleanup_card_ok", [...(Store.setting("cleanup_card_ok") || []), p.id]);
+    });
+    showToast(text, () => { undoSteps(1); render(); });
+    render();
+  };
+  const remove = el("button", { type: "button", class: "icon-btn", text: "×", "aria-label": `Slett kjøpet ${label}`,
+    onclick: () => {
+      const text = `Slettet kjøpet ${label} (${kr(p.amount)})`;
+      Store.deleteReceipt(p.receipt_id, text);
+      showToast(text, () => { undoSteps(1); render(); });
+      render();
+    } });
+  return el("div", { class: "cleanup-row" },
+    el("div", { class: "row-text" },
+      el("div", { class: "row-name", text: `${cardText(p.store)} · ${kr(p.amount)}` }),
+      el("div", { class: "row-meta", text: `${Number(p.date.slice(8))}. ${monthYear(p.ym)}` })),
+    el("div", { class: "cleanup-actions" }, itemPicker(item, `Post for kjøpet ${label}`, move, spending), remove));
+}
+
+function cardPurchasesOk(list) {
+  return el("button", { type: "button", class: "btn-ghost small-btn", text: "Resten ser riktig ut",
+    onclick: () => {
+      const text = "Kjøp fra kortlinjen sett over";
+      Store.batch(text, () => Store.setSetting("cleanup_card_ok", [...(Store.setting("cleanup_card_ok") || []), ...list.map((p) => p.id)]));
+      showToast(text, () => { undoSteps(1); render(); });
+      render();
+    } });
+}
+
 function cleanupSection(title, hint, rows, empty, extra = null) {
   return [
     el("h3", { class: "settings-sub", text: `${title}${rows.length ? ` (${rows.length})` : ""}` }),
@@ -248,7 +296,11 @@ function renderCleanup() {
   const overrides = cleanupOverrides();
   const dead = cleanupDead();
   const dups = cleanupDuplicates();
+  const cards = cleanupCardPurchases();
   box.replaceChildren(
+    ...(cards.length ? cleanupSection("Kjøp fra kortlinjen",
+      "Kjøp der banken bare ga kortlinjen («3270 10.12 NOK …»). Før v177 havnet alle disse på samme post. Flytt det som står feil, slett det som ikke er et kjøp (som en overføring til Revolut), og trykk «Resten ser riktig ut».",
+      cards.map(cardPurchaseRow), "", cardPurchasesOk(cards)) : []),
     el("h3", { class: "settings-sub", text: `Bankregler${rules.length ? ` (${rules.length})` : ""}` }),
     el("p", { class: "muted small", text: "Hvilken tekst fra banken som føres på hvilken post. Velg en annen post, eller slett regelen med ×, så kommer neste trekk i «Til godkjenning»." }),
     el("div", { class: "cleanup-rule-tools" }, filter),
