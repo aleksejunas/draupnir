@@ -264,6 +264,7 @@ label { font-size: 12px; color: var(--text-dim); }
 }
 .group-toggle[aria-expanded="false"] .chevron { transform: rotate(-45deg); margin-bottom: 0; }
 .group-card.collapsed .group-head { margin-bottom: 0; }
+.month-tools { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .group-toggle .chevron { transition: none; } }
 .group-sum { font-size: 13px; color: var(--text-dim); font-weight: 600; }
 .add-in-group { background: color-mix(in srgb, var(--cat) var(--tint), transparent); color: var(--cat); font-weight: 800; padding: 2px 10px; font-size: 18px; }

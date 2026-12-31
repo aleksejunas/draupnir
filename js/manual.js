@@ -55,6 +55,7 @@ const MANUAL = [
       <p><i>Måned</i> viser hver post for den valgte måneden. Skriv inn det som faktisk ble trukket eller kom inn. Faste poster er fylt ut, men kan overstyres.</p>
       <ul>
         <li>Bytt måned med pilene ‹ ›.</li>
+        <li>Trykk på et kategorinavn for å legge kategorien sammen. Da står bare antall poster og summen, for eksempel «2 poster · 6 273 kr / 6 000 kr». «Skjul alle» og «Vis alle» øverst gjelder alle kategoriene. Det du legger sammen her, gjelder ikke Poster, og valget huskes på enheten.</li>
         <li>Måneden du er i viser hva den <b>ventes å ende på</b>: ført beløp der det finnes, ellers budsjettet.</li>
         <li>Forbruksposter viser «brukt 3 200 av 8 000 kr» og listen over kjøpene.</li>
         <li>En regning som er langt over det vanlige, merkes «Uvanlig høyt».</li>

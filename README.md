@@ -904,9 +904,11 @@ eller `INSERT`.
   du i tillegg merke at den går på **autotrekk** eller **eFaktura**. Det er bare
   informasjon og vises på posten i lista. På inntekter heter feltet «Kommer inn
   på».
-- **Kategorier kan legges sammen** i *Poster*: trykk på kategorinavnet, så vises
-  bare antall poster og summen. «Skjul alle» og «Vis alle» øverst gjelder alle
-  kategoriene. Valget huskes på enheten.
+- **Kategorier kan legges sammen** i *Poster* og *Måned*: trykk på
+  kategorinavnet, så vises bare antall poster og summen (i *Måned* ført mot
+  budsjett, «2 poster · 6 273 kr / 6 000 kr»). «Skjul alle» og «Vis alle»
+  øverst gjelder alle kategoriene. Fanene huskes hver for seg på enheten
+  (`month:`-nøkler i `draupnir-collapsed`).
 - **Lys eller mørk:** følger systemet, men kan overstyres per enhet under
   *Oppsett → Utseende*.
 - **Oppsett:** personer, kontoer og bankkort, angrehistorikk, utseende,

@@ -4,6 +4,9 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 178, date: "2026-12-31", items: [
+    "Kategoriene i Måned kan legges sammen: trykk på kategorinavnet, så står bare antall poster og summen mot budsjettet. «Skjul alle» og «Vis alle» øverst. Det huskes på enheten, uavhengig av Poster.",
+  ] },
   { v: 177, date: "2026-12-30", items: [
     "Når SpareBank 1 bare sender kortlinjen («3270 10.12 NOK 181.40 REMA 1000 GRORUD»), leser appen nå butikken ut av den. Før fikk alle slike kjøp samme bankregel, så de havnet på samme post (for eksempel Mat), også Entur og overføringer til Revolut. Nå får hver butikk sin egen regel, og kjøpet heter «REMA 1000 GRORUD».",
     "Penger du setter inn på din egen Revolut med kortet, regnes som overføring mellom egne kontoer og føres ikke som et kjøp. Det du bruker, hentes jo fra Revolut.",

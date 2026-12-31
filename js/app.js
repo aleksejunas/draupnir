@@ -2737,14 +2737,16 @@ function renderMonth() {
       }), moreButton(it)));
   };
 
-  const section = (title, list, color) => {
+  // Folded apart from Poster: "month:expense:Mat"
+  const section = (kind, title, list, color) => {
     const actual = list.reduce((s, it) => s + (actualOf(it, acts, viewYm) ?? 0), 0);
     const budget = list.reduce((s, it) => s + monthly(it, viewYm), 0);
-    const subs = [...groupBy(list, (it) => it.subcategory)];
-    return el("div", { class: "card group-card", style: `--cat:${color}` },
+    const key = `month:${kind}:${title}`;
+    const collapsed = collapsedGroups.has(key);
+    const subs = collapsed ? [] : [...groupBy(list, (it) => it.subcategory)];
+    return el("div", { class: `card group-card${collapsed ? " collapsed" : ""}`, style: `--cat:${color}` },
       el("div", { class: "group-head" },
-        el("h3", { text: title }),
-        el("span", { class: "group-sum", text: `${kr(actual)} / ${kr(budget)}` })),
+        groupToggle(key, title, `${kr(actual)} / ${kr(budget)}`, list.length)),
       ...subs.map(([sub, rows]) => [
         sub ? el("div", { class: "sub-head", text: sub }) : null,
         ...rows.map(row),
@@ -2754,16 +2756,23 @@ function renderMonth() {
   const incomes = items.filter((it) => it.kind === "income");
   const expenses = items.filter((it) => it.kind === "expense");
   const parts = [];
+  const keys = [...new Set(items.map((it) => `month:${it.kind}:${it.category || NO_CATEGORY}`))];
+  if (keys.length > 1) {
+    const all = keys.every((k) => collapsedGroups.has(k));
+    parts.push(el("div", { class: "month-tools" },
+      el("button", { type: "button", class: "btn-ghost small-btn", "data-nav": "month-fold-all", text: all ? "Vis alle" : "Skjul alle",
+        onclick: () => setCollapsed(keys, !all) })));
+  }
   if (incomes.length) {
     parts.push(el("h2", { class: "section-title income", text: "Inntekter" }));
     for (const [cat, list] of groupBy(incomes, (it) => it.category || NO_CATEGORY)) {
-      parts.push(section(cat, list, "var(--teal)"));
+      parts.push(section("income", cat, list, "var(--teal)"));
     }
   }
   if (expenses.length) {
     parts.push(el("h2", { class: "section-title", text: "Utgifter" }));
     for (const [cat, list] of groupBy(expenses, (it) => it.category || NO_CATEGORY)) {
-      parts.push(section(cat, list, categoryColor(cat)));
+      parts.push(section("expense", cat, list, categoryColor(cat)));
     }
   }
   box.replaceChildren(...parts);
@@ -2771,7 +2780,8 @@ function renderMonth() {
 
 // ---- Items ----
 
-// Categories folded together in Poster, per device: "expense:Abonnement"
+// Categories folded together, per device: "expense:Abonnement" in Poster,
+// "month:expense:Abonnement" in Måned
 const COLLAPSED_KEY = "draupnir-collapsed";
 const collapsedGroups = new Set((() => {
   try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY)) || []; } catch { return []; }
@@ -2779,7 +2789,8 @@ const collapsedGroups = new Set((() => {
 function setCollapsed(keys, collapsed) {
   for (const k of keys) collapsed ? collapsedGroups.add(k) : collapsedGroups.delete(k);
   try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsedGroups])); } catch { /* not kept */ }
-  renderItems();
+  if (keys.some((k) => k.startsWith("month:"))) renderMonth();
+  else renderItems();
 }
 
 // The category name and sum: a button that folds the card
