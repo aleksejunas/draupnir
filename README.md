@@ -173,7 +173,7 @@ til side.
   har valgt å beholde (`cleanup_keep`) er ikke med. *Mulige duplikater* er
   poster av samme slag med nesten samme navn (bare bokstaver, én bokstav fra
   hverandre eller det ene inni det andre); «Ikke duplikater» lagres i
-  `cleanup_notdup`. Søket i bankreglene tegner bare listen på nytt, ikke
+  `cleanup_notdup`, og «Slå sammen …» slår dem sammen (se under). Søket i bankreglene tegner bare listen på nytt, ikke
   feltet, så det beholder fokus (og vim-tastene tar ikke bokstavene).
   *Kjøp fra kortlinjen* vises bare når det finnes noen: bankkjøp der
   SpareBank 1 bare ga kortlinjen («3270 10.12 NOK 181.40 REMA 1000 GRORUD
@@ -181,6 +181,15 @@ til side.
   samme post. Hvert kjøp kan flyttes (`Store.setPurchaseItem`, bare til
   forbruksposter) eller slettes, og «Resten ser riktig ut» lagrer resten i
   `cleanup_card_ok`.
+- **Slå sammen poster** (⋯-menyen «Slå sammen med …», eller «Slå sammen …»
+  under *Mulige duplikater*, `Store.mergeItems`): kjøp, banktransaksjoner,
+  fakturaer, bankregler, lån og øremerking flyttes til posten som beholdes.
+  Beløp skrevet inn i samme måned legges sammen, og den andre posten slettes,
+  i ett angresteg. Poster av ulikt slag (inntekt og utgift), og en privat og
+  en delt post, kan ikke slås sammen.
+- **Hvorfor Bankkobling ikke henter** (`bankNoFeedsText`): er kontoene valgt
+  av en annen person enn «Hvem er du» på enheten, eller på en annen enhet som
+  denne ikke er logget inn som, står det i stedet for «Ingen kontoer valgt».
 - **Kortlinjen fra SpareBank 1** (`cardText` i `js/bankimport.js`): kortnummer,
   dato, valuta, beløp og kurs tas bort før regelen lages, så hver butikk får
   sin egen («rema grorud», «entur app»), og kjøpet får butikknavnet. Lagrede

@@ -743,6 +743,37 @@ const Store = {
     this.changed();
   },
 
+  // Two items made one: everything on `fromId` (purchases, bank transactions,
+  // invoices, bank rules, loans, typed-in amounts, earmarks) moves to `toId`,
+  // and `fromId` is deleted. A month typed in on both is added up. One undo step.
+  mergeItems(fromId, toId, label) {
+    if (!fromId || !toId || fromId === toId) return;
+    const moved = ["purchases", "transactions", "invoices", "import_rules", "loans"];
+    const rows = moved.flatMap((t) => queryAll(this.db, `SELECT id FROM ${t} WHERE item_id = ? AND deleted = 0`, [fromId]).map((r) => [t, r.id]));
+    const acts = queryAll(this.db, "SELECT * FROM actuals WHERE item_id = ? AND deleted = 0", [fromId]);
+    const newId = (a) => `${toId}:${a.pay_date || a.ym}`;
+    const marks = this.setting("earmarks") || {};
+    const marked = Object.keys(marks).filter((k) => marks[k] === fromId);
+    this.remember(label, [["items", fromId], ...rows, ...acts.flatMap((a) => [["actuals", a.id], ["actuals", newId(a)]]),
+      ...(marked.length ? [["settings", "earmarks"]] : [])]);
+    const now = this.stamp();
+    for (const t of moved) this.db.run(`UPDATE ${t} SET item_id = ?, updated_at = ? WHERE item_id = ? AND deleted = 0`, [toId, now, fromId]);
+    for (const a of acts) {
+      const there = queryAll(this.db, "SELECT amount FROM actuals WHERE id = ? AND deleted = 0", [newId(a)])[0];
+      const amount = there && there.amount !== null && a.amount !== null ? there.amount + a.amount : there?.amount ?? a.amount;
+      this.db.run(`INSERT OR REPLACE INTO actuals(id, item_id, ym, pay_date, amount, updated_at, deleted) VALUES(?, ?, ?, ?, ?, ?, 0)`,
+        [newId(a), toId, a.ym, a.pay_date || null, amount, now]);
+      this.db.run("UPDATE actuals SET deleted = 1, updated_at = ? WHERE id = ?", [now, a.id]);
+    }
+    if (marked.length) {
+      const next = { ...marks };
+      for (const k of marked) next[k] = toId;
+      this.db.run("INSERT OR REPLACE INTO settings(id, value, sealed, updated_at, deleted) VALUES('earmarks', ?, NULL, ?, 0)", [JSON.stringify(next), now]);
+    }
+    this.db.run("UPDATE items SET deleted = 1, updated_at = ? WHERE id = ?", [now, fromId]);
+    this.changed();
+  },
+
   // item_id -> amount for one month. Single payments of weekly/biweekly items
   // are in map.payments: item_id -> Map(day of month -> amount)
   actualsFor(ym) {

@@ -210,7 +210,68 @@ function duplicateRow([a, b]) {
     el("div", { class: "cleanup-actions" },
       el("button", { type: "button", class: "btn-ghost small-btn", text: `Åpne ${a.name}`, onclick: () => openItemDialog(Store.item(a.id)) }),
       el("button", { type: "button", class: "btn-ghost small-btn", text: `Åpne ${b.name}`, onclick: () => openItemDialog(Store.item(b.id)) }),
+      el("button", { type: "button", class: "btn-ghost small-btn", text: "Slå sammen …", onclick: () => openMergeDialog(a, b) }),
       el("button", { type: "button", class: "btn-ghost small-btn", text: "Ikke duplikater", onclick: not })));
+}
+
+// ---- Merging two items ----
+
+// Why two items can't be merged, or "" if they can
+function mergeBlock(from, to) {
+  if (!from || !to || from.id === to.id) return "Velg en annen post.";
+  if (from.kind !== to.kind) return "En inntekt og en utgift kan ikke slås sammen.";
+  if (!!from.private !== !!to.private || (from.private && from.person_id !== to.person_id)) return "En privat post kan bare slås sammen med en annen privat post som tilhører samme person.";
+  return "";
+}
+
+function mergeInto(from, to) {
+  const why = mergeBlock(from, to);
+  if (why) { showToast(why); return false; }
+  const label = `Slo sammen «${from.name}» med «${to.name}»`;
+  Store.mergeItems(from.id, to.id, label);
+  showToast(label, () => { undoSteps(1); render(); });
+  render();
+  return true;
+}
+
+// «Slå sammen …»: which item to keep (the other's purchases, bank
+// transactions, invoices and bank rules move to it). With `other` the choice
+// is between the two; without, any item of the same kind.
+function openMergeDialog(item, other = null) {
+  let d = document.getElementById("mergeDialog");
+  if (!d) { d = el("dialog", { id: "mergeDialog", "aria-labelledby": "mergeTitle" }); document.body.append(d); }
+  const choices = other ? [item, other]
+    : choosableItems().filter((it) => it.id !== item.id && it.kind === item.kind).sort((a, b) => a.name.localeCompare(b.name, "nb"));
+  const keep = el("select", { id: "mergeKeep", "aria-label": "Posten som beholdes" },
+    other ? null : el("option", { value: "", text: "Velg post …", selected: true }),
+    ...choices.map((it, i) => el("option", { value: it.id, text: it.name, selected: other && i === 0 || null })));
+  const effect = el("p", { class: "hint" });
+  const go = el("button", { type: "button", class: "btn-primary", text: "Slå sammen" });
+  const pair = () => {
+    const to = Store.item(keep.value);
+    const from = other ? Store.item(keep.value === item.id ? other.id : item.id) : item;
+    return { from, to };
+  };
+  const update = () => {
+    const { from, to } = pair();
+    const why = to ? mergeBlock(from, to) : "Velg posten som skal beholdes.";
+    go.disabled = !!why;
+    if (why) { effect.textContent = why; return; }
+    const purchases = Store.purchases({ itemId: from.id }).length;
+    const invoices = Store.invoices().filter((r) => r.item_id === from.id).length;
+    const what = [purchases ? `${purchases} kjøp` : "", invoices ? `${invoices} ${invoices === 1 ? "faktura" : "fakturaer"}` : ""].filter(Boolean).join(", ");
+    effect.textContent = `${what ? `${what}, ` : ""}banktransaksjoner, bankregler og beløp du har skrevet inn på «${from.name}» flyttes til «${to.name}», og «${from.name}» slettes. «${to.name}» beholder navn, budsjett og innstillinger. Kan angres.`;
+  };
+  keep.addEventListener("change", update);
+  go.onclick = () => { const { from, to } = pair(); if (mergeInto(from, to)) d.close(); };
+  d.replaceChildren(
+    el("h2", { id: "mergeTitle", text: other ? "Slå sammen to poster" : `Slå sammen «${item.name}» med …` }),
+    el("div", { class: "field" }, el("label", { for: "mergeKeep", text: other ? "Behold" : "Flytt alt til" }), keep),
+    effect,
+    el("div", { class: "dialog-actions" },
+      el("button", { type: "button", class: "btn-ghost", text: "Avbryt", onclick: () => d.close() }), go));
+  update();
+  d.showModal();
 }
 
 // ---- Purchases from the card line ----

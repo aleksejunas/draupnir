@@ -3324,6 +3324,8 @@ function openRowMenu(button, item) {
         if (item.end_ym) resumeItem(item);
         else cancelItem(item, lastPaidMonth(item));
       } }) : null,
+    typeof openMergeDialog === "function" && !item.synthetic ? el("button", { type: "button", role: "menuitem", text: "Slå sammen med …",
+      onclick: () => { closeRowMenu(); openMergeDialog(Store.item(item.id)); } }) : null,
     el("button", { type: "button", role: "menuitem", class: "danger", text: "Slett",
       onclick: () => { closeRowMenu(); deleteItem(item); } }),
   ].filter(Boolean));

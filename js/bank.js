@@ -531,6 +531,20 @@ function myFeeds(provider) {
     .filter(({ feed }) => feed && feed.provider === provider && feed.person === (me || null)
       && (feed.device === bankDeviceId() || here));
 }
+// Why this device fetches nothing from a bank, when accounts are chosen: they
+// were chosen by someone else (or as another «Hvem er du»), or on another
+// device while this one isn't logged in
+function bankNoFeedsText(provider) {
+  const all = Store.accounts().map((a) => bankFeed(a.id)).filter((f) => f && f.provider === provider);
+  if (!all.length) return "Ingen kontoer valgt ennå.";
+  const who = (id) => (id ? personName(id) : "ingen valgt");
+  const other = all.filter((f) => f.person !== (me || null));
+  if (other.length) {
+    const names = [...new Set(other.map((f) => who(f.person)))].join(", ");
+    return `Ingen kontoer valgt for «${who(me)}» på denne enheten. ${other.length} ${other.length === 1 ? "konto er" : "kontoer er"} valgt av «${names}»: er det deg, velg det under Oppsett → Personer → Hvem er du. Ellers trykker du «Velg kontoer».`;
+  }
+  return `${all.length} ${all.length === 1 ? "konto er" : "kontoer er"} valgt på en annen enhet. Logg inn i banken her for å hente dem også.`;
+}
 // Whether this device is logged in to a bank, kept from the last look in the
 // vault (the vault itself can only be read asynchronously)
 const bankConnectedKey = (p) => `draupnir-bank-connected:${p}`;
@@ -1059,7 +1073,7 @@ function bankStatus(p, expired, relogin, validUntil = null) {
   return el("div", { class: "bank-provider", "data-provider": p },
     el("p", { class: "small" }, el("strong", { text: name }),
       ` · koblet til${expired ? ", men innloggingen har gått ut" : ""}. `,
-      feeds.length ? `Henter ${feeds.map((f) => f.account.name).sort(nbCompare).join(", ")}.` : "Ingen kontoer valgt ennå.", until),
+      feeds.length ? `Henter ${feeds.map((f) => f.account.name).sort(nbCompare).join(", ")}.` : bankNoFeedsText(p), until),
     err ? el("p", { class: "bad-text small", text: err }) : null,
     el("div", { class: "footer-actions" },
       expired || err?.includes("Logg inn")

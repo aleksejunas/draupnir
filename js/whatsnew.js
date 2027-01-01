@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 181, date: "2027-01-01", items: [
+    "Slå sammen poster: «Slå sammen med …» i ⋯-menyen på en post, eller «Slå sammen …» under Mulige duplikater i Rydd opp. Kjøp, banktrekk, fakturaer og bankregler flyttes til posten du beholder, og den andre slettes. Kan angres.",
+    "Henter ikke Bankkobling noe, står det nå hvorfor: at kontoene er valgt av en annen person enn «Hvem er du» på enheten, eller på en annen enhet.",
+  ] },
   { v: 180, date: "2027-01-01", items: [
     "Kredittkortfakturaer: Claude leser minstebeløpet, og du velger om du betaler hele beløpet eller minstebeløpet. Det du velger, blir beløpet på fakturaen og på regningen.",
     "Retter du beløpet i fakturavinduet før du lager en ny regning, får regningen nå det beløpet, ikke det fra fakturaen. Teksten om hva som lages, bruker navnet du har skrevet.",
