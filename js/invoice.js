@@ -342,7 +342,7 @@ function invoiceSchema(keys) {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["is_invoice", "doc_type", "sender", "issue_date", "amount", "currency", "due", "account_number", "kid", "line_items", "parts", "autopay", "item", "name", "category", "confidence"],
+    required: ["is_invoice", "doc_type", "sender", "issue_date", "amount", "currency", "due", "account_number", "kid", "line_items", "parts", "autopay", "min_amount", "item", "name", "category", "confidence"],
     properties: {
       is_invoice: { type: "boolean" },
       doc_type: { type: "string", enum: ["invoice", "reminder"] },
@@ -373,6 +373,7 @@ function invoiceSchema(keys) {
         },
       },
       autopay: { type: "boolean" },
+      min_amount: { type: "number" },
       item: { type: "string", enum: [...keys, ""] },
       name: { type: "string" },
       category: { type: "string" },
@@ -412,6 +413,8 @@ function invoicePrompt(items, keyOf) {
     "  En mobilregning med kjøp fra tredjepart (Strex, «betalt med mobilen», «tredjepartstjenester», «kjøp av varer og",
     "  innholdstjenester», EasyPark eller annen parkering; se også spesifikasjonen på de neste sidene) deles også: abonnementet er én del, og hver slik tjeneste er sin egen del (text f.eks. «EasyPark» eller",
     "  «Strex-kjøp»), på parkeringsposten for parkering hvis den finnes, ellers tom streng. Flere parkeringer er én del.",
+    "- min_amount: minstebeløpet du kan betale, når dokumentet har et i tillegg til totalbeløpet (kredittkortfaktura:",
+    "  «minstebeløp», «minste beløp å betale», «laveste beløp», «minimum»), i valutaen på dokumentet. 0 hvis det ikke står.",
     "- autopay: true hvis dokumentet sier at beløpet trekkes automatisk (AvtaleGiro, autotrekk, «trekkes fra kontoen din», «belastes konto»), ellers false.",
     "- item: hvilken budsjettpost dokumentet hører til, ut fra hva det gjelder (strøm, forsikring, fagforening …).",
     "  Velg ikke en post bare fordi den ligner litt: passer ingen, bruk tom streng.",
@@ -464,6 +467,7 @@ async function invoiceInKroner(data) {
   const date = isIsoDate(data.due) && data.due <= isoToday() ? data.due : isoToday();
   const factor = ((await rateOn(data.currency, date))?.rate || fxRate(data.currency)) * (1 + fxMarkup() / 100);
   return { ...data, foreign: fxText(data.currency, data.amount), amount: data.amount * factor,
+    min_amount: data.min_amount ? data.min_amount * factor : 0,
     line_items: (data.line_items || []).map((l) => ({ ...l, amount: l.amount * factor })),
     parts: (data.parts || []).map((p) => ({ ...p, amount: p.amount * factor })) };
 }
@@ -780,6 +784,9 @@ function renderInvoice(data, preview = {}) {
   const plan = planInvoiceImport(data, visibleInvoices(), (fp) => !!Store.setting(`invoicedoc:${fp}`), today);
   const reminder = data.doc_type === "reminder";
   const due = isIsoDate(data.due) ? data.due : !reminder && plan.lines.length === 1 ? plan.lines[0].due : null;
+  // A credit card bill: pay all of it or the minimum
+  const min = Math.round(Number(data.min_amount) || 0);
+  const minAmount = min > 0 && min < plan.total ? min : 0;
   const thumb = !preview.url ? null : preview.pdf
     ? el("a", { class: "invoice-thumb is-pdf", href: preview.url, target: "_blank", rel: "noopener", text: "Åpne PDF-en" })
     : el("a", { class: "invoice-thumb", href: preview.url, target: "_blank", rel: "noopener", title: "Åpne bildet" },
@@ -791,7 +798,8 @@ function renderInvoice(data, preview = {}) {
       { unsure: unsure("due") }),
     copyField("Kontonummer", data.account_number, unsure("account_number")),
     copyField("KID", data.kid, unsure("kid")),
-    data.autopay ? invoiceField("Betales", "Trekkes automatisk (AvtaleGiro)") : null);
+    data.autopay ? invoiceField("Betales", "Trekkes automatisk (AvtaleGiro)") : null,
+    minAmount ? invoiceField("Minstebeløp", kr(minAmount)) : null);
   const save = document.getElementById("invoiceSaveBtn");
   const body = document.getElementById("invoiceBody");
   if (plan.status === "duplicate") {
@@ -821,6 +829,7 @@ function renderInvoice(data, preview = {}) {
   const effect = el("div", { class: "invoice-effect" });
   const warn = el("p", { class: "invoice-warn" });
 
+  const amountInputs = [];
   const lineRows = plan.lines.map((l, i) => {
     const label = [l.invoice_no ? `Faktura ${l.invoice_no}` : plan.lines.length > 1 ? "Uten fakturanummer" : "Fakturaen",
       l.period_start ? `${shortDate(l.period_start).replace(/^\S+ /, "")}–${l.period_end ? `${shortDate(l.period_end).replace(/^\S+ /, "")} ${l.period_end.slice(0, 4)}` : ""}` : ""]
@@ -837,6 +846,7 @@ function renderInvoice(data, preview = {}) {
     const amount = el("input", { type: "text", inputmode: "numeric", value: String(l.amount), "aria-label": "Beløp" });
     month.addEventListener("input", () => { edits[i].ym = month.value || l.ym; update(); });
     amount.addEventListener("input", () => { edits[i].amount = parseAmount(amount.value); update(); });
+    amountInputs[i] = amount;
     return el("div", { class: "invoice-line" }, head, el("div", { class: "invoice-line-edit" }, month, amount, el("span", { text: "kr" })));
   });
 
@@ -860,6 +870,18 @@ function renderInvoice(data, preview = {}) {
     });
   }
 
+  // All or the minimum: the choice becomes the invoice's amount
+  const payChoice = minAmount && plan.lines.length === 1 && !plan.lines[0].match && !split ? (() => {
+    const pick = (amount) => { edits[0].amount = amount; amountInputs[0].value = String(amount); update(); };
+    const option = (value, text, checked) => el("label", { class: "invoice-pay-option" },
+      el("input", { type: "radio", name: "invoicePay", value, checked: checked || null, onchange: () => pick(value === "min" ? minAmount : plan.total) }),
+      el("span", { text }));
+    return el("fieldset", { class: "field invoice-pay" },
+      el("legend", { text: "Hva betaler du?" }),
+      option("all", `Hele beløpet, ${kr(plan.total)}`, true),
+      option("min", `Minstebeløpet, ${kr(minAmount)}`, false));
+  })() : null;
+
   // A new bill: its name (short, editable) and the account it is paid from
   const newName = el("input", { type: "text", id: "invoiceNewName", class: "invoice-new-name", value: shortBillName(data.name || data.sender),
     placeholder: "Navn på den nye posten" });
@@ -873,13 +895,14 @@ function renderInvoice(data, preview = {}) {
     const itemId = select.value;
     const target = Store.item(itemId);
     const sum = plan.lines.reduce((s, l, i) => s + (l.match ? l.match.amount : edits[i].amount || 0), 0);
+    const paysMin = payChoice && edits[0].amount === minAmount;
     const bad = edits.some((e, i) => !plan.lines[i].match && !(Number.isFinite(e.amount) && e.amount > 0))
       || (split && edits[0].parts.some((p) => !(Number.isFinite(p.amount) && p.amount >= 0)));
     const partSum = split ? edits[0].parts.reduce((s, p) => s + (p.amount || 0), 0) : 0;
     const mixed = !split && fresh && target && otherSender(target.id);
     warn.textContent = bad ? "Et beløp er ikke et tall."
       : mixed ? `${target.name} får fakturaer fra en annen avsender enn ${data.sender || "denne"}. Er dette et annet abonnement, velg «Ny regning …».`
-      : sum !== plan.total ? `Linjene blir ${kr(sum)}, men totalen er ${kr(plan.total)}. Sjekk beløpene mot fakturaen.`
+      : sum !== plan.total && !paysMin ? `Linjene blir ${kr(sum)}, men totalen er ${kr(plan.total)}. Sjekk beløpene mot fakturaen.`
       : split && partSum !== edits[0].amount ? `Delene blir ${kr(partSum)}, men fakturaen er ${kr(edits[0].amount)}. Forskjellen føres på den første.` : "";
     warn.hidden = !warn.textContent;
     save.disabled = bad;
@@ -899,7 +922,8 @@ function renderInvoice(data, preview = {}) {
     }
     if (!target) {
       const first = plan.lines.find((l) => !l.match);
-      effect.replaceChildren(el("p", { class: "hint", text: `Lager en ny regning, ${data.name || data.sender || "Regning"}, på ${kr(first.amount)} i måneden${first.due ? ` med trekk den ${Number(first.due.slice(8))}.` : ""}, og fører fakturaene på den. Du ser over regningen etterpå.` }));
+      const amount = edits[plan.lines.indexOf(first)]?.amount ?? first.amount;
+      effect.replaceChildren(el("p", { class: "hint", text: `Lager en ny regning, ${newName.value.trim() || shortBillName(data.name || data.sender) || "Regning"}, på ${kr(amount)} i måneden${first.due ? ` med trekk den ${Number(first.due.slice(8))}.` : ""}, og fører fakturaene på den. Du ser over regningen etterpå.` }));
       return;
     }
     // What each month of the bill becomes: the sum of its invoices
@@ -920,10 +944,12 @@ function renderInvoice(data, preview = {}) {
       })));
   }
   select.addEventListener("change", update);
+  newName.addEventListener("input", update);
 
   body.replaceChildren(...[
     el("div", { class: "invoice-head" }, thumb, summary),
     el("div", { class: "invoice-lines" }, ...lineRows),
+    payChoice,
     warn,
     split ? el("h3", { class: "settings-sub", text: "Fordeling på postene" }) : null,
     ...partRows,
@@ -997,7 +1023,9 @@ function storeInvoice(plan, data, itemId, edits, fresh_ = {}) {
       }) }];
       itemId = edits[0].parts[0].item;
     } else if (fresh && !Store.item(itemId)) {
-      itemId = newInvoiceBill(newName || data.name || data.sender, data.category, fresh.amount, fresh.due, data.autopay, accountId);
+      // The amount as edited in the dialog (the minimum of a credit card bill, say)
+      const amount = edits[plan.lines.indexOf(fresh)]?.amount || fresh.amount;
+      itemId = newInvoiceBill(newName || data.name || data.sender, data.category, amount, fresh.due, data.autopay, accountId);
       created.push(itemId);
     }
     rows = invoiceRows(plan, itemId, edits);

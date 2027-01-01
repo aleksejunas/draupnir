@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 180, date: "2027-01-01", items: [
+    "Kredittkortfakturaer: Claude leser minstebeløpet, og du velger om du betaler hele beløpet eller minstebeløpet. Det du velger, blir beløpet på fakturaen og på regningen.",
+    "Retter du beløpet i fakturavinduet før du lager en ny regning, får regningen nå det beløpet, ikke det fra fakturaen. Teksten om hva som lages, bruker navnet du har skrevet.",
+  ] },
   { v: 179, date: "2027-01-01", items: [
     "Sjekklisten på lønningsdagen ba om hele månedens overføringer hver gang AAP kom, altså dobbelt så mye som trengs. Nå står bare denne utbetalingens del (halvparten når det kommer to i måneden), og det står hvor stor del det er av månedens sum.",
     "Ny bryter under Oppsett → Funksjoner: «Overfør fra sjekklisten». Slår du den av, kan ikke appen sende overføringer, og sjekklisten blir bare til å hake av.",

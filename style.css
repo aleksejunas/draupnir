@@ -1219,3 +1219,8 @@ body.app-locked dialog:not(#lockDialog) { visibility: hidden; }
 .cleanup-actions select { max-width: 220px; }
 .cleanup-rule-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .cleanup-filter { flex: 1 1 220px; }
+
+/* Credit card bill: all of it or the minimum */
+.invoice-pay { border: 0; padding: 0; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.invoice-pay legend { font-size: 13px; color: var(--text-dim); margin-bottom: 6px; padding: 0; }
+.invoice-pay-option { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 15px; color: var(--text); }

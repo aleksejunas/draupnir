@@ -401,6 +401,11 @@ til side.
   automatisk* (ikke med i det som skal betales), og en forfalt, ubetalt faktura
   gir «trekket er ikke kommet» i Snart. *Før på budsjettet* i betalingslisten
   har «Fordel som på fakturaen».
+- **Minstebeløp på kredittkortfakturaer:** Claude leser `min_amount` når
+  dokumentet har et minstebeløp. Fakturavinduet viser det og spør «Hva betaler
+  du?»: hele beløpet eller minstebeløpet. Valget blir fakturaens beløp og
+  beløpet på en ny regning. Et beløp du retter i vinduet, brukes nå også på den
+  nye regningen, og teksten om hva som lages, bruker navnet du har skrevet.
 - **Betalingsliste fra mange fakturaer:** velg flere filer under *Faktura*.
   Claude leser dem (tre om gangen, med dokumentdato), og appen kjenner igjen
   fakturaene på tvers av giroer og purringer (samme regler som én og én). Hver
