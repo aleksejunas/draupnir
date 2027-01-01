@@ -45,6 +45,7 @@ class TransferError extends Error {
 
 // -> paymentId (or ""); throws TransferError (unsure: the bank may have it)
 async function sb1Transfer(body) {
+  if (typeof featureOn === "function" && !featureOn("transfers")) throw new TransferError("Overføringer er slått av under Oppsett → Funksjoner.");
   const conn = await sb1Conn();
   if (!conn) throw new TransferError("SpareBank 1 er ikke koblet til på denne enheten.");
   let res;
@@ -70,6 +71,8 @@ async function sb1Transfer(body) {
 let transferPending = false;
 
 function openTransfer(t, pay, key) {
+  // Turned off in Oppsett → Funksjoner: nothing can be sent from here
+  if (typeof featureOn === "function" && !featureOn("transfers")) return;
   const sources = transferSources();
   const target = transferTarget(t);
   if (!target || !sources.length) return;

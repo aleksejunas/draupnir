@@ -1086,17 +1086,41 @@ function paydayTransfers() {
   return list;
 }
 
+// Earmarked income pays its bill and is not moved by you: no checklist for it
 function currentPayday() {
   const today = isoDate(new Date());
-  const incomes = Store.items().filter((it) => it.kind === "income" && !isHiddenPrivate(it));
+  const marks = earmarks();
+  const incomes = Store.items().filter((it) => it.kind === "income" && !isHiddenPrivate(it) && !marks[it.id]);
   return paymentsBetween(incomes, addDays(today, -6), addDays(today, 1)).at(-1) || null;
+}
+
+// This payout's part of the month's transfers: its share of the month's
+// income. AAP every other week gets half (a third in a month with three);
+// a monthly salary alone gets all of it. Others' private income counts too,
+// its amounts are open.
+function paydayShare(pay) {
+  const ym = pay.date.slice(0, 7);
+  const marks = earmarks();
+  const incomes = Store.items().filter((it) => it.kind === "income" && !marks[it.id]);
+  const total = paymentsBetween(incomes, `${ym}-00`, `${ym}-32`).reduce((s, p) => s + Math.max(0, p.amount || 0), 0);
+  const mine = Math.max(0, pay.amount || 0);
+  return total > 0 && mine > 0 ? Math.min(1, mine / total) : 1;
+}
+
+function shareText(share) {
+  for (const [n, word] of [[2, "halvparten"], [3, "en tredjedel"], [4, "en firedel"]]) {
+    if (Math.abs(share - 1 / n) < 0.005) return word;
+  }
+  return `${Math.round(share * 100)} %`;
 }
 
 function renderPaydayChecklist() {
   const box = document.getElementById("paydayChecklist");
   if (!box) return;
   const pay = typeof featureOn === "function" && featureOn("paydaylist") ? currentPayday() : null;
-  const transfers = pay ? paydayTransfers() : [];
+  const share = pay ? paydayShare(pay) : 1;
+  const monthTotal = pay ? paydayTransfers().reduce((n, t) => n + t.amount, 0) : 0;
+  const transfers = pay ? paydayTransfers().map((t) => ({ ...t, amount: Math.round(t.amount * share) })).filter((t) => t.amount > 0) : [];
   const key = pay && `paydaylist:${pay.date}`;
   const state = (key && Store.setting(key)) || { done: [], dismissed: false };
   const left = transfers.filter((t) => !state.done.includes(t.key));
@@ -1104,7 +1128,7 @@ function renderPaydayChecklist() {
   const save = (next, label) => { Store.setSetting(key, next, label); render(); };
   const total = left.reduce((s, t) => s + t.amount, 0);
   // «Overfør» straight from the list with this device's SpareBank 1 login (transfer.js)
-  const canSend = transferSources().length > 0;
+  const canSend = featureOn("transfers") && transferSources().length > 0;
   const sent = state.sent || {};
   const sendBtn = (t) => {
     const s = sent[t.key];
@@ -1116,6 +1140,7 @@ function renderPaydayChecklist() {
   };
   box.replaceChildren(el("div", { class: "card payday-list" },
     el("h2", {}, el("span", { text: `${pay.it.name} er kommet – overfør ${kr(total)}` })),
+    share < 1 ? el("p", { class: "small", text: `Det er ${shareText(share)} av månedens ${kr(monthTotal)}, fordi ${pay.it.name} er ${shareText(share)} av det som kommer inn denne måneden. Resten tas ved de andre utbetalingene.` }) : null,
     el("p", { class: "muted small", text: canSend
       ? "Trykk «Overfør» for å sende overføringen i SpareBank 1, eller huk av når du har gjort det i nettbanken."
       : "Huk av etter hvert som du overfører i nettbanken. Trykk på kontonummeret for å kopiere det." }),

@@ -392,6 +392,7 @@ const FEATURES = [
   ["findmoney", "Finn penger", "Abonnementer, prisøkninger og poster over budsjett."],
   ["treats", "Kos og småkjøp", "Hva som går til godteri, snacks, brus og lignende, fra kvitteringene."],
   ["paydaylist", "Sjekkliste på lønningsdagen", "Overføringene til regningskontoer og sparemål når lønna er kommet."],
+  ["transfers", "Overfør fra sjekklisten", "Knappen «Overfør» i sjekklisten sender overføringen mellom dine egne SpareBank 1-kontoer, etter at du har bekreftet. Slått av er sjekklisten bare til å hake av."],
   ["billcover", "Dekker regningskontoen?", "Saldo på regningskontoene, og varsel når den ikke rekker til trekkene før neste lønning."],
   ["unusual", "Uvanlige trekk", "Regninger langt over det vanlige, og samme trekk to ganger – i bankimporten og på Måned."],
   ["savingsbalance", "Saldo på sparekontoer", "Hva som står på sparekontoene, og hvor mye som hører til sparemålene."],
@@ -413,6 +414,7 @@ const FEATURES_OFF_BY_DEFAULT = new Set(["treatlimit"]);
 function featureOn(key) {
   if (key === "prizes" && !featureOn("points")) return false;
   if (key === "treatlimit" && !featureOn("treats")) return false;
+  if (key === "transfers" && !featureOn("paydaylist")) return false;
   const v = Store.setting("features")?.[key];
   return v === undefined ? !FEATURES_OFF_BY_DEFAULT.has(key) : v !== false;
 }

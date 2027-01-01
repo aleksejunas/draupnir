@@ -4,6 +4,10 @@
 // that changes something people will notice, in plain Norwegian.
 
 const WHATS_NEW = [
+  { v: 179, date: "2027-01-01", items: [
+    "Sjekklisten på lønningsdagen ba om hele månedens overføringer hver gang AAP kom, altså dobbelt så mye som trengs. Nå står bare denne utbetalingens del (halvparten når det kommer to i måneden), og det står hvor stor del det er av månedens sum.",
+    "Ny bryter under Oppsett → Funksjoner: «Overfør fra sjekklisten». Slår du den av, kan ikke appen sende overføringer, og sjekklisten blir bare til å hake av.",
+  ] },
   { v: 178, date: "2026-12-31", items: [
     "Kategoriene i Måned kan legges sammen: trykk på kategorinavnet, så står bare antall poster og summen mot budsjettet. «Skjul alle» og «Vis alle» øverst. Det huskes på enheten, uavhengig av Poster.",
   ] },

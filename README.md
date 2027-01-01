@@ -95,12 +95,17 @@ til side.
 - **Sjekkliste på lønningsdagen:** når en inntekt er kommet (dagen den kommer og
   fem dager etter), står overføringene øverst på Oversikt: hver regningskonto
   med beløpet fra «Overføringer og avsetning», store regninger som skal settes
-  av, og sparemål med et månedsbeløp. Trykk på kontonummeret for å kopiere det,
-  og huk av etter hvert. Med SpareBank 1 koblet til på enheten har hver rad
-  knappen **Overfør** (`js/transfer.js`): etter en bekreftelse med beløp og
-  begge kontoer går overføringen mellom egne kontoer gjennom serveren til
-  `transfer/debit`, og raden krysses av. Appen prøver aldri på nytt av seg selv.
-  Kommer det ikke noe klart svar (ingen kontakt, 5xx), står det «Sjekk
+  av, og sparemål med et månedsbeløp. Kommer det flere utbetalinger i måneden,
+  får hver sin andel av månedens inntekt (`paydayShare`): AAP annenhver uke gir
+  halvparten, eller en tredjedel i en måned med tre. Øremerket inntekt gir ingen
+  liste og telles ikke med. Trykk på kontonummeret for å kopiere det, og huk av
+  etter hvert. **Overfør fra sjekklisten** kan slås av under *Oppsett →
+  Funksjoner* (`transfers`); da er listen bare til avkrysning, og
+  `sb1Transfer` sender ingenting. Med SpareBank 1 koblet til på enheten har
+  hver rad knappen **Overfør** (`js/transfer.js`): etter en bekreftelse med
+  beløp og begge kontoer går overføringen mellom egne kontoer gjennom serveren
+  til `transfer/debit`, og raden krysses av. Appen prøver aldri på nytt av seg
+  selv. Kommer det ikke noe klart svar (ingen kontakt, 5xx), står det «Sjekk
   nettbanken» på raden i stedet for knappen. Det som er sendt, lagres i
   `paydaylist:<dato>.sent` uten angresteg, så «Angre» ikke kan få knappen
   tilbake. Klienten i SpareBank 1s utviklerportal må ha tilgang til
